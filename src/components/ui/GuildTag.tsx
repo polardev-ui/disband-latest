@@ -175,6 +175,14 @@ export function PixelGuildIcon({
   );
 }
 
+/** True for colours too dark to read on a dark grey pill. */
+function isNearBlack(raw: string): boolean {
+  const m = /^#?([0-9a-f]{6})$/i.exec(raw.trim());
+  if (!m) return false;
+  const v = Number.parseInt(m[1], 16);
+  return ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255) < 120;
+}
+
 export function GuildTagBadge({
   tag,
   size = "md",
@@ -187,18 +195,17 @@ export function GuildTagBadge({
   onActivate?: () => void;
 }) {
   const { t } = useI18n();
-  const foreground = guildTagForeground(tag.color);
   const small = size === "sm";
+  // Discord's look: a quiet grey pill in the text colour, with only the
+  // badge carrying the tag's colour. A near-black colour would vanish on a
+  // dark pill, so that badge falls back to the text colour.
+  const iconColor = guildTagForeground(tag.color) === "#ffffff" && isNearBlack(tag.color) ? undefined : tag.color;
   return (
     <span
-      className={`inline-flex shrink-0 select-none items-center justify-center gap-[3px] whitespace-nowrap rounded-lg font-bold uppercase leading-none tracking-[0.02em] ${
-        small ? "h-[16px] px-[4px] text-[10px]" : "h-[18px] px-[5px] text-[11px]"
-      } ${onActivate ? "cursor-pointer transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80" : ""} ${className}`}
-      style={{
-        backgroundColor: tag.color,
-        color: foreground,
-        boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.10)",
-      }}
+      className={`inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-[4px] font-semibold leading-none text-text-normal ${
+        small ? "h-[18px] gap-[4px] px-[5px] text-[12px]" : "h-[20px] gap-[5px] px-[6px] text-[13px]"
+      } ${onActivate ? "cursor-pointer transition-colors duration-100 hover:bg-[color-mix(in_srgb,var(--text-normal)_16%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" : ""} ${className}`}
+      style={{ backgroundColor: "color-mix(in srgb, var(--text-normal) 10%, transparent)" }}
       role={onActivate ? "button" : undefined}
       tabIndex={onActivate ? 0 : undefined}
       onClick={
@@ -222,8 +229,10 @@ export function GuildTagBadge({
       title={onActivate ? (tag.is_private ? t("Private space — click for details") : t("View this space")) : t("Guild tag: {tag}", { tag: tag.tag })}
       aria-label={`Guild tag ${tag.tag}${onActivate ? ", view space" : ""}`}
     >
-      <PixelGuildIcon icon={tag.icon} size={12} />
-      <span>{tag.tag}</span>
+      <span className="flex" style={iconColor ? { color: iconColor } : undefined}>
+        <PixelGuildIcon icon={tag.icon} size={12} />
+      </span>
+      <span className="translate-y-[0.5px]">{tag.tag}</span>
     </span>
   );
 }

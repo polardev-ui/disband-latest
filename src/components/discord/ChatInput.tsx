@@ -1,7 +1,7 @@
 "use client";
 
 import { LoadingDots } from "@/components/ui/LoadingDots";
-import { useRef, useState, useCallback, useMemo, useEffect } from "react";
+import { useRef, useState, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
 import { usePresence } from "@/hooks/usePresence";
 import { createPortal } from "react-dom";
 import { useMediaUpload } from "@/hooks/useMediaUpload";
@@ -243,6 +243,10 @@ export function ChatInput({
   const [activityError, setActivityError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Discord's "@ ON": a reply pings the person it answers unless switched
+  // off. Back on for each new reply.
+  const [replyPing, setReplyPing] = useState(true);
+  useEffect(() => setReplyPing(true), [replyTo?.id]);
   const highlightRef = useRef<HTMLDivElement>(null);
   const chipLayerRef = useRef<HTMLDivElement>(null);
   const plusMenuRef = useRef<HTMLDivElement>(null);
@@ -548,8 +552,15 @@ export function ChatInput({
     el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
   }, []);
 
-  useEffect(() => {
+  // Before paint: fitted after paint, a new line first showed a frame of the
+  // old height, where the textarea scrolled under its styled layer and the
+  // text jumped about.
+  useLayoutEffect(() => {
     fitComposer();
+    const el = textareaRef.current;
+    if (el && el.style.overflowY !== "auto") el.scrollTop = 0;
+    if (highlightRef.current) highlightRef.current.scrollTop = el?.scrollTop ?? 0;
+    if (chipLayerRef.current) chipLayerRef.current.scrollTop = el?.scrollTop ?? 0;
   }, [text, editingMessageId, fitComposer, command]);
 
   // Re-fit when the box changes width (window resize, sidebars opening),
@@ -847,6 +858,7 @@ export function ChatInput({
         pendingFiles,
         maxUploadBytes,
         replyToId,
+        replyPing,
       });
       if (err) {
         // Nothing landed — it is one insert now, so there is no partial
@@ -863,7 +875,7 @@ export function ChatInput({
     }
 
     if (pendingFiles.length === 0 && content) {
-      const err = await onSend(content, { replyToId });
+      const err = await onSend(content, { replyToId, replyPing });
       if (err) {
         setText(text);
         setSpans(spans);
@@ -883,6 +895,7 @@ export function ChatInput({
       const err = await onSend("", {
         attachment: { url: activity.id, type: "activity" },
         replyToId: replyTo?.id,
+        replyPing,
       });
       if (err) {
         setActivityError(err);
@@ -1259,6 +1272,17 @@ export function ChatInput({
               </>
             )}
           </p>
+          {replyTo && !editingMessageId && (
+            <button
+              type="button"
+              onClick={() => setReplyPing((on) => !on)}
+              aria-pressed={replyPing}
+              title={replyPing ? t("Click to stop pinging the person you're replying to") : t("Click to ping the person you're replying to")}
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[12px] font-bold uppercase transition-colors hover:bg-interactive-hover ${replyPing ? "text-text-link" : "text-text-muted"}`}
+            >
+              @ {replyPing ? t("On") : t("Off")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => { onClearReply?.(); onCancelEdit?.(); clearText(); }}
@@ -1487,7 +1511,7 @@ export function ChatInput({
               // Guarded twice (button is also disabled while editing): a GIF
               // must never become a stray new message with an edit left open.
               if (editingMessageId) return;
-              void onSend("", { attachment: { url, type: "gif" }, replyToId: replyTo?.id });
+              void onSend("", { attachment: { url, type: "gif" }, replyToId: replyTo?.id, replyPing });
               onClearReply?.();
             }}
           />

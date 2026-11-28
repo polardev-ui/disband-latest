@@ -84,7 +84,6 @@ import {
   IconPhone,
   IconStar,
   IconNotes,
-  IconMegaphone,
   IconForum,
   IconChevronLeft,
   IconBookmark,
@@ -100,6 +99,7 @@ import {
   IconTimer,
   IconVerified,
 } from "@/components/icons";
+import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 const SubscriptionModal = dynamic(() => import("@/components/subscription/SubscriptionModal").then(m => m.SubscriptionModal));
 const AeroPage = dynamic(() => import("@/components/subscription/AeroPage").then(m => m.AeroPage));
 const ShopModal = dynamic(() => import("@/components/shop/ShopModal").then(m => m.ShopModal));
@@ -2793,7 +2793,7 @@ export function DiscordApp() {
           channelIcon={
             activeParentForum
               ? <IconForum size={18} />
-              : activeChannel.read_only ? <IconMegaphone size={18} className="text-brand" /> : undefined
+              : activeChannel.read_only ? <SolidAnnouncementIcon size={22} /> : undefined
           }
           composerLockedReason={
             myTimeoutLabel

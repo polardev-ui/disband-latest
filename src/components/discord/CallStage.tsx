@@ -11,6 +11,7 @@ import { streamHasLiveVideo } from "@/lib/webrtc";
 import { applyAudioOutputToElement, getPreferredAudioOutputId } from "@/lib/audio-settings";
 import { getParticipantControls, setParticipantControl, applyParticipantAudioControls, setElementPlaybackLevel, type ParticipantControls } from "@/lib/call-participant-settings";
 import { playScreenShareJingle } from "@/lib/ringtone";
+import { playStreamStop, playStreamWatch } from "@/lib/call-sounds";
 import { useLiveVideoStream } from "@/hooks/useLiveVideoStream";
 import { CallGrid } from "./CallTile";
 import { useI18n } from "@/contexts/I18nContext";
@@ -488,6 +489,7 @@ function ScreenTile({
             onClick={(e) => {
               e.stopPropagation();
               onWatch(true);
+              playStreamWatch();
               // Choosing to watch means you want to see it: open it big.
               if (!focused) onFocus?.();
             }}
@@ -610,12 +612,10 @@ export function CallStage({
     const seen = seenRef.current;
     seenRef.current = ids;
     if (!seen) return;
-    for (const id of ids) {
-      if (!seen.has(id)) {
-        playScreenShareJingle();
-        break;
-      }
-    }
+    const started = [...ids].some((id) => !seen.has(id));
+    const ended = [...seen].some((id) => !ids.has(id));
+    if (started) playScreenShareJingle();
+    else if (ended) playStreamStop();
   }, [screenKey]);
 
   // A focused share or camera that goes away drops the focus with it.

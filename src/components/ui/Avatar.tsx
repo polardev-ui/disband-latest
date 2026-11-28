@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { displayName, avatarStyle, type AvatarCrop } from "@/lib/utils";
 import { getAvatarStyle, type ProfileAccentFields } from "@/lib/profileColor";
 import { safeImageUrl } from "@/lib/safe-url";
-import { getCachedAvatarUrl, storeAvatar } from "@/lib/avatar-cache";
+import { getCachedAvatarUrl, peekCachedAvatarUrl, storeAvatar } from "@/lib/avatar-cache";
 import { effectClass } from "@/lib/shop";
 import { AvatarDecoration } from "@/components/shop/AvatarDecoration";
 
@@ -39,7 +39,13 @@ export function Avatar({ profile, size = "md", className = "" }: AvatarProps) {
   const remote = safeImageUrl(profile.avatar_url);
   const ring = effectClass(profile.equipped_ring_effect);
 
-  const [cachedSrc, setCachedSrc] = useState<string | null>(null);
+  // From the session's cache straight away when it's there, so an avatar that
+  // remounts doesn't load the remote image first and then swap.
+  const [cachedSrc, setCachedSrc] = useState<string | null>(() => peekCachedAvatarUrl(remote));
+  // Decorations in lists and chat hold still until hovered, as on Discord: a
+  // DM list or member list used to run every one of them at once.
+  const [hovered, setHovered] = useState(false);
+  const still = (size === "sm" || size === "md") && !hovered;
   // A dead URL (deleted object, offline host) used to leave the browser's
   // broken-image glyph. Falling back to the initial keeps the avatar looking
   // intentional; reset when the source changes so a new avatar can load.
@@ -58,10 +64,11 @@ export function Avatar({ profile, size = "md", className = "" }: AvatarProps) {
     return () => window.clearTimeout(t);
   }, [imgFailed, attempt]);
   useEffect(() => {
-    setCachedSrc(null);
+    const peeked = peekCachedAvatarUrl(remote);
+    setCachedSrc(peeked);
     setImgFailed(false);
     setAttempt(0);
-    if (!remote) return;
+    if (!remote || peeked) return;
     let live = true;
     void getCachedAvatarUrl(remote).then((hit) => {
       if (!live) return;
@@ -123,18 +130,21 @@ export function Avatar({ profile, size = "md", className = "" }: AvatarProps) {
   // The ring is a wrapper rather than a border on the avatar itself: it has to
   // sit outside the rounded clip, and it carries its own hover state. A drawn
   // decoration mounts in the same wrapper, above the image.
-  const decoration = <AvatarDecoration itemId={profile.equipped_ring_effect} />;
+  const decoration = <AvatarDecoration itemId={profile.equipped_ring_effect} playing={!still} />;
+  const hoverProps = profile.equipped_ring_effect && (size === "sm" || size === "md")
+    ? { onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false) }
+    : {};
   if (!ring) {
     if (!profile.equipped_ring_effect) return inner;
     return (
-      <span className={`fx-ring relative shrink-0 ${presetBox} ${className}`}>
+      <span className={`fx-ring relative shrink-0 ${presetBox} ${className}`} {...hoverProps}>
         {inner}
         {decoration}
       </span>
     );
   }
   return (
-    <span className={`fx-ring shrink-0 ${ring} ${presetBox} ${className}`}>
+    <span className={`fx-ring shrink-0 ${ring} ${presetBox} ${className}`} {...hoverProps}>
       {inner}
       {decoration}
     </span>

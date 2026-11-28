@@ -128,7 +128,7 @@ export function VoicePanel({ channelId, channelName, onOpenSettings }: VoicePane
   }, [inThisChannel, channelId]);
 
   return (
-    <main className="call-enter flex min-w-0 flex-1 flex-col bg-bg-primary">
+    <main className="flex min-w-0 flex-1 flex-col bg-bg-primary">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider px-4">
         <IconSpeaker size={20} className="shrink-0 text-text-muted" />
         <h1 className="min-w-0 truncate text-[16px] font-semibold text-header-primary">{channelName}</h1>

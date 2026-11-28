@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { TOS_VERSION } from "@/lib/legal";
+import { playDeafenToggle, playMuteToggle } from "@/lib/call-sounds";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { exchangeRefreshToken, getSupabaseClient, isAccessTokenExpired, isSupabaseConfigured, refreshSessionOnce, resetRefreshState, resetSupabaseClient } from "@/lib/supabase/client";
 import { fetchIceServers } from "@/lib/ice-servers";
@@ -717,6 +718,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeGroupChatId, setActiveGroupChatId] = useState<string | null>(null);
   const [micMuted, setMicMuted] = useState(false);
   const [deafened, setDeafened] = useState(false);
+  // Discord's click on mute and deafen. Not for the first few seconds, when
+  // saved state is restored rather than toggled by anyone.
+  const muteSoundRef = useRef({ micMuted: false, deafened: false, since: Date.now() });
+  useEffect(() => {
+    const prev = muteSoundRef.current;
+    muteSoundRef.current = { ...prev, micMuted, deafened };
+    if (Date.now() - prev.since < 3000) return;
+    if (prev.deafened !== deafened) playDeafenToggle(deafened);
+    else if (prev.micMuted !== micMuted) playMuteToggle(micMuted);
+  }, [micMuted, deafened]);
   const [voiceJoinedChannelId, setVoiceJoinedChannelId] = useState<string | null>(null);
   const [callPhase, setCallPhase] = useState<"idle" | "outgoing" | "incoming" | "active">("idle");
   const [mfaRequired, setMfaRequired] = useState(false);
@@ -1935,6 +1946,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // and let the next tick decide.
         if (!next && failed) return;
         const key = trackKey(next);
+        // Last.fm has no start time, so each poll stamps "now". Keep the first
+        // stamp while the same track is playing: otherwise every poll looked
+        // like a restart, was written to the database every two seconds, and
+        // the elapsed time kept jumping back to zero.
+        if (next && next.source === "lastfm" && lastPublished && key === trackKey(lastPublished)) {
+          next = { ...next, started_at: lastPublished.started_at };
+        }
         // A restart/seek of the same song keeps the track fields identical but
         // moves started_at. Compare against the last *published* value, not
         // the previous poll (which naturally drifts by a second or two), so a
@@ -1950,7 +1968,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           lastPublishedAt = Date.now();
           lastKey = key;
           lastPublished = next;
-          publish(next);
+          // seen_at is the heartbeat viewers check (see listeningIsLive).
+          publish(next ? { ...next, seen_at: new Date().toISOString() } : null);
         }
       } finally {
         inFlight = false;
@@ -6613,7 +6632,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!userId || !activeChannelId || !profile) return "No channel selected";
     if (hasRestriction("send_messages")) return "Your account is restricted from sending messages.";
     markActivity();
-    const { attachment, replyToId, pendingFile, pendingFiles, maxUploadBytes } = options;
+    const { attachment, replyToId, replyPing, pendingFile, pendingFiles, maxUploadBytes } = options;
     const normalized = normalizeMessageContent(content);
     if (!normalized && !attachment && !pendingFile && !pendingFiles?.length) return "Empty message";
     const wordErr = messageCharLimitError(normalized, maxMessageCharsRef.current);
@@ -6737,23 +6756,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const { data, error } = await getSupabaseClient()
+    const row = {
+      channel_id: activeChannelId,
+      author_id: userId,
+      content: normalized,
+      attachment_url: attUrl,
+      attachment_type: attType,
+      attachment_key: attKey,
+      attachment_name: attName,
+      attachment_size: attSize,
+      attachments: optimisticAttachments.length > 0 ? optimisticAttachments : null,
+      reply_to_id: replyToId ?? null,
+      mentions: mentionIds,
+    };
+    const insertRow = (values: Record<string, unknown>) => getSupabaseClient()
       .from("messages")
-      .insert({
-        channel_id: activeChannelId,
-        author_id: userId,
-        content: normalized,
-        attachment_url: attUrl,
-        attachment_type: attType,
-        attachment_key: attKey,
-        attachment_name: attName,
-        attachment_size: attSize,
-        attachments: optimisticAttachments.length > 0 ? optimisticAttachments : null,
-        reply_to_id: replyToId ?? null,
-        mentions: mentionIds,
-      })
+      .insert(values)
       .select("*, author:profiles(*)")
       .single();
+    // reply_ping is only sent when switched off: the column defaults to on
+    // (0288). Where that column doesn't exist yet, send the reply without it
+    // rather than fail it.
+    let { data, error } = await insertRow(replyToId && replyPing === false ? { ...row, reply_ping: false } : row);
+    if (error && replyToId && replyPing === false && /reply_ping/.test(error.message)) {
+      ({ data, error } = await insertRow(row));
+    }
 
     if (error) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));

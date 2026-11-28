@@ -5,7 +5,8 @@ import { LoadingDots } from "@/components/ui/LoadingDots";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useOverlayDismiss } from "@/hooks/useOverlayDismiss";
 import { usePresence } from "@/hooks/usePresence";
-import { IconClose, IconForum, IconHash, IconMegaphone, IconSpeaker, IconStage } from "@/components/icons";
+import { IconClose, IconForum, IconHash, IconSpeaker, IconStage } from "@/components/icons";
+import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 import type { ChannelCategory } from "@/lib/supabase/types";
 import { useI18n } from "@/contexts/I18nContext";
 
@@ -22,7 +23,7 @@ interface CreateChannelModalProps {
 
 const KINDS: { kind: NewChannelKind; title: string; hint: string; icon: (size: number) => ReactNode }[] = [
   { kind: "text", title: "Text", hint: "Send messages, images, GIFs, polls and files", icon: (s) => <IconHash size={s} /> },
-  { kind: "announcement", title: "Announcement", hint: "Important updates only moderators can post", icon: (s) => <IconMegaphone size={s} /> },
+  { kind: "announcement", title: "Announcement", hint: "Important updates only moderators can post", icon: (s) => <SolidAnnouncementIcon size={s} /> },
   { kind: "forum", title: "Forum", hint: "Organised posts with titles and tags, each with its own replies", icon: (s) => <IconForum size={s} /> },
   { kind: "voice", title: "Voice", hint: "Hang out together with voice, video and screen share", icon: (s) => <IconSpeaker size={s} /> },
   { kind: "stage", title: "Stage", hint: "Host events with speakers and an audience", icon: (s) => <IconStage size={s} /> },

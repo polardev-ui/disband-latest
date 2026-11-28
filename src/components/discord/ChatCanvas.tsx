@@ -1,6 +1,7 @@
 "use client";
 
 import { alertDialog } from "@/lib/dialogs";
+import { formatMessageTime } from "@/lib/utils";
 import {
   useCallback,
   useEffect,
@@ -532,6 +533,21 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
   const [activeActivityId, setActiveActivityId] = useState<string | null>(null);
   const openActivity = useCallback((activityId: string) => setActiveActivityId(activityId), []);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState<string | null>(null);
+  const newMessagesDividerIdRef = useRef<string | null>(null);
+  newMessagesDividerIdRef.current = newMessagesDividerId;
+  // Discord's "N new messages since 5:48 AM" bar: shown while the first
+  // unread message sits above what's on screen.
+  const [unreadAbove, setUnreadAbove] = useState(false);
+  const checkUnreadAbove = useCallback(() => {
+    const el = scrollRef.current;
+    const id = newMessagesDividerIdRef.current;
+    if (!el || !id) {
+      setUnreadAbove(false);
+      return;
+    }
+    const row = el.querySelector(`#msg-${CSS.escape(id)}`);
+    setUnreadAbove(!row || row.getBoundingClientRect().top < el.getBoundingClientRect().top + 8);
+  }, []);
   const [showNewMessages, setShowNewMessages] = useState(false);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const prevLenRef = useRef(messages.length);
@@ -543,9 +559,23 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
   useEffect(() => {
     const el = composerWrapRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setComposerHeight(el.offsetHeight));
+    let last = el.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      const height = el.offsetHeight;
+      // The composer grew (another line) or shrank: move the chat by the same
+      // amount so the messages above it are pushed up rather than covered.
+      const delta = height - last;
+      last = height;
+      const scroller = scrollRef.current;
+      if (delta !== 0 && scroller) {
+        programmaticScrollRef.current = Date.now();
+        if (stickToBottomRef.current) scroller.scrollTop = scroller.scrollHeight;
+        else scroller.scrollTop += delta;
+      }
+      setComposerHeight(height);
+    });
     observer.observe(el);
-    setComposerHeight(el.offsetHeight);
+    setComposerHeight(last);
     return () => observer.disconnect();
   }, []);
   const [composerFocus, setComposerFocus] = useState(0);
@@ -822,6 +852,11 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
   }, [messages, readCursorScope]);
 
   useEffect(() => {
+    const frame = requestAnimationFrame(checkUnreadAbove);
+    return () => cancelAnimationFrame(frame);
+  }, [newMessagesDividerId, messages.length, checkUnreadAbove]);
+
+  useEffect(() => {
     // Only something new at the bottom counts. Older history loading in at
     // the top also makes the list longer, and used to light this up.
     const lastId = messages[messages.length - 1]?.id ?? null;
@@ -870,6 +905,7 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
         pinToBottomRef.current = false;
         const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
         setShowScrollDown(distanceFromBottom > 1800);
+        checkUnreadAbove();
         if (stickToBottomRef.current) {
           setShowNewMessages(false);
           setShowScrollDown(false);
@@ -1123,6 +1159,42 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
 
       {callPanel && <div className="shrink-0">{callPanel}</div>}
 
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {unreadAbove && newMessagesDividerId && (() => {
+        const start = messages.findIndex((m) => m.id === newMessagesDividerId);
+        if (start < 0) return null;
+        const count = messages.slice(start).filter((m) => (m as { author_id?: string | null }).author_id !== currentUserId).length;
+        if (count === 0) return null;
+        const since = formatMessageTime(messages[start].created_at);
+        return (
+          <div className="absolute inset-x-4 top-0 z-20 flex h-7 items-center overflow-hidden rounded-b-lg bg-brand text-[14px] font-medium text-white shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
+            <button
+              type="button"
+              onClick={() => jumpToMessage(newMessagesDividerId)}
+              className="flex h-full min-w-0 flex-1 items-center truncate px-4 text-left hover:underline"
+            >
+              {count === 1 ? t("1 new message since {time}", { time: since }) : t("{count} new messages since {time}", { count: String(count), time: since })}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (readCursorScope) {
+                  setReadCursor(readCursorScope, messagesRef.current);
+                  markChatReadNow(readCursorScope);
+                }
+                setNewMessagesDividerId(null);
+                setUnreadAbove(false);
+              }}
+              className="flex h-full shrink-0 items-center gap-1.5 px-4 font-semibold hover:underline"
+            >
+              {t("Mark As Read")}
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+                <path fill="currentColor" d="M12 2C6.48 2 2 6.03 2 11c0 2.53 1.16 4.82 3.02 6.46L4 22l4.7-2.35c1.04.29 2.15.45 3.3.45 5.52 0 10-4.03 10-9S17.52 2 12 2Zm-1.2 13.2-3.5-3.5 1.4-1.4 2.1 2.1 4.8-4.8 1.4 1.4-6.2 6.2Z" />
+              </svg>
+            </button>
+          </div>
+        );
+      })()}
       <div ref={scrollRef} data-selectable className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] pb-6 pt-4">
         <div ref={contentRef}>
           {loading && messages.length === 0 ? (
@@ -1207,6 +1279,7 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
             </>
           )}
         </div>
+      </div>
       </div>
 
       <ReactionPicker

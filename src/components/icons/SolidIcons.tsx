@@ -112,3 +112,21 @@ export function SolidEmojiIcon({ size = 24, className = "" }: Props) {
     </svg>
   );
 }
+
+/**
+ * The announcement channel glyph: a filled megaphone, like Discord's, in
+ * place of the outlined one that read as just another line icon in the list.
+ * Accepts (and ignores) strokeWidth so it can stand in for a line icon.
+ */
+export function SolidAnnouncementIcon({ size = 24, className = "" }: Props & { strokeWidth?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className={className}>
+      <path
+        fill="currentColor"
+        d="M3 9.6C3 8.72 3.72 8 4.6 8H8l8.62-4.5c.8-.42 1.76.16 1.76 1.06v14.88c0 .9-.96 1.48-1.76 1.06L8 16H7.7l.86 3.45a1.2 1.2 0 0 1-1.16 1.5H6.32a1.2 1.2 0 0 1-1.15-.85L4.05 16h.55C3.72 16 3 15.28 3 14.4Z"
+      />
+      <path fill="currentColor" d="M20.2 9.2c.99 0 1.8.81 1.8 1.8v2c0 .99-.81 1.8-1.8 1.8Z" />
+    </svg>
+  );
+}
+

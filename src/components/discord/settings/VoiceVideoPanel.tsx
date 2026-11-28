@@ -7,7 +7,7 @@ import { getDisbandUserMedia } from "@/lib/media";
 import { isTauri } from "@/lib/platform";
 import { confirmDialog } from "@/lib/dialogs";
 import { aiNoiseSuppressionSupported } from "@/lib/noise-suppression";
-import { playCallConnected, playCallEnd, playCallJoin, playCallLeave, playUpdateReady } from "@/lib/call-sounds";
+import { playCallConnected, playCallEnd, playCallJoin, playCallLeave, playDeafenToggle, playMuteToggle, playStreamStart, playStreamStop, playStreamWatch, playUpdateReady } from "@/lib/call-sounds";
 import { getActiveVoiceMixer, setPushToTalkRecording } from "@/lib/voice-mixer";
 import type { SubscriptionPlan } from "@/lib/subscription";
 import {
@@ -935,6 +935,11 @@ const SOUNDS: { id: AppSound; label: string; play: () => void }[] = [
   { id: "callLeave", label: "Someone leaves your voice channel", play: () => playCallLeave(true) },
   { id: "callConnected", label: "You connect to voice", play: () => playCallConnected(true) },
   { id: "callEnd", label: "A call ends", play: () => playCallEnd(true) },
+  { id: "muteToggle", label: "You mute or unmute", play: () => playMuteToggle(true, true) },
+  { id: "deafenToggle", label: "You deafen or undeafen", play: () => playDeafenToggle(true, true) },
+  { id: "streamStart", label: "A screen share starts", play: () => playStreamStart(true) },
+  { id: "streamStop", label: "A screen share ends", play: () => playStreamStop(true) },
+  { id: "streamWatch", label: "You start watching a screen share", play: () => playStreamWatch(true) },
   { id: "updateReady", label: "An update is ready", play: () => playUpdateReady(true) },
 ];
 

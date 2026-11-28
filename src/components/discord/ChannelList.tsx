@@ -19,6 +19,7 @@ import {
   IconStage,
   IconForum,
 } from "@/components/icons";
+import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 import { displayName } from "@/lib/utils";
 import { getAvatarStyle } from "@/lib/profileColor";
 import { safeImageUrl } from "@/lib/safe-url";
@@ -396,7 +397,7 @@ export function ChannelList({
           <span className={`shrink-0 ${active || unread ? "text-interactive-active/80" : "text-channels-default"}`}>
             {/* A heavier stroke than the default so the glyphs read at 18px. */}
             {ch.type === "text" ? (
-              ch.read_only ? <IconMegaphone size={18} strokeWidth={2.25} /> : <IconHash size={18} strokeWidth={2.25} />
+              ch.read_only ? <SolidAnnouncementIcon size={20} /> : <IconHash size={18} strokeWidth={2.25} />
             ) : isForum ? (
               <IconForum size={18} strokeWidth={2.25} />
             ) : ch.is_stage ? (

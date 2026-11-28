@@ -691,7 +691,7 @@ export function useCallManager(
     lastPeerRef.current = peer;
     setActivePeer(peer);
     setPhase("outgoing");
-    startRingtone();
+    startRingtone("outgoing");
     try {
       await sendToUser(peer.id, {
         type: "ring",

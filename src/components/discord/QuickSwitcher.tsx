@@ -34,8 +34,19 @@ export function QuickSwitcher({ open, onClose }: { open: boolean; onClose: () =>
     if (!open) return;
     setQuery("");
     setIndex(0);
-    requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
+
+  // Focus once the dialog is actually on screen. On the render that opens it
+  // usePresence hasn't mounted it yet, so focusing on `open` alone found no
+  // input; and a menu closing can hand focus back to its button a frame
+  // later, so it is claimed again on the next frame too.
+  useEffect(() => {
+    if (!open || !mounted) return;
+    const focus = () => inputRef.current?.focus({ preventScroll: true });
+    focus();
+    const frame = requestAnimationFrame(() => requestAnimationFrame(focus));
+    return () => cancelAnimationFrame(frame);
+  }, [open, mounted]);
 
   const results = useMemo<Result[]>(() => {
     const raw = query.trim();
@@ -88,6 +99,7 @@ export function QuickSwitcher({ open, onClose }: { open: boolean; onClose: () =>
       >
         <input
           ref={inputRef}
+          autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

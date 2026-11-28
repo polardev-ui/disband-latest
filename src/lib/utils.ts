@@ -1,18 +1,28 @@
 import { PUBLIC_ENV } from "./public-env";
 
+/** The clock time alone, in the reader's locale: "2:25 AM". */
+export function formatClockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * A message's time the way Discord shows it: the time alone for today,
+ * "Yesterday at 11:55 PM", and a short date before that ("8/26/25, 2:28 PM"
+ * in the US, "26/08/2025, 14:28" in the UK), in the reader's locale.
+ */
 export function formatMessageTime(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
-  const isToday = d.toDateString() === now.toDateString();
-  // The reader's locale, as the date dividers use: a fixed en-US date put
-  // 03/04 for the 3rd of April in front of readers who read it as 3 April
-  // beside a divider that said 3 April.
-  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (isToday) return `Today at ${time}`;
+  if (d.toDateString() === now.toDateString()) return formatClockTime(iso);
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return `Yesterday at ${time}`;
-  return d.toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "numeric" }) + ` ${time}`;
+  if (d.toDateString() === yesterday.toDateString()) return `Yesterday at ${formatClockTime(iso)}`;
+  return d.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+}
+
+/** The full date and time, for a timestamp's hover: "Tuesday, August 26, 2025 at 2:28 PM". */
+export function formatFullDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 }
 
 /** Usernames named by @mentions, in first-seen order, without duplicates. */

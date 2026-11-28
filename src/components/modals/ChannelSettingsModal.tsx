@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { IconClose, IconForum, IconHash, IconMegaphone, IconSpeaker, IconTrash } from "@/components/icons";
+import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 import type { Channel } from "@/lib/supabase/types";
 import { useI18n } from "@/contexts/I18nContext";
 
@@ -269,7 +270,7 @@ export function ChannelSettingsModal({ channel: channelProp, onClose }: ChannelS
       sidebar={
         <>
           <div className="flex items-center gap-1.5 px-3 pb-2 pt-1 text-channels-default">
-            {channel.type === "text" ? (readOnly ? <IconMegaphone size={16} /> : <IconHash size={16} />) : channel.type === "forum" ? <IconForum size={16} /> : <IconSpeaker size={16} />}
+            {channel.type === "text" ? (readOnly ? <SolidAnnouncementIcon size={17} /> : <IconHash size={16} />) : channel.type === "forum" ? <IconForum size={16} /> : <IconSpeaker size={16} />}
             <h2 className="truncate text-[12px] font-bold uppercase leading-4 tracking-[0.02em]">{channel.name}</h2>
           </div>
           <SettingsNavItem active={section === "overview"} onClick={() => setSection("overview")}>{t("Overview")}</SettingsNavItem>

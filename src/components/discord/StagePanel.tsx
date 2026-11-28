@@ -197,7 +197,7 @@ export function StagePanel({ channel }: { channel: Channel }) {
   const waiting = joined && !open && !(isModerator && skipStart);
 
   return (
-    <main className="call-enter flex min-w-0 flex-1 bg-bg-primary">
+    <main className="flex min-w-0 flex-1 bg-bg-primary">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider px-4">
           <IconStage size={20} className={`shrink-0 ${open ? "text-status-online" : "text-text-muted"}`} />

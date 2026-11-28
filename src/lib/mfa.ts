@@ -60,6 +60,11 @@ function formatAuthError(error: { message?: string; name?: string; status?: numb
   if (/rp\s?id.*invalid.*domain|relying party.*domain/i.test(raw)) {
     return "This passkey is configured for a different domain. Open Disband at https://www.disband.dev to add it. Localhost testing needs a separate Auth project with its passkey domain set to localhost.";
   }
+  // Supabase rejecting the page's address after the prompt succeeded: the
+  // Auth project's passkey origins don't list the address Disband is on.
+  if (/validating origin|origin.*not allowed|invalid origin/i.test(raw)) {
+    return "Your device made the passkey, but Disband’s sign-in server didn’t accept this web address. Try again later, or use an authenticator app for now.";
+  }
   if (/notallowed|cancelled|canceled|timed out|abort/i.test(raw)) {
     return "The passkey prompt was cancelled. Try again when you’re ready.";
   }

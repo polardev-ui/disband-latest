@@ -31,6 +31,12 @@ export function legacyAttachment(
 export interface MessageSendOptions {
   attachment?: MessageAttachmentPayload;
   replyToId?: string | null;
+  /**
+   * Whether a reply pings the author of the message it answers, like
+   * Discord's "@ ON" on the reply bar. On unless switched off; the database
+   * adds the ping (reply_ping, 0288), so older clients ping too.
+   */
+  replyPing?: boolean;
   pendingFile?: File;
   /**
    * Several files on ONE message, up to MAX_ATTACHMENTS.

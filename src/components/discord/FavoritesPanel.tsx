@@ -21,7 +21,8 @@ import { GroupAvatar } from "@/components/ui/GroupAvatar";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { displayName, serverInitials } from "@/lib/utils";
 import { safeImageUrl, thumbImageUrl, mayBeAnimated } from "@/lib/safe-url";
-import { IconClose, IconForum, IconHash, IconMegaphone, IconSpeaker, IconStar } from "@/components/icons";
+import { IconClose, IconForum, IconHash, IconSpeaker, IconStar } from "@/components/icons";
+import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 import type { Channel } from "@/lib/supabase/types";
 
 type ChannelInfo = Pick<Channel, "id" | "name" | "server_id" | "type" | "read_only" | "parent_id">;
@@ -177,7 +178,7 @@ export function FavoritesPanel() {
                       );
                     }
                     const active = app.viewMode === "space" && app.activeChannelId === info.id;
-                    const Icon = info.type === "voice" ? IconSpeaker : info.type === "forum" || info.parent_id ? IconForum : info.read_only ? IconMegaphone : IconHash;
+                    const Icon = info.type === "voice" ? IconSpeaker : info.type === "forum" || info.parent_id ? IconForum : info.read_only ? SolidAnnouncementIcon : IconHash;
                     const unread = !active && app.getChannelUnreadCount(info.id) > 0;
                     return (
                       <button key={f.target_id} type="button" onClick={() => open(f)} className={`${rowClass(active)} ${unread ? "text-interactive-active" : ""}`}>

@@ -76,6 +76,12 @@ export interface Profile {
     album?: string | null;
     duration_ms?: number | null;
     started_at: string;
+    /**
+     * When the listener's app last confirmed it (about every minute while
+     * playing). Viewers drop a track whose app stopped confirming, so a
+     * closed app no longer leaves "249:23 elapsed" on the profile.
+     */
+    seen_at?: string | null;
   } | null;
   created_at: string;
   updated_at: string;

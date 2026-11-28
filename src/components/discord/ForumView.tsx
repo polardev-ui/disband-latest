@@ -238,7 +238,7 @@ export function ForumView({
   };
 
   return (
-    <main className="chat-wallpaper-host view-enter relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg-primary">
+    <main className="chat-wallpaper-host relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg-primary">
       <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-column-border px-4">
         {headerLeading}
         <IconForum size={22} className="shrink-0 text-channels-default" />

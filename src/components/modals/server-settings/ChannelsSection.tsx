@@ -5,7 +5,8 @@ import { LoadingDots } from "@/components/ui/LoadingDots";
 import { useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import type { ChannelType } from "@/lib/supabase/types";
-import { IconEdit, IconHash, IconMegaphone, IconPlus, IconSettings, IconSpeaker, IconStage, IconTrash, IconForum } from "@/components/icons";
+import { IconEdit, IconHash, IconPlus, IconSettings, IconSpeaker, IconStage, IconTrash, IconForum } from "@/components/icons";
+import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 import { ConfirmDialog, EmptyState, InlineError, Segmented, btn, enterStyle, iconBtn, iconBtnDanger } from "./ui";
 import type { SectionProps } from "./types";
 import { useI18n } from "@/contexts/I18nContext";
@@ -169,7 +170,7 @@ export function ChannelsSection({ onEditChannel }: SectionProps & {
               )}
               {group.items.map((c) => {
                 const index = row++;
-                const Icon = c.is_stage ? IconStage : c.type === "forum" ? IconForum : c.type === "voice" ? IconSpeaker : c.read_only ? IconMegaphone : IconHash;
+                const Icon = c.is_stage ? IconStage : c.type === "forum" ? IconForum : c.type === "voice" ? IconSpeaker : c.read_only ? SolidAnnouncementIcon : IconHash;
                 return (
                   <li
                     key={c.id}

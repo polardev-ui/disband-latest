@@ -4,7 +4,7 @@ import { Fragment, memo, useMemo, useState, useEffect, type ReactNode } from "re
 import { AttachmentGrid } from "@/components/discord/AttachmentGrid";
 import { readAttachments } from "@/lib/message-attachments";
 import {
-  formatMessageTime, displayName, extractInviteCodes, stripInviteLinks, normalizeMessageContent,
+  formatMessageTime, formatClockTime, formatFullDateTime, displayName, extractInviteCodes, stripInviteLinks, normalizeMessageContent,
   mentionsEveryone, mentionsUsername, roleMentionSlug,
 } from "@/lib/utils";
 import { extractGiftCodes } from "@/lib/gifts";
@@ -860,7 +860,7 @@ function ChatMessageImpl({
               {t("Official")}
             </span>
             <time className="ml-auto shrink-0 text-xs text-text-muted">
-              {formatMessageTime(message.created_at).split(" at ").pop()}
+              {formatClockTime(message.created_at)}
             </time>
           </div>
           <div className="px-4 py-3">
@@ -900,7 +900,7 @@ function ChatMessageImpl({
           onMoreActions={onContextMenu}
         />
         <time className="pointer-events-none absolute left-0 top-[5px] w-[56px] select-none text-right text-[11px] leading-[22px] text-text-muted opacity-0 group-hover:opacity-100">
-          {formatMessageTime(message.created_at).split(" at ").pop()}
+          {formatClockTime(message.created_at)}
         </time>
         {replyBlock}
         {body && (
@@ -972,7 +972,7 @@ function ChatMessageImpl({
         )}
         <BotTag profile={shownAuthor} size="sm" />
         {author && !webhook && <PlatformBadge userId={author.id} />}
-        <time className="ml-1.5 select-none text-[12px] font-medium leading-[22px] text-text-muted" dateTime={message.created_at} title={new Date(message.created_at).toLocaleString()}>
+        <time className="ml-1.5 select-none text-[12px] font-medium leading-[22px] text-text-muted" dateTime={message.created_at} title={formatFullDateTime(message.created_at)}>
           {formatMessageTime(message.created_at)}
         </time>
       </h3>

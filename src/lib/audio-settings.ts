@@ -429,7 +429,17 @@ export function setSoundboardVolume(volume: number) {
 // ---------------------------------------------------------------------------
 // Sounds
 
-export type AppSound = "callJoin" | "callLeave" | "callConnected" | "callEnd" | "updateReady";
+export type AppSound =
+  | "callJoin"
+  | "callLeave"
+  | "callConnected"
+  | "callEnd"
+  | "updateReady"
+  | "muteToggle"
+  | "deafenToggle"
+  | "streamStart"
+  | "streamStop"
+  | "streamWatch";
 
 export function isAppSoundEnabled(sound: AppSound): boolean {
   return readBool(SOUND_PREFIX + sound, true);
