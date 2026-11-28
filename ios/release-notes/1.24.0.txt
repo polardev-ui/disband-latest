@@ -1,0 +1,8 @@
+What's new in Disband 1.24
+
+• New messages arrive instantly, even in busy spaces, and chats open straight away.
+• Two built-in sticker packs: Spectre and Wisp.
+• Pins, saved messages, search, forwarding, drafts, server folders and the soundboard.
+• Red mention badges that stay in sync with desktop, and @everyone only lights up for real pings.
+• Live profiles and statuses, and roles shown correctly everywhere.
+• Bug fixes and performance improvements.
