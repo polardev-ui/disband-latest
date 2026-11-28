@@ -22,6 +22,14 @@ const META: Record<Platform, { label: string; colour: string; noun: string }> = 
 };
 const THRESHOLD = 2500;
 
+/** The public profile a connected handle belongs to, so people can check it's theirs. */
+function profileUrl(p: Platform, handle: string | null): string | null {
+  if (!handle) return null;
+  if (p === "tiktok") return handle.startsWith("@") ? `https://www.tiktok.com/@${encodeURIComponent(handle.slice(1))}` : null;
+  if (p === "youtube") return handle.startsWith("@") ? `https://www.youtube.com/@${encodeURIComponent(handle.slice(1))}` : null;
+  return /^[a-z0-9_]+$/i.test(handle) ? `https://www.twitch.tv/${handle}` : null;
+}
+
 export function compactCount(n: number): string {
   return new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
@@ -121,7 +129,12 @@ export function CreatorPanel() {
                   <p className="font-semibold text-header-primary">{META[p].label}</p>
                   {c ? (
                     <>
-                      <p className="text-[13px] text-text-muted">{c.handle} · {c.followers.toLocaleString("en-GB")} {META[p].noun}</p>
+                      <p className="text-[13px] text-text-muted">
+                        {profileUrl(p, c.handle) ? (
+                          <a href={profileUrl(p, c.handle)!} target="_blank" rel="noopener noreferrer" className="font-medium text-text-link hover:underline">{c.handle}</a>
+                        ) : c.handle}
+                        {" · "}{c.followers.toLocaleString("en-GB")} {META[p].noun}
+                      </p>
                       <div className="mt-2 h-1.5 max-w-xs overflow-hidden rounded-full bg-bg-tertiary">
                         <div className="h-full rounded-full" style={{ width: `${progress * 100}%`, background: META[p].colour }} />
                       </div>
