@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { isPasswordResetLink } from "@/lib/recover-session-from-url";
-import { MarketingHomeRedesign as MarketingHomePage } from "@/components/marketing/MarketingHomeRedesign";
+import { MarketingHomeAscii as MarketingHomePage } from "@/components/marketing/MarketingHomeAscii";
 
 /*
  The homepage renders straight away, on the server, for everyone. It used to

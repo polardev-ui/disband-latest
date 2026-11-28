@@ -848,6 +848,53 @@ html:has(.marketing-home) {
   }
 }
 
+/* The ASCII homepage (MarketingHomeAscii). Its backdrop is a fixed canvas, so
+   the page behind it is the same near-black; the veil dims that backdrop
+   behind the middle of the page and lets it back through at both ends. */
+html:has(.ascii-home) body {
+  background-color: #04060c;
+}
+.ascii-veil {
+  background: linear-gradient(
+    180deg,
+    transparent 0,
+    rgba(4, 6, 12, 0.9) 260px,
+    rgba(4, 6, 12, 0.9) calc(100% - 380px),
+    transparent 100%
+  );
+}
+@keyframes ascii-blink {
+  50% {
+    opacity: 0;
+  }
+}
+/* Over the backdrop: faint scanlines and darker corners. */
+.ascii-scanlines {
+  background:
+    radial-gradient(ellipse at 50% 42%, transparent 52%, rgba(2, 3, 8, 0.6) 100%),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px);
+}
+.ascii-outline {
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(250, 174, 64, 0.55);
+}
+/* The dot wordmark: each lit dot swells and warms up, a column at a time. */
+.ascii-wordmark svg {
+  filter: drop-shadow(0 0 10px rgba(250, 174, 64, 0.4));
+}
+.ascii-wordmark circle:not([data-off]) {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    fill 0.6s ease-out;
+  transition-delay: calc(var(--x) * 28ms);
+}
+.ascii-wordmark[data-lit="false"] circle:not([data-off]) {
+  transform: scale(0.25);
+  fill: #2b4479;
+}
+
 /* The homepage hero's glows drift slowly behind the headline. */
 @keyframes hero-drift {
   0%,

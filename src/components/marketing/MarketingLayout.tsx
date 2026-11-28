@@ -198,3 +198,6 @@ export function MarketingFooter() {
     </footer>
   );
 }
+
+// Shared with the homepage, which draws its own bar and footer.
+export { links as MARKETING_LINKS, FOOTER_COLUMNS };
