@@ -321,13 +321,15 @@ fun InCall(app: AppState, voice: VoiceSession, title: String, onMinimize: () -> 
                 if (localCamera != null) {
                     ControlButton(Icons.Filled.Cameraswitch, "Flip") { voice.switchCamera() }
                 }
-                ControlButton(Icons.Filled.ScreenShare, if (sharingScreen) "Stop share" else "Share",
-                    highlight = sharingScreen) {
-                    if (sharingScreen) voice.stopScreenShare()
-                    else {
-                        val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
-                            as android.media.projection.MediaProjectionManager
-                        runCatching { projection.launch(manager.createScreenCaptureIntent()) }
+                if (com.wsgpolar.disband.call.SCREEN_SHARE_ENABLED) {
+                    ControlButton(Icons.Filled.ScreenShare, if (sharingScreen) "Stop share" else "Share",
+                        highlight = sharingScreen) {
+                        if (sharingScreen) voice.stopScreenShare()
+                        else {
+                            val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
+                                as android.media.projection.MediaProjectionManager
+                            runCatching { projection.launch(manager.createScreenCaptureIntent()) }
+                        }
                     }
                 }
                 if (room?.isGroup == false && !deafened) {

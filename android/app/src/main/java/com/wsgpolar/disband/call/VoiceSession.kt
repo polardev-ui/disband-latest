@@ -61,6 +61,14 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
 
+/**
+ * Sharing this phone's screen. Off until Play Console has the
+ * media-projection foreground-service declaration: turning it on also needs
+ * FOREGROUND_SERVICE_MEDIA_PROJECTION and the mediaProjection service type
+ * back in AndroidManifest.xml. Watching other people's shares still works.
+ */
+const val SCREEN_SHARE_ENABLED = false
+
 /** The voice channel this device is in. */
 data class VoiceRoom(
     /** The voice channel id, or the group chat id for a group call. */
@@ -987,6 +995,7 @@ class VoiceSession(
      * Android 14+ requires before the projection can be created.
      */
     fun startScreenShare(consent: android.content.Intent) {
+        if (!SCREEN_SHARE_ENABLED) return
         val factory = factory ?: return
         val roomName = _room.value?.name ?: return
         if (_sharingScreen.value) return
