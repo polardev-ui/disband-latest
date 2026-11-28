@@ -230,10 +230,17 @@ if __name__ == "__main__":
     elif mode == "--check":
         both_live()
     elif mode == "--when-live":
+        # The send takes ~17 minutes, longer than whatever checks for the
+        # release may wait, so it runs as its own process and logs to a file.
         if (STATE / "done").exists():
             print("Already sent:", (STATE / "done").read_text().strip())
         elif both_live():
-            send_all()
+            import subprocess
+            STATE.mkdir(parents=True, exist_ok=True)
+            log = open(STATE / "send.log", "a")
+            subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "--now"], stdout=log, stderr=log,
+                             stdin=subprocess.DEVNULL, start_new_session=True, cwd=str(ROOT))
+            print(f"Both apps are live: started sending in the background. Progress: {STATE / 'send.log'}")
     elif mode == "--now":
         send_all()
     else:
