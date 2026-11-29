@@ -6798,11 +6798,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      // The database refuses @everyone / @here from anyone without the
-      // permission in this space: say that, not "permission denied".
-      if (error.code === "42501" && /(^|[^\w])@(everyone|here)\b/i.test(normalized)) {
-        return "You can't mention @everyone in this space. Only people with the Mention @everyone permission can.";
-      }
       return mapMessageError(error.message);
     }
     const saved = data as Message & { author: Profile };
