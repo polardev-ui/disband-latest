@@ -68,6 +68,7 @@ import {
 } from "@/lib/audio-settings";
 import { Toggle, settingsInputClass } from "./SettingsPrimitives";
 import { useMicMonitor } from "./useMicMonitor";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  Voice & Video: one scrolling page, in the order you'd set things up. The
@@ -824,7 +825,7 @@ function CameraPreview({ plan, cameraId, mirror }: { plan: SubscriptionPlan; cam
       }
       setOn(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Couldn't open the camera."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Couldn't open the camera."));
       stop();
     }
   }, [plan, stop, t]);

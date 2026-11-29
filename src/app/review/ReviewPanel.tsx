@@ -9,6 +9,7 @@ import { fetchProfilesByIds } from "@/lib/fetch-profiles";
 import { displayName } from "@/lib/utils";
 import type { Profile } from "@/lib/supabase/types";
 import { confirmDialog } from "@/lib/dialogs";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface Review {
   id: string;
@@ -79,7 +80,7 @@ function ReviewForm({
         { onConflict: "user_id" },
       );
     if (error) {
-      setError(error.message);
+      setError(friendlyMessage(error.message));
       setSaving(false);
     } else {
       onDone();
@@ -92,7 +93,7 @@ function ReviewForm({
       const { error } = await getSupabaseClient().from("app_reviews").delete().eq("user_id", userId);
       setSaving(false);
       if (!error) onDone();
-      else setError(error.message);
+      else setError(friendlyMessage(error.message));
     };
     if (!(await confirmDialog({ title: "Delete your review?", confirmLabel: "Delete", action: run }))) return;
   };

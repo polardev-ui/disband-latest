@@ -14,6 +14,7 @@ import { Logo } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Avatar";
 import { apiFetch } from "@/lib/api";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface Ticket {
   id: string;
@@ -154,7 +155,7 @@ function VerifyEmail({
       if (err) throw err;
       setSent(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send the code.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "Could not send the code.");
     } finally {
       setBusy(false);
     }
@@ -176,7 +177,7 @@ function VerifyEmail({
       if (err) throw err;
       onVerified(verified.session ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "That code didn't work.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "That code didn't work.");
     } finally {
       setBusy(false);
     }
@@ -299,7 +300,7 @@ function Thread({ ticketId, subject, initialDraft = "", initialError, onBack }: 
       setResolved(latestTicket?.status === "closed");
       setMessages((json.messages as SupportMessage[]) ?? []);
     } catch (e) {
-      if (mounted.current) setError(e instanceof Error ? e.message : "Could not load messages.");
+      if (mounted.current) setError(e instanceof Error ? friendlyMessage(e.message) : "Could not load messages.");
     } finally {
       if (mounted.current) setLoading(false);
     }
@@ -336,7 +337,7 @@ function Thread({ ticketId, subject, initialDraft = "", initialError, onBack }: 
     } catch (e) {
       if (!mounted.current) return;
       setMessages(current => current.filter(message => message.id !== pendingId));
-      setError(e instanceof Error ? e.message : "Could not send.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "Could not send.");
       setDraft(current => current || text);
     } finally {
       sendingRef.current = false;
@@ -427,7 +428,7 @@ function SupportHome() {
       const json = await authedFetch("/api/support/tickets");
       setTickets((json.tickets as Ticket[]) ?? []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load tickets.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "Could not load tickets.");
     }
   }, [authedFetch]);
 
@@ -484,7 +485,7 @@ function SupportHome() {
       }
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start the chat.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "Could not start the chat.");
     } finally {
       setOpening(null);
       startingRef.current = false;

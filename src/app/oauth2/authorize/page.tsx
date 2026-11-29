@@ -10,6 +10,7 @@ import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { Avatar } from "@/components/ui/Avatar";
 import { apiFetch } from "@/lib/api";
 import { displayName } from "@/lib/utils";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface Consent {
   app: { id: string; name: string; description: string | null; website: string | null; icon_url: string | null; owner: string | null };
@@ -72,7 +73,7 @@ function ConsentCard() {
       if (!res.ok || !json.redirect) throw new Error(json.error ?? "Couldn't sign you in.");
       window.location.href = json.redirect;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't sign you in.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Couldn't sign you in.");
       setBusy(false);
     }
   }

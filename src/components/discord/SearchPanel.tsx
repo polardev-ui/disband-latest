@@ -8,6 +8,7 @@ import { formatMessageTime } from "@/lib/utils";
 import { useI18n } from "@/contexts/I18nContext";
 import type { Profile } from "@/lib/supabase/types";
 import { SearchChipInput } from "./SearchChipInput";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  Message search, Discord-style.
@@ -225,7 +226,7 @@ export default function SearchPanel({ scopeKind, serverId, containerId, onJump, 
       setPage(toPage);
       listRef.current?.scrollTo({ top: 0 });
     } catch (e: unknown) {
-      if (id === runId.current) setError(e instanceof Error ? e.message : t("Search failed."));
+      if (id === runId.current) setError(e instanceof Error ? friendlyMessage(e.message) : t("Search failed."));
     } finally {
       if (id === runId.current) setLoading(false);
     }

@@ -5,6 +5,7 @@ import { closePoll, getPoll, totalVotes, votePoll, type Poll } from "@/lib/poll"
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { IconClose } from "@/components/icons";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  Polls wear the same flat card as every other attachment: 4px corners, a
@@ -65,7 +66,7 @@ export function PollCard({ pollId, currentUserId }: { pollId: string; currentUse
       setPoll(await votePoll(pollId, index));
       announce();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Could not record your vote."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Could not record your vote."));
     } finally {
       inFlight.current = false;
       setBusy(false);

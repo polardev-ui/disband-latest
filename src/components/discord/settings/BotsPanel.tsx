@@ -13,6 +13,7 @@ import type { BotScope } from "@/lib/bot-auth";
 import { apiFetch } from "@/lib/api";
 import { confirmDialog } from "@/lib/dialogs";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface ManagedBot {
   id: string;
@@ -86,7 +87,7 @@ export function BotsPanel() {
       if (!res.ok) throw new Error(data.error ?? "Could not load bots.");
       setBots(data.bots ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Could not load bots."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Could not load bots."));
     } finally {
       setLoading(false);
     }
@@ -124,7 +125,7 @@ export function BotsPanel() {
       setNewName("");
       await loadBots();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Could not create the bot."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Could not create the bot."));
     } finally {
       setCreating(false);
     }
@@ -142,7 +143,7 @@ export function BotsPanel() {
           if (!ok) throw new Error(data.error ?? "Could not revoke the bot.");
           await loadBots();
         } catch (err) {
-          setError(err instanceof Error ? err.message : t("Could not revoke the bot."));
+          setError(err instanceof Error ? friendlyMessage(err.message) : t("Could not revoke the bot."));
         }
       },
     }))) return;
@@ -184,7 +185,7 @@ export function BotsPanel() {
       setEditingBot(null);
       await loadBots();
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : t("Could not update the bot."));
+      setEditError(err instanceof Error ? friendlyMessage(err.message) : t("Could not update the bot."));
     } finally {
       setEditSaving(false);
     }
@@ -228,7 +229,7 @@ export function BotsPanel() {
       if (!ok) throw new Error(data.error ?? "Could not create the invite.");
       setInviteUrl(data.invite_url);
     } catch (err) {
-      setInviteError(err instanceof Error ? err.message : t("Could not create the invite."));
+      setInviteError(err instanceof Error ? friendlyMessage(err.message) : t("Could not create the invite."));
     } finally {
       setInviteLoading(false);
     }

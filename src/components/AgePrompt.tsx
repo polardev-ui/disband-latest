@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ClassicModal, ClassicLabel, classicBtn, classicInput } from "@/components/ui/ClassicModal";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export function AgePrompt() {
   const { session, user, ready } = useApp();
@@ -43,7 +44,7 @@ export function AgePrompt() {
     });
     setSaving(false);
     if (err) {
-      setError(err.message);
+      setError(friendlyMessage(err.message));
       return;
     }
     setOpen(false);

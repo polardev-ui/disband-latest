@@ -8,6 +8,7 @@ import { useMediaUpload } from "@/hooks/useMediaUpload";
 import type { UploadEntry } from "@/hooks/useMediaUpload";
 import { Avatar } from "@/components/ui/Avatar";
 import { IconAttach, IconPoll, IconClose, IconGame, IconHash, IconMegaphone, IconPlus, IconSend } from "@/components/icons";
+import { showErrorPopup } from "@/lib/error-popup";
 import { channelLinkName, displayName, getMentionQuery, getChannelQuery, getEmojiQuery, getCompletedEmojiToken, normalizeMessageContent, roleMentionSlug } from "@/lib/utils";
 import { applyAtomicEdit, resolveMentionSpans, type MentionSpan } from "@/lib/composer-tokens";
 import { SLASH_COMMANDS, type SlashCommand } from "@/lib/slash-commands";
@@ -39,6 +40,7 @@ import { giftUrl } from "@/lib/gifts";
 import { useApp } from "@/contexts/AppContext";
 import { useI18n } from "@/contexts/I18nContext";
 import { mentionsTether, TETHER_AERO_NUDGE } from "@/lib/tether-client";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface SavedDraft { text: string; spans: MentionSpan[] }
 const drafts = new Map<string, SavedDraft>();
@@ -258,6 +260,13 @@ export function ChatInput({
   const exprVersion = useExpressions(spaceIds);
   const emojiChoiceList = useMemo(() => emojiChoices(spaceIds, serverId), [spaceIds, serverId, exprVersion]);
   const { t } = useI18n();
+  // A failed send or file shows in the error popup, in plain words, rather
+  // than as a line of red text under the box. The draft stays put.
+  useEffect(() => {
+    if (!error) return;
+    showErrorPopup(error, t("Couldn't send that"));
+    setError(null);
+  }, [error, t]);
 
   /**
    Every text change goes through here so picked mentions stay atomic and
@@ -905,7 +914,7 @@ export function ChatInput({
       onClearReply?.();
       onActivityCreated?.(activity.id);
     } catch (err) {
-      setActivityError(err instanceof Error ? err.message : t("Couldn't start that activity."));
+      setActivityError(err instanceof Error ? friendlyMessage(err.message) : t("Couldn't start that activity."));
     } finally {
       setActivityBusy(null);
     }
@@ -1580,7 +1589,7 @@ export function ChatInput({
             </button>
           )}
         </div>
-        {error && <p className="px-4 pb-2 text-xs text-status-dnd">{error}</p>}
+
         {tetherEnabled && !editingMessageId && subscriptionPlan !== "aero" && mentionsTether(text) && (
           <p className="flex items-center gap-1.5 px-4 pb-2 text-xs text-text-muted">
             <span aria-hidden>🤖</span> {TETHER_AERO_NUDGE}

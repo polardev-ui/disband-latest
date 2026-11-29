@@ -92,6 +92,7 @@ import { useSubscription } from "@/hooks/useSubscription";
 import { ThemesPanel } from "@/components/discord/settings/ThemesPanel";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { alertDialog } from "@/lib/dialogs";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface SettingsModalProps {
   open: boolean;
@@ -840,7 +841,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
         setTimeout(() => setSaved(false), 2000);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Couldn't save your profile."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Couldn't save your profile."));
     } finally {
       setSaving(false);
     }

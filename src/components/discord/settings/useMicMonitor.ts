@@ -11,6 +11,7 @@ import {
 } from "@/lib/audio-settings";
 import { getActiveVoiceMixer, VoiceMixer, type VoiceLevel } from "@/lib/voice-mixer";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /**
  * The settings page's view of the mic: a test you can hear (the same
@@ -56,7 +57,7 @@ export function useMicMonitor() {
       audioRef.current = audio;
       setTesting(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Couldn't open the microphone."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Couldn't open the microphone."));
       stop();
     }
   }, [stop, t]);

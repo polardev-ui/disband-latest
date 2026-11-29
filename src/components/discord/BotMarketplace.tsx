@@ -9,6 +9,7 @@ import { safeWindowOpen, thumbImageUrl } from "@/lib/safe-url";
 import { IconBot, IconChevronLeft, IconClose, IconSearch, IconShield, IconStar } from "@/components/icons";
 import { MarketplaceStaffQueue } from "./MarketplaceStaffQueue";
 import { LoadingDots } from "@/components/ui/LoadingDots";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  Discover > Bots: the bot marketplace.
@@ -133,7 +134,7 @@ export function BotMarketplace({ onBackToSpaces }: { onBackToSpaces?: (tab: "pop
     setError(null);
     const { data, error: err } = await getSupabaseClient().rpc("marketplace_bots", { p_query: query.trim() || null, p_sort: sort, p_limit: 60, p_offset: 0, p_bot_id: null, p_category: category });
     if (err) {
-      setError(err.message);
+      setError(friendlyMessage(err.message));
       setBots([]);
       return;
     }
@@ -283,7 +284,7 @@ function BotPage({ botId, onBack }: { botId: string; onBack: () => void }) {
     setNote(null);
     const { error } = await getSupabaseClient().rpc("upsert_bot_review", { p_bot_id: botId, p_rating: rating, p_body: body.trim() || null });
     setBusy(false);
-    if (error) return setNote(error.message);
+    if (error) return setNote(friendlyMessage(error.message));
     setNote(mine ? t("Review updated.") : t("Thanks for your review!"));
     void load();
   }
@@ -740,7 +741,7 @@ function ReportReviewModal({ review, onClose }: { review: Review; onClose: (sent
         setBusy(true);
         const { error: err } = await getSupabaseClient().rpc("report_bot_review", { p_review_id: review.id, p_reason: reason, p_details: details.trim() || null });
         setBusy(false);
-        if (err) return setError(err.message);
+        if (err) return setError(friendlyMessage(err.message));
         setSent(true);
         close();
       }} />}

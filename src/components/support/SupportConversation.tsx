@@ -11,6 +11,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { hasEmailFixForm, stripSupportMarkers } from "@/lib/support/markers";
 import { lockBodyScroll } from "@/lib/overlay";
 import styles from "./support.module.css";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export interface SupportMessage {
   id: string;
@@ -79,7 +80,7 @@ function EmailFixForm() {
       // This chat's sign-in was only for support; the real account is next.
       await getSupabaseClient().auth.signOut().catch(() => {});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't change the email. Try again.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Couldn't change the email. Try again.");
     } finally {
       setBusy(false);
     }

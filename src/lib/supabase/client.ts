@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import { friendlyForDatabase } from "@/lib/friendly-errors";
 import { PUBLIC_ENV } from "@/lib/public-env";
 import { saveSwitchRefreshToken } from "@/lib/switch-refresh-tokens";
 import { trackedFetch } from "@/lib/connection-status";
@@ -177,6 +178,37 @@ const refreshGuardFetch: typeof fetch = async (input, init) => {
   }
 };
 
+/*
+ Database errors arrive in plain words. A technical one from the data or
+ storage API ("new row violates row-level security policy…") has its message
+ replaced here, before any screen can show it, with the original kept in
+ `details` for code that needs it. Codes are untouched, and our own messages,
+ session-expiry errors and missing-feature codes pass through (see
+ friendlyForDatabase).
+*/
+const friendlyErrorFetch: typeof fetch = async (input, init) => {
+  const res = await refreshGuardFetch(input, init);
+  if (res.ok) return res;
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!/\/(rest|storage)\/v1\//.test(url)) return res;
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return res;
+  let body: unknown;
+  try {
+    body = await res.clone().json();
+  } catch {
+    return res;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return res;
+  const err = body as { code?: string | null; message?: string | null; details?: string | null };
+  const friendly = friendlyForDatabase(err.code, err.message);
+  if (!friendly || friendly === err.message) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  const reworded = { ...err, message: friendly, details: [err.message, err.details].filter(Boolean).join(" | ") };
+  return new Response(JSON.stringify(reworded), { status: res.status, statusText: res.statusText, headers });
+};
+
 function createBrowserSupabaseClient(url: string, anonKey: string): SupabaseClient {
   if (typeof document !== "undefined") {
     for (const cookie of document.cookie.split(";")) {
@@ -194,8 +226,9 @@ function createBrowserSupabaseClient(url: string, anonKey: string): SupabaseClie
       experimental: { passkey: true },
       storage: typeof window !== "undefined" ? window.localStorage : undefined,
     },
-    // Lets the "Disband is restarting" / "You're offline" screen notice outages.
-    global: { fetch: refreshGuardFetch },
+    // Lets the "Disband is restarting" / "You're offline" screen notice
+    // outages, and words database errors for people (friendlyErrorFetch).
+    global: { fetch: friendlyErrorFetch },
   });
   /*
    Keep each account's saved refresh token current, whoever caused the refresh.

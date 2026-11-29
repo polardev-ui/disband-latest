@@ -14,6 +14,7 @@ import { IconClose, IconForum, IconHash, IconMegaphone, IconSpeaker, IconTrash }
 import { SolidAnnouncementIcon } from "@/components/icons/SolidIcons";
 import type { Channel } from "@/lib/supabase/types";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 type ActionKey = "can_view" | "can_post" | "can_react" | "can_attach";
 type TriState = null | boolean;
@@ -220,7 +221,7 @@ export function ChannelSettingsModal({ channel: channelProp, onClose }: ChannelS
       await loadRows(channel.id);
       void app.refreshAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Failed to save channel settings."));
+      setError(e instanceof Error ? friendlyMessage(e.message) : t("Failed to save channel settings."));
     } finally {
       setSaving(false);
     }

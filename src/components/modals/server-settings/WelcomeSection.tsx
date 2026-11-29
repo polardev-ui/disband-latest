@@ -14,6 +14,7 @@ import { FieldLabel, InlineError, SettingsSection, SettingRow, Toggle, btn, sett
 import { BUSY_BUTTON, BusyLabel } from "@/components/ui/LoadingDots";
 import type { SectionProps } from "./types";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 const PLACEHOLDERS: { token: string; what: string }[] = [
   { token: "$user", what: "Mentions them (they get pinged)" },
@@ -105,7 +106,7 @@ export function WelcomeSection({ server, isOwner }: SectionProps) {
       p_message: message.trim() || null,
     });
     setSaving(false);
-    if (err) setError(err.message);
+    if (err) setError(friendlyMessage(err.message));
     else setSaved(true);
   };
 

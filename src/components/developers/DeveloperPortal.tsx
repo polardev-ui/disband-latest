@@ -34,6 +34,7 @@ import { uploadMedia } from "@/lib/media/uploadMedia";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { DOCS_URL } from "@/components/developers/DevelopersHeader";
 import { CopyButton, QuickStart, RESOURCES, WHATS_NEW } from "@/components/developers/DevContent";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  The developer portal: a grid of your applications, and inside one a sidebar
@@ -346,7 +347,7 @@ export function DeveloperPortal() {
       const { url } = await uploadMedia(file, { maxUploadBytes: 8 * 1024 * 1024 });
       setDraft((d) => ({ ...d, [kind]: url }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't upload that image.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Couldn't upload that image.");
     } finally {
       setUploading(null);
     }

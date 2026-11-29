@@ -8,6 +8,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { BUG_REPORT_LIMITS } from "@/lib/bug-reports";
 import { IconBounty, IconClose, IconUpload } from "@/components/icons";
 import { apiFetch } from "@/lib/api";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface AttachmentDraft {
   id: string;
@@ -67,7 +68,7 @@ export function BugReportForm() {
         setAttachments((prev) =>
           prev.map((a) =>
             a.id === id
-              ? { ...a, error: err instanceof Error ? err.message : "Upload failed" }
+              ? { ...a, error: err instanceof Error ? friendlyMessage(err.message) : "Upload failed" }
               : a,
           ),
         );

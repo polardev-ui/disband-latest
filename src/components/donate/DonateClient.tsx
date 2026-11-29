@@ -19,6 +19,7 @@ import {
   validateDonationAmount,
   type DonationWall,
 } from "@/lib/donations";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface Viewer {
   id: string;
@@ -158,7 +159,7 @@ export function DonateClient() {
       if (!res.ok || !data.url) throw new Error(data.error || "Couldn't start your donation. Please try again.");
       window.location.assign(data.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't start your donation. Please try again.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Couldn't start your donation. Please try again.");
       setSubmitting(false);
     }
   }

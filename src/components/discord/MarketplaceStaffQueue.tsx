@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api";
 import { safeWindowOpen, thumbImageUrl } from "@/lib/safe-url";
 import { IconBot, IconCheck, IconClose, IconShield, IconSparkle } from "@/components/icons";
 import { LoadingDots } from "@/components/ui/LoadingDots";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  The bot marketplace's staff queue: Team Support's Marketplace tab and the
@@ -161,7 +162,7 @@ export function MarketplaceStaffQueue() {
       setQueue((await res.json()) as Queue);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't load the queue.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "Couldn't load the queue.");
       setQueue((q) => q ?? { listings: [], decidedListings: [], reports: [], decidedReports: [] });
     }
   }, []);
@@ -183,7 +184,7 @@ export function MarketplaceStaffQueue() {
       }));
       await load();
     } catch (e) {
-      setFlash((f) => ({ ...f, [key]: e instanceof Error ? e.message : "That didn't work." }));
+      setFlash((f) => ({ ...f, [key]: e instanceof Error ? friendlyMessage(e.message) : "That didn't work." }));
     } finally {
       setBusy(null);
     }

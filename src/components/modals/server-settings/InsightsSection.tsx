@@ -7,6 +7,7 @@ import { IconHash } from "@/components/icons";
 import { InlineError, SettingsSection, enterStyle } from "./ui";
 import type { SectionProps } from "./types";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface Insights {
   members: number;
@@ -36,7 +37,7 @@ export function InsightsSection({ server }: SectionProps) {
       .rpc("server_insights", { p_server_id: server.id })
       .then(({ data: rows, error: err }) => {
         if (!live) return;
-        if (err) setError(err.message);
+        if (err) setError(friendlyMessage(err.message));
         else setData(rows as Insights);
       });
     return () => {

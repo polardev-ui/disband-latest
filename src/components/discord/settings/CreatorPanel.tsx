@@ -11,6 +11,7 @@ import { BadgeGlyph } from "@/lib/badge-icons";
 import { SettingsSection } from "./SettingsPrimitives";
 import { btn } from "@/components/modals/server-settings/ui";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 type Platform = "youtube" | "tiktok" | "twitch";
 interface Connection { platform: Platform; handle: string | null; followers: number; refreshed_at: string }
@@ -74,7 +75,7 @@ export function CreatorPanel() {
         window.location.href = json.url;
       }
     } catch (err) {
-      setNote(err instanceof Error ? err.message : "Couldn't start the connection.");
+      setNote(err instanceof Error ? friendlyMessage(err.message) : "Couldn't start the connection.");
     } finally {
       setBusy(null);
     }

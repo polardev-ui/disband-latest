@@ -1034,6 +1034,36 @@ img.twemoji {
   }
 }
 
+/* The error popup (ErrorPopupHost): springs up, the sticker wobbles, and it
+   eases away when dismissed. */
+@keyframes error-pop-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.9); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes error-pop-out {
+  to { opacity: 0; transform: translateY(6px) scale(0.96); }
+}
+@keyframes error-pop-sticker {
+  0% { transform: translateY(18px) scale(0.6) rotate(-8deg); opacity: 0; }
+  45% { transform: translateY(-6px) scale(1.06) rotate(5deg); opacity: 1; }
+  65% { transform: translateY(0) scale(0.98) rotate(-4deg); }
+  82% { transform: rotate(2deg); }
+  100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; }
+}
+@keyframes error-pop-scrim {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.error-pop-in { animation: error-pop-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.error-pop-out { animation: error-pop-out 0.16s ease-in both; }
+.error-pop-sticker { animation: error-pop-sticker 0.62s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.06s both; }
+.error-pop-scrim { animation: error-pop-scrim 0.2s ease-out both; }
+.error-pop-scrim-out { animation: error-pop-scrim 0.16s ease-in reverse both; }
+@media (prefers-reduced-motion: reduce) {
+  .error-pop-in, .error-pop-out, .error-pop-sticker, .error-pop-scrim, .error-pop-scrim-out { animation-duration: 1ms; }
+}
+
 .modal-pop {
   animation: modal-pop 0.16s cubic-bezier(0.2, 0, 0, 1) forwards;
 }

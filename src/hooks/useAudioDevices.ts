@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { warmUpMediaDevices } from "@/lib/media";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export interface MediaDeviceOption {
   deviceId: string;
@@ -52,7 +53,7 @@ export function useAudioDevices() {
           })),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not list media devices.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not list media devices.");
     } finally {
       setLoading(false);
     }

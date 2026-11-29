@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, ClipboardPaste, Copy, Download, Pause, Play, RotateCcw } from "lucide-react";
 import { DEFAULT_SPLIT_LOGO_TIMING, SplitLogoLoader, splitLogoTimeline, type SplitLogoTiming } from "@/components/ui/SplitLogoLoader";
 import "./preview.css";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 const controls: { key: keyof SplitLogoTiming; label: string; min: number; max: number; help: string }[] = [
   { key: "exit", label: "Slide out", min: 200, max: 1000, help: "Seven horizontal strips →" },
@@ -74,7 +75,7 @@ export default function LoadingTestPage() {
       setSettingsMessage("Settings applied. Preview restarted.");
       setCopied(false);
     } catch (error) {
-      setSettingsMessage(error instanceof Error ? error.message : "Could not read those settings.");
+      setSettingsMessage(error instanceof Error ? friendlyMessage(error.message) : "Could not read those settings.");
     }
   }
 
@@ -114,7 +115,7 @@ export default function LoadingTestPage() {
         : `${(blob.size / 1024 / 1024).toFixed(1)} MB`;
       setExportMessage(`${format.toUpperCase()} ready · ${fileSize} · ${Math.round(timeline.duration * fps / 1000)} frames at ${fps} fps`);
     } catch (error) {
-      setExportMessage(error instanceof Error ? error.message : "Export failed.");
+      setExportMessage(error instanceof Error ? friendlyMessage(error.message) : "Export failed.");
     } finally { setExporting(null); }
   }
 

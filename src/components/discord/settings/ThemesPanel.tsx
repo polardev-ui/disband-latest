@@ -9,6 +9,7 @@ import { isValidIconName, MAX_CUSTOM_CSS_BYTES } from "@/lib/theme/custom-css";
 import { uploadMedia } from "@/lib/media/uploadMedia";
 import { IconClose } from "@/components/icons";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export function ThemesPanel() {
   const { t } = useI18n();
@@ -53,7 +54,7 @@ export function ThemesPanel() {
       );
       setIconName("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("Could not upload that icon."));
+      setError(err instanceof Error ? friendlyMessage(err.message) : t("Could not upload that icon."));
     } finally {
       setUploading(false);
     }

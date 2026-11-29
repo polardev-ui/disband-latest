@@ -6,6 +6,7 @@ import { useOverlayDismiss } from "@/hooks/useOverlayDismiss";
 
 import { useState } from "react";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export const FOLDER_COLORS = [
   "#5865f2",
@@ -50,7 +51,7 @@ export function ServerFolderDialog({ title, initialName = "", initialColor = FOL
       await onSave(name.trim().slice(0, 32), color);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Could not save the folder."));
+      setError(e instanceof Error ? friendlyMessage(e.message) : t("Could not save the folder."));
     } finally {
       setSaving(false);
     }

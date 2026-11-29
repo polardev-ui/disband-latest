@@ -7,6 +7,7 @@ import type { ActionRow, ButtonStyle, MessageInteractionInfo } from "@/lib/bot-c
 import { useI18n } from "@/contexts/I18nContext";
 import { useProfiles } from "@/lib/profile-store";
 import { Avatar } from "@/components/ui/Avatar";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  A bot message's buttons, and the "@kai used /weather" line above a bot's
@@ -35,7 +36,7 @@ export function MessageComponents({ messageId, rows }: { messageId: string; rows
       p_message_id: messageId,
       p_custom_id: customId,
     });
-    if (err) setError(err.message);
+    if (err) setError(friendlyMessage(err.message));
     // Give the bot a moment to answer before the button can be pressed again.
     window.setTimeout(() => setPending((p) => (p === customId ? null : p)), err ? 0 : 1500);
   }

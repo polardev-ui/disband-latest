@@ -15,6 +15,7 @@ import { StatusDot } from "@/components/ui/StatusDot";
 import { ClassicLabel, ClassicModal, classicBtn, classicInput } from "@/components/ui/ClassicModal";
 import { MfaSettingsPanel } from "@/components/auth/MfaSettingsPanel";
 import { useI18n } from "@/contexts/I18nContext";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  Settings › My Account, after Discord's 2021–22 layout:
@@ -93,7 +94,7 @@ export function MyAccountPanel({
     setError(null);
     const { error: err } = await getSupabaseClient().auth.signOut({ scope: "others" });
     setSigningOut(false);
-    if (err) setError(err.message);
+    if (err) setError(friendlyMessage(err.message));
     else setSignedOut(true);
   }
 
@@ -279,7 +280,7 @@ export function MyAccountPanel({
                     data: { birthdate: ageValue || null },
                   });
                   setSavingAge(false);
-                  if (err) setAgeError(err.message);
+                  if (err) setAgeError(friendlyMessage(err.message));
                   else setAgeSaved(true);
                 }}
                 className={`${classicBtn.brand} ${classicBtn.sm}`}

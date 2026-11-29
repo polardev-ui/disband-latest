@@ -31,6 +31,7 @@ import {
   UNCATEGORIZED_KEY,
 } from "@/lib/collapsed-categories";
 import { alertDialog } from "@/lib/dialogs";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface ChannelListProps {
   title: string;
@@ -291,7 +292,7 @@ export function ChannelList({
           const result = await onMoveCategory?.(d.id, targetIndex);
           if (result) void alertDialog(result);
         } catch (err) {
-          void alertDialog(err instanceof Error ? err.message : t("Couldn't move that category."));
+          void alertDialog(err instanceof Error ? friendlyMessage(err.message) : t("Couldn't move that category."));
         }
       }
       clearDragState();

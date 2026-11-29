@@ -14,6 +14,7 @@ import type { BotScope } from "@/lib/bot-auth";
 import { BotTag } from "@/components/ui/BotTag";
 import { BUSY_BUTTON, BusyLabel, LoadingDots } from "@/components/ui/LoadingDots";
 import { safeImageUrl } from "@/lib/safe-url";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export interface BotInviteData {
   code: string;
@@ -210,7 +211,7 @@ export function BotAuthorizeFlow({
       }
       setDone({ serverId: target, name: chosen?.name ?? "your space", adminNote });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(e instanceof Error ? friendlyMessage(e.message) : "That didn't work. Try again.");
     } finally {
       setBusy(false);
     }

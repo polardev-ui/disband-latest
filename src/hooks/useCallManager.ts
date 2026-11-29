@@ -40,6 +40,7 @@ interface CallSignal {
 import { preloadAiNoiseSuppression } from "@/lib/noise-suppression";
 import { fetchIceServers, fetchIceServersQuick, getIceServers, hasTurnConfigured, refreshIceServers } from "@/lib/ice-servers";
 import { useVoiceMinutes } from "@/hooks/useVoiceMinutes";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export interface IncomingCallInfo {
   fromId: string;
@@ -527,7 +528,7 @@ export function useCallManager(
         offerRetryRef.current = window.setTimeout(resend, 1000);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not start call";
+      const message = err instanceof Error ? friendlyMessage(err.message) : "Could not start call";
       setError(message);
       await reset();
       throw err;
@@ -701,7 +702,7 @@ export function useCallManager(
         callerName: displayName(profile),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reach caller");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not reach caller");
       await reset();
       return;
     }
@@ -754,7 +755,7 @@ export function useCallManager(
     try {
       await sendToUser(call.fromId, { type: "accept", from: userId, to: call.fromId, callId: call.callId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not answer the call");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not answer the call");
       await reset();
       return;
     }

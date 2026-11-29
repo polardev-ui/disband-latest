@@ -30,6 +30,7 @@ import {
   IconSparkle,
   IconStaff,
 } from "@/components/icons";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 interface TeamTicket {
   id: string;
@@ -220,7 +221,7 @@ export default function TeamSupportPage() {
       setUsers(json.users ?? []);
       setUsersSearched(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not search users.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not search users.");
     } finally {
       setUsersLoading(false);
     }
@@ -286,7 +287,7 @@ export default function TeamSupportPage() {
         setSelectedId(next[0]?.id ?? null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load tickets.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not load tickets.");
     } finally {
       setLoading(false);
     }
@@ -300,7 +301,7 @@ export default function TeamSupportPage() {
       if (!res.ok) throw new Error(json.error ?? "Could not load bans.");
       setBans(json.bans ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load bans.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not load bans.");
     } finally {
       setBansLoading(false);
     }
@@ -316,7 +317,7 @@ export default function TeamSupportPage() {
       if (!res.ok) throw new Error(json.error ?? "Could not load appeals.");
       setAppeals(json.appeals ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load appeals.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not load appeals.");
     } finally {
       setAppealsLoading(false);
     }
@@ -338,7 +339,7 @@ export default function TeamSupportPage() {
       if (!flagsRes.ok) throw new Error(flagJson.error ?? "Could not load Sentinel flags.");
       setContentFlags(flagJson.flags ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load flags.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not load flags.");
     } finally {
       setFlagsLoading(false);
     }
@@ -352,7 +353,7 @@ export default function TeamSupportPage() {
       if (!res.ok) throw new Error(json.error ?? "Could not load servers.");
       setServers(json.servers ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load servers.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not load servers.");
     } finally {
       setServersLoading(false);
     }
@@ -389,7 +390,7 @@ export default function TeamSupportPage() {
       const auditJson = await auditRes.json() as { entries?: AuditEntry[] };
       setServerUserResult({ member: member ?? null, audit: auditJson.entries ?? [] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not check user.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not check user.");
     }
   }, [selectedServerId, serverUserCheck, serverMembers]);
 
@@ -403,7 +404,7 @@ export default function TeamSupportPage() {
       setTicket(json.ticket ?? null);
       setMessages(json.messages ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load ticket.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Could not load ticket.");
     } finally {
       setDetailLoading(false);
     }
@@ -493,7 +494,7 @@ export default function TeamSupportPage() {
       await loadTicket(selectedId);
       await loadTickets();
     } catch (err) {
-      setReplyStatus(err instanceof Error ? err.message : "Could not send reply.");
+      setReplyStatus(err instanceof Error ? friendlyMessage(err.message) : "Could not send reply.");
     } finally {
       setReplying(false);
     }
@@ -512,7 +513,7 @@ export default function TeamSupportPage() {
         await loadTicket(selectedId);
         await loadTickets();
       } catch (err) {
-        setReplyStatus(err instanceof Error ? err.message : "Could not resolve.");
+        setReplyStatus(err instanceof Error ? friendlyMessage(err.message) : "Could not resolve.");
       } finally {
         setReplying(false);
       }
@@ -1599,7 +1600,7 @@ function BugReportsTab({
       setCounts(json.counts ?? {});
       onCounts(json.counts ?? {});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't load bug reports.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Couldn't load bug reports.");
     } finally {
       setLoading(false);
     }
@@ -1620,7 +1621,7 @@ function BugReportsTab({
       if (!res.ok) throw new Error(json.error ?? "Couldn't update the report.");
       await load(filter);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't update the report.");
+      setError(err instanceof Error ? friendlyMessage(err.message) : "Couldn't update the report.");
     } finally {
       setBusy(null);
     }

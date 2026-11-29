@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { AD_REWARD, CURRENCY } from "@/lib/currency";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 /*
  Plays one rewarded video ad through AppLixir's player. This page never pays
@@ -94,7 +95,7 @@ export default function RewardedAdPage() {
       });
     } catch (err) {
       setState("error");
-      setMessage(err instanceof Error ? err.message : "Something went wrong.");
+      setMessage(err instanceof Error ? friendlyMessage(err.message) : "Something went wrong.");
     }
   }
 

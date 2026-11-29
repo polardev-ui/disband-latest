@@ -124,6 +124,7 @@ import type {
   PinnedMessage,
   PinnedSourceType,
 } from "@/lib/supabase/types";
+import { friendlyMessage } from "@/lib/friendly-errors";
 
 export interface AddAccountPrefill {
   email?: string | null;
@@ -410,7 +411,7 @@ export interface MyCatalyst {
 }
 
 function uploadErrorMessage(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message;
+  if (err instanceof Error && err.message) return friendlyMessage(err.message);
   return "Upload failed. Check your connection and try again.";
 }
 
@@ -2131,7 +2132,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_catalyst_id: catalystId,
       p_to_server: toServerId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await refreshCatalysts(servers.map((s) => s.id), userId);
     return null;
   }, [userId, servers, refreshCatalysts]);
@@ -2150,7 +2151,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const row = (data as { id: string }[] | null)?.[0];
     if (!row) return "No catalyst to withdraw";
     const { error } = await getSupabaseClient().from("server_catalysts").delete().eq("id", row.id);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await refreshCatalysts(servers.map((s) => s.id), userId);
     return null;
   }, [userId, servers, refreshCatalysts]);
@@ -5110,7 +5111,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return null;
     } catch (err) {
       await loadProfile(userId);
-      return err instanceof Error ? err.message : "Couldn't save your profile.";
+      return err instanceof Error ? friendlyMessage(err.message) : "Couldn't save your profile.";
     }
   }, [userId, profile, patchProfileInState, loadProfile, trackPresence]);
 
@@ -5537,7 +5538,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const leaveGroupChat = useCallback(async (groupId: string) => {
     if (!userId) return "Not signed in";
     const { error } = await getSupabaseClient().rpc("leave_group_chat", { p_group_id: groupId });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     if (activeGroupChatId === groupId) {
       setActiveGroupChatId(null);
       setGroupMessages([]);
@@ -5553,7 +5554,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_group_id: groupId,
       p_member_ids: memberIds,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadGroupChats(userId);
     return null;
   }, [userId, loadGroupChats]);
@@ -5564,7 +5565,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_group_id: groupId,
       p_name: name.trim(),
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadGroupChats(userId);
     return null;
   }, [userId, loadGroupChats]);
@@ -5579,7 +5580,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const { uploadMedia } = await import("@/lib/media/uploadMedia");
         url = (await uploadMedia(file)).url;
       } catch (err) {
-        return err instanceof Error ? err.message : "The picture couldn't be uploaded.";
+        return err instanceof Error ? friendlyMessage(err.message) : "The picture couldn't be uploaded.";
       }
     }
     // Show it straight away; the reload below confirms it.
@@ -5614,7 +5615,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       console.error("Could not open DM thread:", error.message);
-      return error.message;
+      return friendlyMessage(error.message);
     }
     const threadId = data as string;
 
@@ -5654,7 +5655,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const respondMessageRequest = useCallback(async (threadId: string, action: "accept" | "ignore") => {
     const { error } = await getSupabaseClient().rpc("respond_message_request", { p_thread_id: threadId, p_action: action });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     const now = new Date().toISOString();
     setDmThreads((prev) => prev.map((t) => (t.id === threadId
       ? action === "accept"
@@ -5669,7 +5670,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!userId || !profile) return "Not signed in";
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc("get_or_create_dm_thread", { p_friend_id: friendId });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     const threadId = data as string;
     const content = `You're invited to join **${serverName}**!\n${inviteUrl}`;
     const { error: insertError } = await supabase.from("dm_messages").insert({
@@ -5749,7 +5750,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (conflict?.status === "accepted") return "You are already friends";
         return "A friend request already exists with this user";
       }
-      return error.message;
+      return friendlyMessage(error.message);
     }
     // Show it straight away from the insert's own result instead of
     // re-reading every friendship; the realtime feed reconciles later.
@@ -5803,7 +5804,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!userId) return "Not signed in";
     if (targetUserId === tetherProfile?.id) return "Tether can't be blocked.";
     const { error } = await getSupabaseClient().rpc("block_user", { p_user_id: targetUserId });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     if (activeDmThreadId) {
       const thread = dmThreads.find((t) => t.id === activeDmThreadId);
       if (thread && thread.friend.id === targetUserId) {
@@ -5818,7 +5819,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const unblockUser = useCallback(async (targetUserId: string) => {
     if (!userId) return "Not signed in";
     const { error } = await getSupabaseClient().rpc("unblock_user", { p_user_id: targetUserId });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadFriendships(userId);
     return null;
   }, [userId, loadFriendships]);
@@ -5842,7 +5843,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           p_banner_url: data.bannerUrl ?? null,
           p_description: data.description ?? null,
         });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServers(userId);
     await selectServer(id as string);
     return null;
@@ -5850,14 +5851,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateServer = useCallback(async (serverId: string, patch: Partial<Server>) => {
     const { error } = await getSupabaseClient().from("servers").update(patch).eq("id", serverId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     if (userId) await loadServers(userId);
     return null;
   }, [userId, loadServers]);
 
   const deleteServer = useCallback(async (serverId: string) => {
     const { error } = await getSupabaseClient().rpc("delete_server", { p_server_id: serverId });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     if (userId) await loadServers(userId);
     setViewHome();
     return null;
@@ -5871,7 +5872,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return "You created this space, so you can't leave it. Transfer ownership to someone else, or delete the space.";
     }
     const { error } = await getSupabaseClient().from("server_members").delete().eq("server_id", serverId).eq("user_id", userId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServers(userId);
     setViewHome();
     return null;
@@ -5882,7 +5883,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (hasRestriction("join_servers")) return "Your account is restricted from joining spaces.";
     await ensureProfile(userId, user?.email);
     const { data: id, error } = await getSupabaseClient().rpc("join_server_by_invite", { p_code: code });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServers(userId);
     await selectServer(id as string);
     return null;
@@ -5893,7 +5894,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (hasRestriction("join_servers")) return "Your account is restricted from joining spaces.";
     await ensureProfile(userId, user?.email);
     const { error } = await getSupabaseClient().rpc("join_server_by_id", { p_server_id: serverId });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServers(userId);
     await selectServer(serverId);
     return null;
@@ -5987,7 +5988,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_server_id: activeServerId,
       p_user_id: targetUserId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId, { refreshMembers: true });
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -5999,7 +6000,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_server_id: activeServerId,
       p_new_owner_id: targetUserId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await Promise.all([
       loadServers(userId),
       loadServerDetails(activeServerId, { refreshMembers: true }),
@@ -6015,7 +6016,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_user_id: targetUserId,
       p_reason: reason ?? null,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId, { refreshMembers: true });
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6027,7 +6028,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_server_id: activeServerId,
       p_user_id: targetUserId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerBans(activeServerId);
     return null;
   }, [activeServerId]);
@@ -6041,7 +6042,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_seconds: Math.floor(seconds),
       p_reason: reason ?? "",
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerTimeouts(activeServerId);
     return null;
   }, [activeServerId]);
@@ -6053,7 +6054,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_server_id: activeServerId,
       p_user_id: targetUserId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerTimeouts(activeServerId);
     return null;
   }, [activeServerId]);
@@ -6088,7 +6089,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_group_id: groupId,
       p_user_id: targetUserId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     return null;
   }, []);
 
@@ -6102,7 +6103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       color: /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#5865f2",
       position: serverFolders.length,
     }).select("id").single();
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerOrganization();
     return (data as { id: string } | null)?.id ?? null;
   }, [serverFolders.length, loadServerOrganization]);
@@ -6112,7 +6113,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!trimmed) return "Name cannot be empty";
     const { error } = await getSupabaseClient().from("server_folders")
       .update({ name: trimmed }).eq("id", folderId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     setServerFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, name: trimmed } : f)));
     return null;
   }, []);
@@ -6121,14 +6122,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!/^#[0-9a-fA-F]{6}$/.test(color)) return "Invalid colour";
     const { error } = await getSupabaseClient().from("server_folders")
       .update({ color }).eq("id", folderId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     setServerFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, color } : f)));
     return null;
   }, []);
 
   const deleteFolder = useCallback(async (folderId: string) => {
     const { error } = await getSupabaseClient().from("server_folders").delete().eq("id", folderId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerOrganization();
     return null;
   }, [loadServerOrganization]);
@@ -6148,7 +6149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .update({ position: i }).eq("id", orderedIds[i]).eq("user_id", user.id);
       if (error) {
         setServerFolders(prev);
-        return error.message;
+        return friendlyMessage(error.message);
       }
     }
     return null;
@@ -6166,7 +6167,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       folder_id: folderId,
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id,server_id" });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     setServerListState((prev) => {
       const next = prev.filter((s) => s.server_id !== serverId);
       next.push({ user_id: user.id, server_id: serverId, position, folder_id: folderId, updated_at: new Date().toISOString() });
@@ -6185,7 +6186,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       slots.map((s) => ({ user_id: user.id, ...s, updated_at: stamped })),
       { onConflict: "user_id,server_id" },
     );
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     setServerListState((prev) => {
       const ids = new Set(slots.map((s) => s.server_id));
       return [...prev.filter((s) => !ids.has(s.server_id)), ...slots.map((s) => ({ user_id: user.id, ...s, updated_at: stamped }))];
@@ -6227,7 +6228,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       position: serverRoles.length,
       ...(data.permissions ? { permissions: data.permissions } : {}),
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, serverRoles.length, loadServerDetails]);
@@ -6251,7 +6252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .update(update)
       .eq("id", roleId)
       .eq("server_id", activeServerId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6264,7 +6265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_user_id: targetUserId,
       p_role_ids: roleIds,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
 
     // Patch the member in place instead of refreshing the roster. A refresh
     // resets the member list to page one, which drops anyone the user loaded
@@ -6296,7 +6297,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_server_id: activeServerId,
       p_role_ids: roleIds,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
 
     // The RPC only touches self-assignable roles. Keep every staff-granted
     // role in the local member row so the UI doesn't flicker one off.
@@ -6366,7 +6367,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_type: stage ? "voice" : announcement ? "text" : data.type ?? "text",
       p_category_id: data.categoryId ?? null,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     // A stage is a voice channel with is_stage set (needs Manage Channels,
     // which creating it already did).
     if (stage && typeof id === "string") {
@@ -6390,7 +6391,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .from("channels")
       .update({ read_only: readOnly })
       .eq("id", channelId);
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6402,7 +6403,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_channel_id: channelId,
       p_name: name.trim(),
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6413,7 +6414,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { error } = await getSupabaseClient().rpc("delete_channel", {
       p_channel_id: channelId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     if (activeChannelId === channelId) setActiveChannelId(null);
     await loadServerDetails(activeServerId);
     return null;
@@ -6426,7 +6427,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_server_id: activeServerId,
       p_name: name.trim(),
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return typeof id === "string" ? null : "Failed to create category";
   }, [activeServerId, loadServerDetails]);
@@ -6438,7 +6439,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_category_id: categoryId,
       p_name: name.trim(),
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6449,7 +6450,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { error } = await getSupabaseClient().rpc("delete_category", {
       p_category_id: categoryId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6462,7 +6463,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_category_id: categoryId,
       p_index: index,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6474,7 +6475,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_category_id: categoryId,
       p_index: index,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6485,7 +6486,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { error } = await getSupabaseClient().rpc("delete_server_role", {
       p_role_id: roleId,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6497,7 +6498,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_role_id: roleId,
       p_new_position: position,
     });
-    if (error) return error.message;
+    if (error) return friendlyMessage(error.message);
     await loadServerDetails(activeServerId);
     return null;
   }, [activeServerId, loadServerDetails]);
@@ -6791,12 +6792,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // (0288). Where that column doesn't exist yet, send the reply without it
     // rather than fail it.
     let { data, error } = await insertRow(replyToId && replyPing === false ? { ...row, reply_ping: false } : row);
-    if (error && replyToId && replyPing === false && /reply_ping/.test(error.message)) {
+    if (error && replyToId && replyPing === false && /reply_ping/.test(`${error.message} ${error.details ?? ""}`)) {
       ({ data, error } = await insertRow(row));
     }
 
     if (error) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      // The database refuses @everyone / @here from anyone without the
+      // permission in this space: say that, not "permission denied".
+      if (error.code === "42501" && /(^|[^\w])@(everyone|here)\b/i.test(normalized)) {
+        return "You can't mention @everyone in this space. Only people with the Mention @everyone permission can.";
+      }
       return mapMessageError(error.message);
     }
     const saved = data as Message & { author: Profile };
@@ -7259,7 +7265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       setNotes((prev) => prev.filter((n) => n.id !== tempId));
-      return error.message;
+      return friendlyMessage(error.message);
     }
     const saved = data as Note;
     setNotes((prev) => {
@@ -7289,7 +7295,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .eq("user_id", userId);
     if (error) {
       await loadNotes(userId);
-      return error.message;
+      return friendlyMessage(error.message);
     }
     return null;
   }, [userId, notes, loadNotes]);
@@ -7384,7 +7390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .eq("author_id", userId);
     if (error) {
       await loadMessages(activeChannelId);
-      return error.message;
+      return friendlyMessage(error.message);
     }
     return null;
   }, [userId, activeChannelId, loadMessages]);
@@ -7406,7 +7412,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .eq("author_id", userId);
     if (error) {
       await loadDmMessages(activeDmThreadId);
-      return error.message;
+      return friendlyMessage(error.message);
     }
     return null;
   }, [userId, activeDmThreadId, loadDmMessages]);
@@ -7428,7 +7434,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .eq("author_id", userId);
     if (error) {
       await loadGroupMessages(activeGroupChatId);
-      return error.message;
+      return friendlyMessage(error.message);
     }
     return null;
   }, [userId, activeGroupChatId, loadGroupMessages]);
