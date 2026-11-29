@@ -161,14 +161,16 @@ export function MfaSettingsPanel() {
     );
 
     if (confirmingPasskeyId !== passkeyId) {
-      if (secretConfigured && isLastPasskey && !hasVisibleTotp) {
-        setError(t("Add an authenticator app before removing your last passkey, or you could be locked out."));
-        setMessage(null);
-        return;
-      }
+      // No authenticator app needed: removing the last passkey also turns
+      // off the second step it provided, so the account goes back to signing
+      // in with just the password rather than locking anyone out.
       setConfirmingPasskeyId(passkeyId);
       setError(null);
-      setMessage(null);
+      setMessage(
+        secretConfigured && isLastPasskey && !hasVisibleTotp
+          ? t("This is your last passkey. Removing it turns off two-step sign-in, so you'll sign in with just your password.")
+          : null,
+      );
       return;
     }
 

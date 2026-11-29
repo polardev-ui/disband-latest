@@ -144,7 +144,10 @@ export async function getMfaAssurance(): Promise<MfaAssurance> {
   if (error || !data) {
     // A missing or unreadable assurance level must not lock a user out when
     // there is no verified second factor to challenge them with.
-    const { factors } = await listAllMfaFactors().catch(() => ({ factors: [], error: null }));
+    // Including the hidden factor behind passkeys: a passkey-only account
+    // has no other, and leaving it out let a password-only sign-in through
+    // at AAL1, where the database hides every space and message.
+    const { factors } = await listAllMfaFactors(true).catch(() => ({ factors: [], error: null }));
     const hasVerified = (factors ?? []).some((factor) => factor.status === "verified");
     return { currentLevel: null, nextLevel: null, mfaRequired: hasVerified };
   }
@@ -159,8 +162,8 @@ export async function getMfaAssurance(): Promise<MfaAssurance> {
   // Supabase can report AAL2 as the next level while the account has no
   // verified factor left (for example after a removed or orphaned factor).
   // In that case there is nothing to challenge, so do not trap the session
-  // behind the MFA screen.
-  const { factors } = await listAllMfaFactors().catch(() => ({ factors: [], error: null }));
+  // behind the MFA screen. The hidden passkey factor counts (see above).
+  const { factors } = await listAllMfaFactors(true).catch(() => ({ factors: [], error: null }));
   const hasVerified = (factors ?? []).some((factor) => factor.status === "verified");
   return {
     currentLevel: data.currentLevel,
@@ -376,9 +379,14 @@ export async function removePasskey(passkeyId: string): Promise<string | null> {
   }
   if (remaining.passkeys.length > 0) return null;
 
-  const cleanup = await authedApi<{ removed?: boolean }>("/api/auth/passkey/cleanup", {
-    method: "DELETE",
-  });
+  // The last passkey is gone, so turn off the hidden second step it used.
+  // Retried: if it stayed, the account would still ask for a passkey it no
+  // longer has.
+  let cleanup = await authedApi<{ removed?: boolean }>("/api/auth/passkey/cleanup", { method: "DELETE" });
+  for (let attempt = 0; cleanup.error && attempt < 2; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    cleanup = await authedApi<{ removed?: boolean }>("/api/auth/passkey/cleanup", { method: "DELETE" });
+  }
   if (cleanup.error) {
     return `Passkey removed, but passkey sign-in could not be turned off: ${cleanup.error}`;
   }
