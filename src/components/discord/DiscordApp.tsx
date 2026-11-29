@@ -2391,6 +2391,7 @@ export function DiscordApp() {
           <ChatCanvas
             key={app.activeDmThreadId}
             ref={dmChatRef}
+            maxUploadBytes={entitlements.maxUploadBytes}
             headerLeading={mobileMenuButton}
             channelName={displayName(dmFriend)}
             messages={dmMessages}
@@ -2528,6 +2529,7 @@ export function DiscordApp() {
               <ChatCanvas
                 key={app.activeGroupChatId}
                 ref={groupChatRef}
+                maxUploadBytes={entitlements.maxUploadBytes}
                 headerLeading={mobileMenuButton}
                 channelName={activeGroup.name}
                 messages={groupMessages}
@@ -2644,6 +2646,7 @@ export function DiscordApp() {
         <ChatCanvas
           key="notes"
           ref={notesChatRef}
+          maxUploadBytes={entitlements.maxUploadBytes}
           headerLeading={mobileMenuButton}
           channelName="Notes"
           channelIcon={<IconNotes size={22} className="text-text-muted" />}
@@ -2750,6 +2753,9 @@ export function DiscordApp() {
         <ChatCanvas
           key={app.activeChannelId}
           ref={channelChatRef}
+          // Your plan's upload size (Free 50 MB, Lite 100 MB, Aero 500 MB,
+          // gifts included). Without it the composer fell back to Free's.
+          maxUploadBytes={entitlements.maxUploadBytes}
           headerLeading={
             activeParentForum ? (
               <>
