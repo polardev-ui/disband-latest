@@ -30,7 +30,7 @@ import { readRestriction, rememberRestriction } from "@/lib/network-restriction-
 import { mayBeAnimated, thumbImageUrl } from "@/lib/safe-url";
 import { mapProfileError, mapGroupChatError, mapMessageError } from "@/lib/profileErrors";
 import { messageCharLimitError, bioLengthError } from "@/lib/word-limit";
-import { getMfaAssurance } from "@/lib/mfa";
+import { getMfaAssurance, sessionSignedInAt } from "@/lib/mfa";
 import { mapAuthError, TURNSTILE_REQUIRED, type SignUpResult } from "@/lib/authErrors";
 import {
   normalizeAccountNumber,
@@ -3465,6 +3465,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     try {
       const assurance = await getMfaAssurance();
+      if (assurance.mfaRequired) {
+        // The passkey (or code) is asked for as part of signing in, and only
+        // then. A session that still owes it but didn't sign in just now (a
+        // device signed in before the passkey was added, or a sign-in left
+        // half-done) goes back to the sign-in screen rather than meeting a
+        // separate security screen inside the app.
+        const at = sessionSignedInAt(current.access_token);
+        if (at !== null && Date.now() - at > 10 * 60_000) {
+          setMfaRequired(false);
+          await getSupabaseClient().auth.signOut({ scope: "local" }).catch(() => undefined);
+          return;
+        }
+      }
       setMfaRequired(assurance.mfaRequired);
     } catch {
 

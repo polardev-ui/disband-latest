@@ -139,6 +139,24 @@ export function passkeysSupported(): boolean {
   );
 }
 
+/**
+ * When this session's sign-in happened, from the access token's `amr`
+ * (authentication methods, each with the moment it was used), in ms; null
+ * if the token can't be read. Refreshing a token keeps these, so this is the
+ * sign-in itself, not the last refresh.
+ */
+export function sessionSignedInAt(accessToken: string | null | undefined): number | null {
+  try {
+    const part = accessToken?.split(".")[1];
+    if (!part) return null;
+    const json = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))) as { amr?: { timestamp?: number }[] };
+    const stamps = (json.amr ?? []).map((m) => m.timestamp).filter((n): n is number => typeof n === "number");
+    return stamps.length ? Math.max(...stamps) * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getMfaAssurance(): Promise<MfaAssurance> {
   const { data, error } = await supabase().auth.mfa.getAuthenticatorAssuranceLevel();
   if (error || !data) {

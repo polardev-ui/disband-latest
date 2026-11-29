@@ -2,13 +2,14 @@
 
 import { LoadingDots } from "@/components/ui/LoadingDots";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { Logo } from "@/components/ui/Logo";
 import {
   factorLabel,
   getPasskeyMfaStatus,
   listVerifiedMfaFactors,
+  passkeysSupported,
   verifyPasskeyChallenge,
   verifyTotpChallenge,
   type MfaFactor,
@@ -66,20 +67,38 @@ export function MfaChallengeScreen() {
       setError(err);
       return;
     }
-    await refreshMfaStatus();
+    await finishSignIn();
   }
 
-  async function usePasskey() {
+  // Everything the app loaded before this step came back empty (the
+  // database hides it until the second step is done), so start the app
+  // afresh at the full sign-in level rather than leave it blank.
+  async function finishSignIn() {
+    await refreshMfaStatus();
+    window.location.reload();
+  }
+
+  async function verifyWithPasskey() {
     setLoading(true);
     setError(null);
     const err = await verifyPasskeyChallenge();
-    setLoading(false);
     if (err) {
+      setLoading(false);
       setError(err);
       return;
     }
-    await refreshMfaStatus();
+    await finishSignIn();
   }
+
+  // Ask for the passkey straight away; the button stays for a retry, or for
+  // browsers that only show the prompt after a click.
+  const autoAsked = useRef(false);
+  useEffect(() => {
+    if (loadingFactors || !passkeyReady || autoAsked.current || !passkeysSupported()) return;
+    autoAsked.current = true;
+    void verifyWithPasskey();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingFactors, passkeyReady]);
 
   if (loadingFactors) {
     return (
@@ -177,7 +196,7 @@ export function MfaChallengeScreen() {
             <button
               type="button"
               disabled={loading}
-              onClick={() => void usePasskey()}
+              onClick={() => void verifyWithPasskey()}
               className="w-full rounded border border-divider bg-bg-accent py-2.5 text-sm font-semibold text-text-normal hover:bg-interactive-hover disabled:opacity-50"
             >
               {loading ? <LoadingDots size={6} className="mx-auto" /> : t("Use a passkey")}
