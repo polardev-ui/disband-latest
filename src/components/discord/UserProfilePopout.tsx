@@ -107,7 +107,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
   } = open ? props : held.current;
   const { t } = useI18n();
   const {
-    presenceMap, listeningMap, activityMap, user, openDmWithFriend, sendDmMessage,
+    presenceMap, listeningMap, activityMap, user, messageFriend,
     friends, dmThreads, pendingOutgoing, sendFriendRequest,
   } = useApp();
   const { mounted, exiting } = usePresence(open);
@@ -205,15 +205,12 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
     const text = message.trim();
     if (!text || !p) return;
     setMessage("");
-    const err = await openDmWithFriend(p.id);
+    const err = await messageFriend(p.id, text);
     if (err) {
-      // Never send: the open failed, so the active DM is someone else's.
       setMessage(text);
       setSendError(/share a space with/.test(err) ? t("Add {name} as a friend to message them.", { name: displayName(p) }) : err);
       return;
     }
-    // The thread id settles after the open resolves; same beat as forwarding.
-    window.setTimeout(() => void sendDmMessage(text), 250);
     onClose();
   }
 
@@ -376,7 +373,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
               <Section title={t("Roles")}>
                 <div className="flex flex-wrap gap-1" aria-busy="true" aria-label="Loading roles">
                   {[64, 88, 52].map((w) => (
-                    <span key={w} className="skeleton-glimmer h-6 rounded-full" style={{ width: w }} />
+                    <span key={w} className="skeleton-glimmer h-6 rounded-lg" style={{ width: w }} />
                   ))}
                 </div>
               </Section>
@@ -385,7 +382,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
               <Section title={roles.length === 1 ? t("Role") : t("Roles")}>
                 <div className="flex flex-wrap gap-1">
                   {roles.map((r) => (
-                    <span key={r.id} className="group/role inline-flex h-6 items-center gap-1.5 rounded-full border border-border-subtle bg-bg-tertiary px-2 text-[12px] font-medium text-text-normal">
+                    <span key={r.id} className="group/role inline-flex h-6 items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-tertiary px-2 text-[12px] font-medium text-text-normal">
                       {canManageRoles && onSetRoles ? (
                         <button
                           type="button"

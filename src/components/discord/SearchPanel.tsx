@@ -536,7 +536,7 @@ function EmptyResult({ text }: { text: string }) {
 function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
   const start = Math.max(1, Math.min(page - 2, pages - 4));
   const nums = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
-  const btn = "flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-[14px] font-semibold";
+  const btn = "flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-[14px] font-semibold";
   return (
     <nav aria-label="Result pages" className="mt-4 flex items-center justify-center gap-1">
       <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={`${btn} text-header-secondary hover:text-header-primary disabled:opacity-40`}>‹ Previous</button>

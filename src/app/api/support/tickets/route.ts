@@ -4,6 +4,7 @@ import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { persistentRateLimitCheck } from "@/lib/auth-guard";
 import { chatWithSupportTether } from "@/lib/tether-support";
 import { DeepSeekError, DeepSeekUnavailableError } from "@/lib/deepseek";
+import { SUPPORT_MESSAGE_MAX, supportFilesFrom, withSupportFiles } from "@/lib/support/markers";
 
 export const maxDuration = 90;
 
@@ -42,14 +43,19 @@ export async function POST(req: Request) {
   ]);
   if (hit) return NextResponse.json({ error: "Too many tickets today — try again tomorrow." }, { status: 429 });
 
-  const { subject, message } = (await req.json().catch(() => ({}))) as {
+  const { subject, message, files } = (await req.json().catch(() => ({}))) as {
     subject?: unknown;
     message?: unknown;
+    files?: unknown;
   };
   const cleanSubject = typeof subject === "string" ? subject.trim().slice(0, 120) : "";
-  const cleanMessage = typeof message === "string" ? message.trim().slice(0, 4000) : "";
+  const text = typeof message === "string" ? message.trim().slice(0, SUPPORT_MESSAGE_MAX) : "";
+  const cleanMessage = withSupportFiles(text, supportFilesFrom(files));
   if (!cleanSubject) return NextResponse.json({ error: "Give your request a subject." }, { status: 400 });
   if (!cleanMessage) return NextResponse.json({ error: "Describe the problem first." }, { status: 400 });
+  if (cleanMessage.length > SUPPORT_MESSAGE_MAX) {
+    return NextResponse.json({ error: "That message is too long to send with files. Shorten it a little." }, { status: 400 });
+  }
 
   const { data: authRow } = await supabase.auth.admin.getUserById(user.id);
   const email = authRow?.user?.email ?? user.email ?? "";

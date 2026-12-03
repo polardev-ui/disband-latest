@@ -169,7 +169,7 @@ export function CreateServerModal({ open, onClose }: CreateServerModalProps) {
                 }}
                 className="flex w-full items-center gap-3 rounded-lg border border-[#4e505880] bg-transparent px-3 py-2 text-left transition-colors hover:bg-interactive-hover"
               >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
                   <IconHash size={24} />
                 </span>
                 <span className="flex-1 text-[16px] font-semibold text-header-primary">{t("Create My Own")}</span>
@@ -180,7 +180,7 @@ export function CreateServerModal({ open, onClose }: CreateServerModalProps) {
                 onClick={() => { setError(null); setTemplate(null); setStep("template"); }}
                 className="mt-2 flex w-full items-center gap-3 rounded-lg border border-[#4e505880] bg-transparent px-3 py-2 text-left transition-colors hover:bg-interactive-hover"
               >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#5865f2] text-white">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#5865f2] text-white">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     <path d="M12 3v12" />
                     <path d="m7 10 5 5 5-5" />
@@ -221,10 +221,10 @@ export function CreateServerModal({ open, onClose }: CreateServerModalProps) {
               </p>
             </div>
             <div className="px-4 pb-4 pt-2 text-left">
-              <label className="mx-auto mb-4 flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-full border-2 border-dashed border-interactive-normal text-interactive-normal transition-colors hover:border-interactive-active hover:text-interactive-active">
+              <label className="mx-auto mb-4 flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-interactive-normal text-interactive-normal transition-colors hover:border-interactive-active hover:text-interactive-active">
                 {safeImageUrl(iconUrl) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={safeImageUrl(iconUrl)!} alt="" className="h-full w-full rounded-full object-cover" />
+                  <img src={safeImageUrl(iconUrl)!} alt="" className="h-full w-full rounded-2xl object-cover" />
                 ) : (
                   <>
                     <IconUpload size={22} />
@@ -235,7 +235,7 @@ export function CreateServerModal({ open, onClose }: CreateServerModalProps) {
               </label>
               {template && (
                 <div className="mb-4 flex items-center gap-3 rounded-lg bg-bg-secondary px-3 py-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865f2] text-white">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#5865f2] text-white">
                     <IconHash size={18} />
                   </span>
                   <span className="min-w-0 flex-1">

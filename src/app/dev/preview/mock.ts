@@ -71,6 +71,9 @@ export const ANGELA = profile("00000000-0000-4000-8000-000000000004", "angela", 
 export const ROBOT = profile("00000000-0000-4000-8000-000000000005", "mrrobot", "Mr. Robot", "dnd");
 export const TYRELL = profile("00000000-0000-4000-8000-000000000006", "tyrell", "Tyrell", "offline");
 
+/** The reserved account official notices come from. */
+export const OFFICIAL = profile("00000000-0000-4000-8000-000000000007", "disband", "Disband", "online", { is_bot: true });
+
 export const PEOPLE = [ME, ELLIOT, DARLENE, ANGELA, ROBOT, TYRELL];
 
 export const SERVERS: Server[] = [
@@ -213,6 +216,8 @@ export const MESSAGES: (Message & { author: Profile })[] = [
   msg(DARLENE, 35, "@polar the gripper still overshoots by a few mm, I'll send a clip", { mentions: [ME.id] }),
   msg(TYRELL, 12, "Has anyone tried the new motor drivers?\n> they run cooler than the old ones"),
   msg(ELLIOT, 4, "Yes — about 8°C cooler under load. Graphs in #showcase."),
+  msg(OFFICIAL, 3, "We got your report\n\nThanks for reporting a message. We'll review it against our rules and let you know here and by email once we've decided."),
+  msg(OFFICIAL, 2, "We reviewed your report\n\nIt broke our rules and we've acted on it. Thanks for helping keep Disband safe."),
 ];
 
 export const MESSAGE_REACTIONS: MessageReaction[] = [

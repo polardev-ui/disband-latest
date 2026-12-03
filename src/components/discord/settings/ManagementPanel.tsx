@@ -126,7 +126,7 @@ export function ManagementPanel({ isOwner, isManager = true }: { isOwner: boolea
               <span className="min-w-0 flex-1 truncate font-semibold text-header-primary">{m.display_name || m.username} <span className="font-normal text-text-muted">@{m.username}</span></span>
               <span className="flex flex-wrap gap-1.5">
                 {m.roles.map((r) => (
-                  <span key={r} className="inline-flex items-center gap-1 rounded-full bg-bg-tertiary px-2 py-0.5 text-[12px]">
+                  <span key={r} className="inline-flex items-center gap-1 rounded-md bg-bg-tertiary px-2 py-0.5 text-[12px]">
                     {ROLE_LABEL[r] ?? r}
                     {r !== "owner" && (r !== "manager" || isOwner) && (
                       <button type="button" aria-label={`Remove ${ROLE_LABEL[r]}`} className="text-text-muted hover:text-status-dnd" onClick={() => void setRole(m.user_id, r as Role, false)}>×</button>

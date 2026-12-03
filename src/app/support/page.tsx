@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 import { ArrowUpRight, LockKeyhole } from "lucide-react";
 import { SupportConversation, type SupportMessage } from "@/components/support/SupportConversation";
+import { AttachButton, PickedFiles, pasteFiles, useSupportFiles } from "@/components/support/SupportFiles";
 import styles from "@/components/support/support.module.css";
 import { AppProvider, useApp } from "@/contexts/AppContext";
 import { ThemeProvider, useTheme } from "@/components/theme/ThemeProvider";
@@ -15,6 +16,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { apiFetch } from "@/lib/api";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { friendlyMessage } from "@/lib/friendly-errors";
+import { withSupportFiles } from "@/lib/support/markers";
 
 interface Ticket {
   id: string;
@@ -47,7 +49,7 @@ function ThemeSwitcher() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Change theme"
         title="Change theme"
-        className="flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-interactive-hover hover:text-text-normal"
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-interactive-hover hover:text-text-normal"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="9" />
@@ -289,6 +291,7 @@ function Thread({ ticketId, subject, initialDraft = "", initialError, onBack }: 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [resolved, setResolved] = useState(false);
+  const files = useSupportFiles();
   const sendingRef = useRef(false);
   const mounted = useRef(false);
 
@@ -314,19 +317,22 @@ function Thread({ ticketId, subject, initialDraft = "", initialError, onBack }: 
 
   async function send() {
     const text = draft.trim();
-    if (!text || sendingRef.current || resolved) return;
+    const attached = files.files;
+    const urls = files.urls;
+    if ((!text && urls.length === 0) || sendingRef.current || resolved) return;
     sendingRef.current = true;
     setSending(true);
     setError(null);
     setDraft("");
+    files.replace([]);
     const pendingId = `pending-${Date.now()}`;
-    setMessages(current => [...current, { id: pendingId, role: "user", content: text, created_at: new Date().toISOString() }]);
+    setMessages(current => [...current, { id: pendingId, role: "user", content: withSupportFiles(text, urls), created_at: new Date().toISOString() }]);
     try {
       // This endpoint waits for Tether's reply. Keep the thinking state active
       // during the request rather than starting uncancelled polling afterward.
       const json = await authedFetch(`/api/support/tickets/${ticketId}/messages`, {
         method: "POST",
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, files: urls }),
       });
       if (!mounted.current) return;
       if (typeof json.reply === "string") {
@@ -339,6 +345,7 @@ function Thread({ ticketId, subject, initialDraft = "", initialError, onBack }: 
       setMessages(current => current.filter(message => message.id !== pendingId));
       setError(e instanceof Error ? friendlyMessage(e.message) : "Could not send.");
       setDraft(current => current || text);
+      files.replace(current => current.length > 0 ? current : attached);
     } finally {
       sendingRef.current = false;
       if (mounted.current) setSending(false);
@@ -347,23 +354,27 @@ function Thread({ ticketId, subject, initialDraft = "", initialError, onBack }: 
 
   return <SupportConversation subject={subject} messages={messages} draft={draft}
     sending={sending} loading={loading} error={error} onDraftChange={setDraft}
-    onSend={() => void send()} onRetry={() => { setError(null); void load(); }} onBack={onBack} readOnly={resolved} />;
+    onSend={() => void send()} onRetry={() => { setError(null); void load(); }} onBack={onBack} readOnly={resolved} files={files} />;
 }
 
 function HeroChat({
   onStart,
   starting,
+  canAttach,
 }: {
-  onStart: (text: string) => void;
+  onStart: (text: string, files: string[]) => void;
   starting: boolean;
+  /** Uploading needs a sign-in; everyone else can add files once the chat opens. */
+  canAttach: boolean;
 }) {
   const [text, setText] = useState("");
+  const files = useSupportFiles();
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   function submit() {
     const clean = text.trim();
-    if (!clean || starting) return;
-    onStart(clean);
+    if (!clean || starting || files.uploading) return;
+    onStart(clean, files.urls);
   }
 
   return (
@@ -375,6 +386,7 @@ function HeroChat({
       <form className={styles.heroBar} onSubmit={e => { e.preventDefault(); submit(); }}>
         <textarea
           ref={inputRef}
+          onPaste={canAttach ? pasteFiles(files) : undefined}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -389,9 +401,11 @@ function HeroChat({
           rows={2}
           className={styles.heroInput}
         />
+        <PickedFiles files={files} />
         <div className={styles.heroBarFooter}>
           <p className="flex items-center gap-1.5"><LockKeyhole size={13} className="shrink-0" />Private help, just for your account</p>
-          <button type="submit" disabled={starting || !text.trim()} className={styles.heroSubmit}>
+          {canAttach && <span className="ml-auto"><AttachButton files={files} disabled={starting} /></span>}
+          <button type="submit" disabled={starting || files.uploading || !text.trim()} className={styles.heroSubmit}>
             {starting ? <LoadingDots size={6} className="mx-auto" /> : "Ask Tether"}<ArrowUpRight size={17} />
           </button>
         </div>
@@ -458,7 +472,7 @@ function SupportHome() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function startFromText(text: string) {
+  async function startFromText(text: string, files: string[] = []) {
     if (startingRef.current) return;
     if (!activeSession) {
       // Hold the message across verification, then send it automatically.
@@ -472,11 +486,11 @@ function SupportHome() {
     setError(null);
     setOpeningDraft("");
     const subject = text.length > 80 ? `${text.slice(0, 77)}…` : text;
-    setOpening({ subject, message: { id: "opening-message", role: "user", content: text, created_at: new Date().toISOString() } });
+    setOpening({ subject, message: { id: "opening-message", role: "user", content: withSupportFiles(text, files), created_at: new Date().toISOString() } });
     try {
       const json = await authedFetch("/api/support/tickets", {
         method: "POST",
-        body: JSON.stringify({ subject, message: text }),
+        body: JSON.stringify({ subject, message: text, files }),
       });
       const ticket = json.ticket as Ticket;
       setOpening(null);
@@ -566,7 +580,7 @@ function SupportHome() {
           <div className="ml-auto flex items-center gap-1.5">
             <ThemeSwitcher />
             {ready && activeSession ? (
-              <div className="flex items-center gap-2 rounded-full py-1 pl-1 pr-1">
+              <div className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1">
                 <Avatar profile={activeProfile ?? { display_name: displayName }} size="sm" />
                 <button
                   type="button"
@@ -576,7 +590,7 @@ function SupportHome() {
                     });
                   }}
                   title="Sign out"
-                  className="rounded-full px-2 py-1 text-[12px] font-medium text-text-muted transition-colors hover:bg-interactive-hover hover:text-text-normal"
+                  className="rounded-lg px-2 py-1 text-[12px] font-medium text-text-muted transition-colors hover:bg-interactive-hover hover:text-text-normal"
                 >
                   Sign out
                 </button>
@@ -584,7 +598,7 @@ function SupportHome() {
             ) : (
               <Link
                 href="/login?next=/support"
-                className="rounded-full bg-bg-tertiary px-4 py-2 text-[13px] font-bold text-text-normal transition-colors hover:bg-interactive-hover"
+                className="rounded-xl bg-bg-tertiary px-4 py-2 text-[13px] font-bold text-text-normal transition-colors hover:bg-interactive-hover"
               >
                 Sign in
               </Link>
@@ -626,7 +640,7 @@ function SupportHome() {
               onCancel={recovery ? cancelRecovery : undefined}
             />
           ) : (
-            <HeroChat onStart={(t) => void startFromText(t)} starting={starting} />
+            <HeroChat onStart={(t, files) => void startFromText(t, files)} starting={starting} canAttach={!!activeSession} />
           )}
         </div>
         {error && <p className="mt-3 text-[13px] text-status-dnd">{error}</p>}
@@ -707,7 +721,7 @@ function SupportHome() {
                       </span>
                     </span>
                     <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
                         t.status === "open"
                           ? "bg-brand/15 text-brand"
                           : t.status === "human_reply"
@@ -742,7 +756,7 @@ function SupportHome() {
                         {new Date(t.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                       </span>
                     </span>
-                    <span className="shrink-0 rounded-full bg-status-online/15 px-2.5 py-1 text-[11px] font-bold text-status-online">
+                    <span className="shrink-0 rounded-lg bg-status-online/15 px-2.5 py-1 text-[11px] font-bold text-status-online">
                       resolved
                     </span>
                   </button>

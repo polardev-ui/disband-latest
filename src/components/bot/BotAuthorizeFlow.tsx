@@ -257,7 +257,7 @@ export function BotAuthorizeFlow({
       <div className="pb-6">
         {head}
         <div className="mt-5 flex flex-col items-center px-6 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-status-online/15 text-status-online">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-status-online/15 text-status-online">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="20 6 9 17 4 12" /></svg>
           </span>
           <p className="mt-3 text-[16px] font-bold text-header-primary">Added to {done.name}</p>

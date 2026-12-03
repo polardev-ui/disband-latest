@@ -104,8 +104,11 @@ export function MessageActionBar({
   // stray ⋮ box beside every message for people who can hover just fine.
   return (
     <div
-      className="absolute -top-4 right-3.5 z-10 flex items-center overflow-hidden rounded-lg border border-border-subtle bg-bg-floating opacity-0 shadow-[var(--elevation-high)] group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(any-hover:none)]:opacity-100 [@media(any-hover:none)]:[&>:not(:last-child)]:hidden"
+      className="absolute -top-4 right-3.5 z-10 flex items-center overflow-hidden rounded-lg border border-border-subtle bg-bg-floating opacity-0 shadow-[var(--elevation-high)] group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(any-hover:none)]:opacity-100 [@media(any-hover:none)]:[&>:not(:last-child)]:hidden"
       ref={barRef}
+      // A click doesn't take the focus, which would keep the bar on screen after
+      // the pointer left. The Tab key still reaches the buttons.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
       {extra && (

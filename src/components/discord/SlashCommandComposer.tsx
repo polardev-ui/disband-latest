@@ -346,7 +346,7 @@ export function SlashCommandComposer({ command, members, serverId, initial = {},
           type="button"
           onClick={() => onExit("")}
           aria-label={t("Cancel command")}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
         >
           <span className="flex h-4 w-4 items-center justify-center rounded-full bg-interactive-normal text-bg-secondary hover:bg-interactive-active">
             <IconClose size={11} strokeWidth={3} />

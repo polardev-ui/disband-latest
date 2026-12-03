@@ -116,7 +116,7 @@ export function HeaderToolbar({
   const inboxCount = unreads.length;
 
   const iconBtn = (on: boolean) =>
-    `flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors [&_svg]:h-[21px] [&_svg]:w-[21px] ${
+    `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors [&_svg]:h-[21px] [&_svg]:w-[21px] ${
       on ? "bg-interactive-selected text-interactive-active" : "text-interactive-normal hover:bg-interactive-hover hover:text-interactive-active"
     }`;
 
@@ -130,7 +130,7 @@ export function HeaderToolbar({
             aria-label={starred ? t("Remove from Favorites") : t("Add to Favorites")}
             aria-pressed={starred}
             onClick={() => void toggleStar()}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors [&_svg]:h-[21px] [&_svg]:w-[21px] ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors [&_svg]:h-[21px] [&_svg]:w-[21px] ${
               starred ? "text-status-idle hover:bg-interactive-hover" : "text-interactive-normal hover:bg-interactive-hover hover:text-interactive-active"
             }`}
           >

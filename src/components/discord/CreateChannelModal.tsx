@@ -129,7 +129,7 @@ export function CreateChannelModal({ target, categories, onClose, onCreate }: Cr
                     selected ? "bg-interactive-selected ring-1 ring-brand/60" : "bg-bg-tertiary hover:bg-interactive-hover"
                   }`}
                 >
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${selected ? "bg-brand/20 text-brand" : "bg-bg-secondary text-interactive-normal"}`}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${selected ? "bg-brand/20 text-brand" : "bg-bg-secondary text-interactive-normal"}`}>
                     {k.icon(20)}
                   </span>
                   <span className="min-w-0 flex-1">

@@ -37,6 +37,8 @@ interface Callbacks {
   onTrack: (userId: string, name: SfuTrackName, track: MediaStreamTrack) => void;
   onTrackGone: (userId: string, name: SfuTrackName) => void;
   onState: (state: RTCPeerConnectionState) => void;
+  /** Adding what others send keeps failing, so this link can't carry on as it is. */
+  onStuck: () => void;
 }
 
 let enabledCache: Promise<boolean> | null = null;
@@ -73,6 +75,7 @@ export class SfuSeat {
   private retryTimer: number | null = null;
   private lastRemotes: SfuRemote[] = [];
   private retryDelay = 1_500;
+  private failedAnswers = 0;
 
   constructor(private channelId: string, private cb: Callbacks) {}
 
@@ -216,10 +219,23 @@ export class SfuSeat {
       this.byMid.set(t.mid, pulled);
     }
     if (res.requiresImmediateRenegotiation && res.sessionDescription) {
-      await pc.setRemoteDescription(res.sessionDescription);
-      const answer = tuneOpus(await pc.createAnswer());
-      await pc.setLocalDescription(answer);
-      await this.api("renegotiate", { answer: { type: "answer", sdp: pc.localDescription?.sdp } });
+      try {
+        await pc.setRemoteDescription(res.sessionDescription);
+        const answer = tuneOpus(await pc.createAnswer());
+        await pc.setLocalDescription(answer);
+        await this.api("renegotiate", { answer: { type: "answer", sdp: pc.localDescription?.sdp } });
+        this.failedAnswers = 0;
+      } catch (e) {
+        // Left half way, the connection refuses every later change: my own mic
+        // included, if it is swapped or republished. Undo it, and after a few
+        // of these start again on a new link.
+        if (pc.signalingState === "have-remote-offer") {
+          await pc.setRemoteDescription({ type: "rollback" } as RTCSessionDescriptionInit).catch(() => {});
+        }
+        this.failedAnswers += 1;
+        if (this.failedAnswers === 3 && !this.closed) this.cb.onStuck();
+        throw e;
+      }
     }
     if (failed) this.retrySoon();
     else this.retryDelay = 1_500;

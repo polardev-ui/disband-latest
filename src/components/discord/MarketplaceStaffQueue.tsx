@@ -94,7 +94,7 @@ function Chip({ tone, children }: { tone: "green" | "red" | "amber" | "brand" | 
     brand: "bg-brand/15 text-brand",
     muted: "bg-bg-tertiary text-text-muted",
   }[tone];
-  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${cls}`}>{children}</span>;
 }
 
 /** What Tether said about an item, or that it hasn't looked yet. */
@@ -234,7 +234,7 @@ export function MarketplaceStaffQueue() {
             {(l.tags ?? []).map((t) => <Chip key={t} tone="muted">#{t}</Chip>)}
             {([["website_url", "Website"], ["support_url", "Support"], ["privacy_url", "Privacy"], ["terms_url", "Terms"]] as const).map(([k, label]) =>
               l[k] ? (
-                <button key={k} type="button" onClick={() => safeWindowOpen(l[k]!)} title={l[k]!} className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[11px] font-semibold text-text-link hover:bg-interactive-hover">
+                <button key={k} type="button" onClick={() => safeWindowOpen(l[k]!)} title={l[k]!} className="rounded-md border border-white/[0.08] px-2 py-0.5 text-[11px] font-semibold text-text-link hover:bg-interactive-hover">
                   {label} ↗
                 </button>
               ) : null,
@@ -329,7 +329,7 @@ export function MarketplaceStaffQueue() {
             className={`flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold transition-colors ${tab === id ? "bg-bg-secondary text-header-primary shadow-[0_1px_4px_rgb(0_0_0/0.25)]" : "text-text-muted hover:text-header-primary"}`}
           >
             {label}
-            <span className={`min-w-5 rounded-full px-1.5 text-[11px] tabular-nums ${urgent ? "bg-status-dnd text-white" : "bg-bg-primary/70 text-text-muted"}`}>{n}</span>
+            <span className={`min-w-5 rounded-md px-1.5 text-[11px] tabular-nums ${urgent ? "bg-status-dnd text-white" : "bg-bg-primary/70 text-text-muted"}`}>{n}</span>
           </button>
         ))}
         <button type="button" onClick={() => void load()} className="ml-auto h-9 rounded-lg px-3 text-[13px] font-medium text-text-muted hover:text-header-primary">Refresh</button>
@@ -337,7 +337,7 @@ export function MarketplaceStaffQueue() {
       {error && <p className="rounded-lg border border-status-dnd/30 bg-status-dnd/10 px-3 py-2 text-[13px] text-text-normal">{error}</p>}
       {list.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-14 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-bg-tertiary text-text-muted"><IconShield size={22} /></span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-bg-tertiary text-text-muted"><IconShield size={22} /></span>
           <p className="text-[15px] font-semibold text-header-primary">Nothing here</p>
           <p className="text-[13px] text-text-muted">{tab === "decided" ? "Decisions will show up here." : "All caught up."}</p>
         </div>

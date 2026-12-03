@@ -64,7 +64,7 @@ function RowAction({
         e.stopPropagation();
         onClick(e);
       }}
-      className="flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-bg-secondary-alt text-interactive-normal transition-colors hover:border-border-strong hover:text-interactive-active"
+      className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-bg-secondary-alt text-interactive-normal transition-colors hover:border-border-strong hover:text-interactive-active"
     >
       {children}
     </button>
@@ -204,7 +204,7 @@ export function FriendsPanel({ onOpenProfile, onFriendContext }: FriendsPanelPro
               {id === "pending" && pendingCount > 0 && (
                 <span
                   key={pendingCount}
-                  className="badge-pop ml-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
+                  className="badge-pop ml-2 flex h-4 min-w-4 items-center justify-center rounded-md bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
                 >
                   {pendingCount > 99 ? "99+" : pendingCount}
                 </span>
@@ -347,7 +347,7 @@ export function FriendsPanel({ onOpenProfile, onFriendContext }: FriendsPanelPro
                     <button
                       type="button"
                       onClick={() => void unblockUser(person.id)}
-                      className="shrink-0 rounded-full border border-divider px-4 py-1.5 text-[13px] font-semibold text-text-normal transition-all hover:border-text-muted hover:bg-interactive-hover"
+                      className="shrink-0 rounded-lg border border-divider px-4 py-1.5 text-[13px] font-semibold text-text-normal transition-all hover:border-text-muted hover:bg-interactive-hover"
                     >
                       {t("Unblock")}
                     </button>

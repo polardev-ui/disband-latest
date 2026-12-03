@@ -24,7 +24,7 @@ export function DmUnreadBadge({ friend, count, onClick }: DmUnreadBadgeProps) {
     >
       <div className="relative">
         <Avatar profile={friend} size="sm" className="h-11 w-11" />
-        <span className="absolute -bottom-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-status-dnd px-1 text-[11px] font-bold text-white ring-2 ring-bg-secondary">
+        <span className="absolute -bottom-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-md bg-status-dnd px-1 text-[11px] font-bold text-white ring-2 ring-bg-secondary">
           {label}
         </span>
       </div>

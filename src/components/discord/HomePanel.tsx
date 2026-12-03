@@ -73,7 +73,7 @@ function NavRow({
     >
       {/* Icons sit in a round chip; the selected row's chip takes the accent. */}
       <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
           active
             ? "bg-brand text-brand-foreground"
             : accent
@@ -111,7 +111,7 @@ function DmRowBadge({ count }: { count: number }) {
   return (
     <span
       key={count}
-      className="badge-pop ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
+      className="badge-pop ml-auto flex h-4 min-w-4 items-center justify-center rounded-md bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
     >
       {label}
     </span>
@@ -337,7 +337,7 @@ export function HomePanel({
             pendingIncoming.length > 0 ? (
               <span
                 key={pendingIncoming.length}
-                className="badge-pop flex h-4 min-w-4 items-center justify-center rounded-full bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
+                className="badge-pop flex h-4 min-w-4 items-center justify-center rounded-md bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
               >
                 {pendingIncoming.length > 99 ? "99+" : pendingIncoming.length}
               </span>
@@ -372,7 +372,7 @@ export function HomePanel({
             trailing={
               <span
                 key={messageRequests.length}
-                className="badge-pop flex h-4 min-w-4 items-center justify-center rounded-full bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
+                className="badge-pop flex h-4 min-w-4 items-center justify-center rounded-md bg-status-dnd px-1 text-[12px] font-bold leading-none text-white"
               >
                 {messageRequests.length > 99 ? "99+" : messageRequests.length}
               </span>
@@ -461,7 +461,7 @@ export function HomePanel({
                       {unreadCount > 0 && (
                         <span
                           key={unreadCount}
-                          className="badge-pop absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-dnd px-1 text-[10px] font-bold text-white"
+                          className="badge-pop absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-md bg-status-dnd px-1 text-[10px] font-bold text-white"
                         >
                           {unreadCount > 99 ? "99+" : String(unreadCount)}
                         </span>

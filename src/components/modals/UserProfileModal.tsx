@@ -25,6 +25,7 @@ import { UserBadges } from "@/components/ui/UserBadges";
 import type { Profile, Server, ServerRole } from "@/lib/supabase/types";
 import type { SubscriptionPlan } from "@/lib/subscription";
 import { useI18n } from "@/contexts/I18nContext";
+import { showErrorPopup } from "@/lib/error-popup";
 
 /*
  The profile card.
@@ -245,7 +246,7 @@ export function UserProfileModal({
   if (profileProp) lastProfileRef.current = profileProp;
   const profile = profileProp ?? lastProfileRef.current;
 
-  const { friends, presenceMap, listeningMap, servers, loadMutuals, user, openDmWithFriend, sendDmMessage } = useApp();
+  const { friends, presenceMap, listeningMap, servers, loadMutuals, user, messageFriend } = useApp();
   const [mutualServerIds, setMutualServerIds] = useState<string[]>([]);
   const [mutualFriendIds, setMutualFriendIds] = useState<string[]>([]);
   const [tab, setTab] = useState<ProfileTab>("about");
@@ -296,12 +297,11 @@ export function UserProfileModal({
     if (!text || statusReplySending) return;
     setStatusReplySending(true);
     try {
-      // A failed open leaves some other DM active; never send into it.
-      if (await openDmWithFriend(profile.id)) return;
-      const content = `> ${statusNote}\n${text}`;
-      setTimeout(() => {
-        void sendDmMessage(content);
-      }, 250);
+      const err = await messageFriend(profile.id, `> ${statusNote}\n${text}`);
+      if (err) {
+        showErrorPopup(err);
+        return;
+      }
       setStatusReplyText("");
       setStatusReplyOpen(false);
       onClose();
@@ -522,7 +522,7 @@ export function UserProfileModal({
                       onClick={() => setStatusReplyOpen((v) => !v)}
                       aria-label={t("Reply to status")}
                       title={t("Reply to status")}
-                      className="absolute -top-2 right-1 flex h-6 w-6 items-center justify-center rounded-full border border-divider bg-bg-secondary text-text-muted opacity-0 shadow transition-all hover:text-text-normal focus-visible:opacity-100 group-hover/status:opacity-100 [@media(any-hover:none)]:opacity-100"
+                      className="absolute -top-2 right-1 flex h-6 w-6 items-center justify-center rounded-md border border-divider bg-bg-secondary text-text-muted opacity-0 shadow transition-all hover:text-text-normal focus-visible:opacity-100 group-hover/status:opacity-100 [@media(any-hover:none)]:opacity-100"
                     >
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="9 17 4 12 9 7" />

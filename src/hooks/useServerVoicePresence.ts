@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type { Profile, VoicePresence } from "@/lib/supabase/types";
+import { inVoiceOrder } from "@/lib/voice-order";
 
 export interface PresenceMember extends VoicePresence {
   profile?: Profile;
@@ -61,6 +62,7 @@ export function useServerVoicePresence(serverId: string | null) {
         list.push(r);
         map.set(r.channel_id, list);
       });
+      for (const [id, list] of map) map.set(id, inVoiceOrder(list));
       setByChannel(map);
     };
 

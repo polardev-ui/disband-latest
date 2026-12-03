@@ -444,7 +444,7 @@ function CheckoutForm({ onSuccess }: { onSuccess: () => void }) {
   if (checkoutState.type === "error") {
     return (
       <div className="checkout-pop flex flex-col items-center gap-3 px-6 py-10 text-center">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-status-dnd/15 text-status-dnd">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-status-dnd/15 text-status-dnd">
           <svg viewBox="0 0 16 16" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M8 4.5v4M8 11.2v.1" />
           </svg>

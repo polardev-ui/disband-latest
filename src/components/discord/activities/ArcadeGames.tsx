@@ -82,7 +82,7 @@ function Hangman({ view, locked, onMove }: { view: View<"hangman">; locked: bool
   return (
     <div className="flex flex-col items-center gap-5">
       <div className="flex w-full items-center justify-between text-[13px]">
-        <span className="rounded-full bg-[#f97316]/15 px-3 py-1 font-semibold text-[#fdba74]">{view.category}</span>
+        <span className="rounded-lg bg-[#f97316]/15 px-3 py-1 font-semibold text-[#fdba74]">{view.category}</span>
         <span aria-label={`${view.lives - view.misses} lives left`} className="flex gap-1">
           {Array.from({ length: view.lives }, (_, i) => (
             <svg key={i} width="18" height="18" viewBox="0 0 24 24" aria-hidden><path d="M12 21s-7.5-4.6-9.5-9.4C1.2 8.4 3.3 5 6.8 5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.5 0 5.6 3.4 4.3 6.6C19.5 16.4 12 21 12 21Z" fill={i < view.lives - view.misses ? "#f43f5e" : "var(--bg-accent)"} /></svg>

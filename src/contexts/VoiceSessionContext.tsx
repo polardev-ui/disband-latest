@@ -25,6 +25,9 @@ interface VoiceSession {
   screenEnabled: boolean;
   toggleCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
+  /** Incoming video is paused because it was breaking up the voices. */
+  videoPaused: boolean;
+  resumeVideo: () => void;
   connect: (channelId: string, channelName: string) => Promise<void>;
   disconnect: () => Promise<void>;
 
@@ -170,6 +173,8 @@ export function VoiceSessionProvider({ children }: { children: React.ReactNode }
     screenEnabled: voice.screenEnabled,
     toggleCamera: voice.toggleCamera,
     toggleScreenShare: voice.toggleScreenShare,
+    videoPaused: voice.videoPaused,
+    resumeVideo: voice.resumeVideo,
     connect: connectAndJoin,
     disconnect,
     peek,
@@ -179,7 +184,7 @@ export function VoiceSessionProvider({ children }: { children: React.ReactNode }
        voice.connectedPeerIds,
        voice.error, voice.remoteStreams, voice.remoteScreens, voice.remoteScreenAudio,
        voice.localScreen, voice.localStream, voice.cameraEnabled, voice.screenEnabled,
-       voice.toggleCamera, voice.toggleScreenShare,
+       voice.toggleCamera, voice.toggleScreenShare, voice.videoPaused, voice.resumeVideo,
        connectAndJoin, disconnect, peek]);
 
   return (

@@ -86,7 +86,7 @@ export function ActivityPicker({
                 type="button"
                 aria-pressed={mode === value}
                 onClick={() => setMode(value)}
-                className={`rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${mode === value ? "bg-brand text-white" : "text-text-muted hover:text-text-normal"}`}
+                className={`rounded-lg px-3 py-1 text-[13px] font-semibold transition-colors ${mode === value ? "bg-brand text-white" : "text-text-muted hover:text-text-normal"}`}
               >
                 {value === "chat" ? "This chat" : "Public"}
               </button>
@@ -109,7 +109,7 @@ export function ActivityPicker({
               type="button"
               aria-pressed={genre === g}
               onClick={() => setGenre(g)}
-              className={`h-8 rounded-full border px-3 text-[13px] font-semibold transition-colors ${genre === g ? "border-brand bg-brand-soft text-header-primary" : "border-border-subtle bg-bg-secondary text-text-muted hover:border-border-strong hover:text-text-normal"}`}
+              className={`h-8 rounded-lg border px-3 text-[13px] font-semibold transition-colors ${genre === g ? "border-brand bg-brand-soft text-header-primary" : "border-border-subtle bg-bg-secondary text-text-muted hover:border-border-strong hover:text-text-normal"}`}
             >
               {g}
             </button>

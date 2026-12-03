@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DeepSeekChatMessage, DeepSeekTool } from "@/lib/deepseek";
-import { deepseekChat } from "@/lib/deepseek";
-import { EMAIL_FIX_FORM_MARKER, stripSupportMarkers } from "@/lib/support/markers";
+import { DeepSeekError, DeepSeekUnavailableError, deepseekChat } from "@/lib/deepseek";
+import { uploadAsDataUrl } from "@/lib/media/image-data-url";
+import { EMAIL_FIX_FORM_MARKER, isImageFile, stripSupportMarkers, supportFilesIn } from "@/lib/support/markers";
 import { isSupportOnlyAccount } from "@/lib/support/support-only-account";
 
 /**
@@ -256,6 +257,16 @@ export async function executeSupportTool(
   }
 }
 
+/** Files become a short note: Tether can't open links, but the support team can. */
+function withFileNote(message: DeepSeekChatMessage): DeepSeekChatMessage {
+  if (typeof message.content !== "string") return message;
+  const count = supportFilesIn(message.content).length;
+  const text = stripSupportMarkers(message.content);
+  if (message.role !== "user" || count === 0) return { ...message, content: text };
+  const note = `(Attached ${count} file${count === 1 ? "" : "s"}. The support team can open ${count === 1 ? "it" : "them"}.)`;
+  return { ...message, content: text ? `${text}\n${note}` : note };
+}
+
 /**
  * One support turn. Reuses the bounded Tether tool loop, but with the
  * support toolset and a dispatcher that ignores the model-supplied
@@ -268,9 +279,20 @@ export async function chatWithSupportTether(opts: {
   history: DeepSeekChatMessage[];
 }): Promise<string> {
   const { service, userId, history } = opts;
-  const messages: DeepSeekChatMessage[] = history.map((m) =>
-    typeof m.content === "string" ? { ...m, content: stripSupportMarkers(m.content) } : m,
-  );
+  const messages = history.map(withFileNote);
+  // Tether can look at one picture, and only in the newest message.
+  const newest = history[history.length - 1];
+  const picture = newest?.role === "user" && typeof newest.content === "string"
+    ? supportFilesIn(newest.content).find(isImageFile)
+    : undefined;
+  const pictureData = picture ? await uploadAsDataUrl(picture) : null;
+  if (pictureData) {
+    const text = messages[messages.length - 1].content as string;
+    messages[messages.length - 1] = {
+      role: "user",
+      content: [{ type: "text", text }, { type: "image_url", image_url: { url: pictureData } }],
+    };
+  }
   // Tell Tether which kind of session this is before it answers. This avoids
   // the old loop where it tried the wrong-email form on a working account,
   // relayed the failed check, and repeated itself. If the lookup itself
@@ -293,10 +315,12 @@ export async function chatWithSupportTether(opts: {
   const withForm = (text: string) => (showEmailFixForm ? `${text}\n\n${EMAIL_FIX_FORM_MARKER}` : text);
 
   for (let round = 0; round < 4; round += 1) {
-    const res = await deepseekChat({
-      system: buildSupportSystemPrompt(sessionKind),
-      messages,
-      tools,
+    const ask = () => deepseekChat({ system: buildSupportSystemPrompt(sessionKind), messages, tools });
+    const res = await ask().catch((err) => {
+      // A picture it can't read shouldn't cost the person their answer.
+      if (!pictureData || round > 0 || !(err instanceof DeepSeekError) || err instanceof DeepSeekUnavailableError) throw err;
+      messages[messages.length - 1] = withFileNote(newest);
+      return ask();
     });
     if (res.toolCalls.length === 0) {
       return withForm(stripSupportMarkers(res.content || "Done."));

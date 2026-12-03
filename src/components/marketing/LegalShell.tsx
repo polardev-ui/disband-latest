@@ -71,7 +71,7 @@ export function LegalShell({ title, updated, path, children }: { title: string; 
               <Link
                 key={href}
                 href={href}
-                className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ring-1 transition-colors ${
+                className={`rounded-lg px-3.5 py-1.5 text-[13px] font-semibold ring-1 transition-colors ${
                   href === path ? "bg-white text-[#2b2290] ring-white" : "bg-black/20 text-white/85 ring-white/15 hover:bg-black/30 hover:text-white"
                 }`}
               >

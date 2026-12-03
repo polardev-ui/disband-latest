@@ -825,19 +825,18 @@ function ChatMessageImpl({
     );
   }
 
-  // Official broadcasts render as an embed card, not a chat bubble: a
-  // certified notice should look certified. Keyed on the reserved identity
-  // (username + bot flag, which no human account can hold), so this is
-  // display logic only — nothing here grants authority.
+  // Official notices: an ordinary message header, then a card for each notice.
+  // Keyed on the reserved identity (username + bot flag, which no human account
+  // can hold), so this is display logic only — nothing here grants authority.
   const isOfficialNotice = author?.username === "disband" && (author?.is_bot ?? false);
   if (isOfficialNotice) {
     const [rawTitle, ...rest] = message.content.split(/\n\n+/);
-    const embedTitle = (rawTitle ?? "").trim();
-    const embedBody = rest.join("\n\n").trim();
+    const title = (rawTitle ?? "").trim();
+    const text = rest.join("\n\n").trim();
     return (
       <article
         id={`msg-${message.id}`}
-        className={`group relative mx-4 my-2 ${rowBgClass} ${highlightClass}  [@media(any-hover:none)]:select-none [@media(any-hover:none)]:[-webkit-touch-callout:none]`}
+        className={`group relative py-0.5 pl-[72px] pr-12 ${compact ? "" : "mt-[17px]"} ${rowBgClass} ${highlightClass} [@media(any-hover:none)]:select-none [@media(any-hover:none)]:[-webkit-touch-callout:none]`}
         onContextMenu={onContextMenu}
         onDoubleClick={onDoubleClick}
       >
@@ -851,27 +850,32 @@ function ChatMessageImpl({
           onEdit={onEdit}
           onMoreActions={onContextMenu}
         />
-        <div className="overflow-hidden rounded-lg border border-brand/30 bg-bg-secondary shadow-[0_0_0_1px_rgba(0,0,0,0.2)]">
-          <div className="flex items-center gap-2 border-b border-divider bg-brand/10 px-4 py-2.5">
-            <Avatar profile={author} size="sm" />
-            <span className="text-[15px] font-semibold text-text-normal">Disband</span>
-            <IconVerified size={15} className="shrink-0 text-sky-400" />
-            <span className="rounded bg-brand/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand">
-              {t("Official")}
+        {!compact && (
+          <>
+            <span aria-hidden className="absolute left-4 top-1 flex h-10 w-10 items-center justify-center rounded-xl bg-brand">
+              <span className="official-mark h-7 w-7 bg-white" />
             </span>
-            <time className="ml-auto shrink-0 text-xs text-text-muted">
-              {formatClockTime(message.created_at)}
-            </time>
-          </div>
-          <div className="px-4 py-3">
-            {embedTitle && (
-              <p className="text-[16px] font-bold leading-snug text-text-normal">{embedTitle}</p>
-            )}
-            {embedBody && (
-              <div className={embedTitle ? "mt-1" : ""}>
-                <MessageBody content={embedBody} members={renderMembers} onContentResize={onContentResize} sending={message.sending} onMentionClick={onAuthorClick} channels={channels} onChannelClick={onChannelClick} customEmoji={customEmoji} roles={roles} />
-              </div>
-            )}
+            <h3 className="flex min-h-[22px] items-center gap-x-1 leading-[22px]">
+              <span className="text-[16px] font-medium text-header-primary">Disband</span>
+              <IconVerified size={16} className="shrink-0 text-brand" aria-label={t("Official")} />
+              <time className="ml-1.5 select-none text-[12px] font-medium text-text-muted" dateTime={message.created_at} title={formatFullDateTime(message.created_at)}>
+                {formatMessageTime(message.created_at)}
+              </time>
+            </h3>
+          </>
+        )}
+        <div className="@container mt-1.5 max-w-[520px] rounded-2xl border border-border-subtle bg-bg-secondary">
+          <div className="flex items-center gap-[4cqw] px-5 py-4">
+            <div className="min-w-0 flex-1">
+              {title && <p className="text-[17px] font-semibold leading-6 text-header-primary">{title}</p>}
+              {text && (
+                <div className={`text-[15px] leading-[22px] text-text-normal ${title ? "mt-1" : ""}`}>
+                  <MessageBody content={text} members={renderMembers} onContentResize={onContentResize} sending={message.sending} onMentionClick={onAuthorClick} channels={channels} onChannelClick={onChannelClick} customEmoji={customEmoji} roles={roles} />
+                </div>
+              )}
+            </div>
+            {/* Sized from the card, so it is whole at any width; a phone's narrow card leaves the room to the words. */}
+            <span aria-hidden className="official-mark pointer-events-none aspect-square w-[clamp(44px,15cqw,76px)] shrink-0 bg-brand opacity-25 @max-[300px]:hidden" />
           </div>
         </div>
         {attachment}

@@ -361,13 +361,13 @@ export function ChannelSettingsModal({ channel: channelProp, onClose }: ChannelS
                   </span>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {tags.map((tag) => (
-                      <span key={tag} className="flex h-7 items-center gap-1 rounded-full border border-border-subtle bg-bg-tertiary pl-3 pr-1 text-[12px] font-semibold text-text-normal">
+                      <span key={tag} className="flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-bg-tertiary pl-3 pr-1 text-[12px] font-semibold text-text-normal">
                         {tag}
                         <button
                           type="button"
                           aria-label={t("Remove tag {tag}", { tag })}
                           onClick={() => setTags((list) => list.filter((x) => x !== tag))}
-                          className="flex h-5 w-5 items-center justify-center rounded-full text-text-muted hover:bg-interactive-hover hover:text-text-normal"
+                          className="flex h-5 w-5 items-center justify-center rounded-md text-text-muted hover:bg-interactive-hover hover:text-text-normal"
                         >
                           <IconClose size={12} />
                         </button>

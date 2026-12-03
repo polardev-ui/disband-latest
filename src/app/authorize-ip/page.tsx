@@ -62,7 +62,7 @@ export default function AuthorizeIpPage() {
           )}
           {state === "done" && (
             <>
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-status-online text-white">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-online text-white">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
               </span>
               <h1 className="text-xl font-bold text-header-primary">IP address authorised</h1>
@@ -72,7 +72,7 @@ export default function AuthorizeIpPage() {
           )}
           {state === "error" && (
             <>
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-status-dnd text-2xl font-bold text-white">!</span>
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-dnd text-2xl font-bold text-white">!</span>
               <h1 className="text-xl font-bold text-header-primary">Couldn&apos;t authorise it</h1>
               <p className="text-text-muted">{message}</p>
               <a href="/app" className="mt-4 text-sm font-medium text-text-link hover:underline">Go to sign-in</a>

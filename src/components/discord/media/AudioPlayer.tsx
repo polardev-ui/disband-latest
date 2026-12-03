@@ -181,7 +181,7 @@ export function AudioPlayer({
           onClick={toggle}
           disabled={!src || failed}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-[transform,opacity] hover:bg-brand-hover active:scale-95 disabled:opacity-40"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white transition-[transform,opacity] hover:bg-brand-hover active:scale-95 disabled:opacity-40"
         >
           {isPlaying ? <Pause size={17} fill="currentColor" strokeWidth={0} /> : <Play size={17} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
         </button>

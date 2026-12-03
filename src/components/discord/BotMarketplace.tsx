@@ -55,7 +55,7 @@ const CATEGORIES: [string, string][] = [
 /** The blue "made by Disband" tick. */
 function OfficialBadge({ size = 16 }: { size?: number }) {
   return (
-    <span title="Official Disband app" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/15 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand">
+    <span title="Official Disband app" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-brand/15 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand">
       <svg width={size - 4} height={size - 4} viewBox="0 0 24 24" aria-hidden><path fill="currentColor" d="M12 1l2.6 2.3 3.4-.5 1 3.3 3 1.7-1 3.3 1 3.3-3 1.7-1 3.3-3.4-.5L12 23l-2.6-2.3-3.4.5-1-3.3-3-1.7 1-3.3-1-3.3 3-1.7 1-3.3 3.4.5zM10.6 15.4l6.4-6.4-1.4-1.4-5 5-2.2-2.2-1.4 1.4z" /></svg>
       Official
     </span>
@@ -169,9 +169,9 @@ export function BotMarketplace({ onBackToSpaces }: { onBackToSpaces?: (tab: "pop
         {onBackToSpaces && (
           // Phones don't have the Discover sidebar: the same switches as the spaces view.
           <div className="mt-4 flex gap-2 md:hidden">
-            <button type="button" onClick={() => onBackToSpaces("popular")} className="h-8 rounded-full bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-secondary">{t("Home")}</button>
-            <button type="button" onClick={() => onBackToSpaces("new")} className="h-8 rounded-full bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-secondary">{t("New Spaces")}</button>
-            <button type="button" aria-pressed className="h-8 rounded-full bg-brand px-3.5 text-[14px] font-semibold text-white">{t("Bots")}</button>
+            <button type="button" onClick={() => onBackToSpaces("popular")} className="h-8 rounded-lg bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-secondary">{t("Home")}</button>
+            <button type="button" onClick={() => onBackToSpaces("new")} className="h-8 rounded-lg bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-secondary">{t("New Spaces")}</button>
+            <button type="button" aria-pressed className="h-8 rounded-lg bg-brand px-3.5 text-[14px] font-semibold text-white">{t("Bots")}</button>
           </div>
         )}
         <div className="mt-6 flex flex-wrap items-center gap-2">
@@ -181,26 +181,26 @@ export function BotMarketplace({ onBackToSpaces }: { onBackToSpaces?: (tab: "pop
               type="button"
               aria-pressed={sort === id}
               onClick={() => setSort(id)}
-              className={`h-8 rounded-full px-3.5 text-[14px] font-semibold transition-colors ${sort === id ? "bg-brand text-white" : "bg-bg-secondary text-header-secondary hover:text-header-primary"}`}
+              className={`h-8 rounded-lg px-3.5 text-[14px] font-semibold transition-colors ${sort === id ? "bg-brand text-white" : "bg-bg-secondary text-header-secondary hover:text-header-primary"}`}
             >
               {t(label)}
             </button>
           ))}
           <span className="flex-1" />
           {profile?.is_support_staff && (
-            <button type="button" onClick={() => setStaffOpen(true)} className="flex h-8 items-center gap-1.5 rounded-full bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-secondary hover:text-header-primary">
+            <button type="button" onClick={() => setStaffOpen(true)} className="flex h-8 items-center gap-1.5 rounded-lg bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-secondary hover:text-header-primary">
               <IconShield size={15} /> {t("Staff queue")}
             </button>
           )}
-          <button type="button" onClick={() => setSubmitting(true)} className="h-8 rounded-full bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-primary hover:bg-interactive-hover">
+          <button type="button" onClick={() => setSubmitting(true)} className="h-8 rounded-lg bg-bg-secondary px-3.5 text-[14px] font-semibold text-header-primary hover:bg-interactive-hover">
             {t("Submit your bot")}
           </button>
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
-          <button type="button" aria-pressed={!category} onClick={() => setCategory(null)} className={`h-7 rounded-full px-3 text-[13px] font-medium ${!category ? "bg-header-primary text-bg-primary" : "bg-bg-secondary text-text-muted hover:text-header-primary"}`}>{t("All")}</button>
+          <button type="button" aria-pressed={!category} onClick={() => setCategory(null)} className={`h-7 rounded-lg px-3 text-[13px] font-medium ${!category ? "bg-header-primary text-bg-primary" : "bg-bg-secondary text-text-muted hover:text-header-primary"}`}>{t("All")}</button>
           {CATEGORIES.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(category === id ? null : id)} className={`h-7 rounded-full px-3 text-[13px] font-medium ${category === id ? "bg-header-primary text-bg-primary" : "bg-bg-secondary text-text-muted hover:text-header-primary"}`}>{t(label)}</button>
+            <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(category === id ? null : id)} className={`h-7 rounded-lg px-3 text-[13px] font-medium ${category === id ? "bg-header-primary text-bg-primary" : "bg-bg-secondary text-text-muted hover:text-header-primary"}`}>{t(label)}</button>
           ))}
         </div>
 
@@ -337,7 +337,7 @@ function BotPage({ botId, onBack }: { botId: string; onBack: () => void }) {
             </div>
             {b.tags?.length ? (
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {b.tags.slice(0, 8).map((tag) => <span key={tag} className="rounded-full bg-bg-tertiary px-2.5 py-0.5 text-[12px] font-medium text-text-normal">{tag}</span>)}
+                {b.tags.slice(0, 8).map((tag) => <span key={tag} className="rounded-md bg-bg-tertiary px-2.5 py-0.5 text-[12px] font-medium text-text-normal">{tag}</span>)}
               </div>
             ) : null}
           </div>
@@ -526,7 +526,7 @@ function Modal({
               <h2 className="text-[20px] font-bold leading-6 text-header-primary">{title}</h2>
               {subtitle && <p className="mt-1 text-[13.5px] leading-[18px] text-text-muted">{subtitle}</p>}
             </div>
-            <button type="button" onClick={close} aria-label="Close" className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-interactive-hover hover:text-header-primary">
+            <button type="button" onClick={close} aria-label="Close" className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-interactive-hover hover:text-header-primary">
               <IconClose size={18} />
             </button>
           </header>
@@ -709,7 +709,7 @@ function SubmitBotModal({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-header-primary">{l.display_name ?? l.bots?.name ?? "Bot"}</span>
                   {l.official && <OfficialBadge />}
-                  <span className={`rounded-full px-2 py-px text-[11px] font-bold ${l.status === "approved" ? "bg-status-online/15 text-status-online" : l.status === "rejected" ? "bg-status-dnd/15 text-status-dnd" : "bg-amber-400/15 text-amber-300"}`}>{t(label[l.status] ?? l.status)}</span>
+                  <span className={`rounded-md px-2 py-px text-[11px] font-bold ${l.status === "approved" ? "bg-status-online/15 text-status-online" : l.status === "rejected" ? "bg-status-dnd/15 text-status-dnd" : "bg-amber-400/15 text-amber-300"}`}>{t(label[l.status] ?? l.status)}</span>
                   <span className="flex-1" />
                   <button type="button" onClick={() => edit(l)} className="text-[12px] font-medium text-text-link hover:underline">{l.status === "rejected" ? t("Fix and resubmit") : t("Edit")}</button>
                   {!l.official && <button type="button" onClick={() => void getSupabaseClient().rpc("withdraw_bot_listing", { p_bot_id: l.bot_id }).then(() => loadMine())} className="text-[12px] text-text-muted hover:text-status-dnd">{t("Remove")}</button>}

@@ -317,6 +317,7 @@ export function PreviewApp() {
     moveRole: asyncNull,
     sendChannelMessage: send,
     sendDmMessage: sendDm,
+    messageFriend: async (_id, content) => sendDm(content),
     sendGroupMessage: asyncNull,
     editChannelMessage: async (id, content) => {
       setMessages((rows) => rows.map((r) => (r.id === id ? { ...r, content, edited_at: new Date().toISOString() } : r)));

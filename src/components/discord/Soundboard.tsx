@@ -159,7 +159,7 @@ export function Soundboard({ compact = false, variant = "round" }: SoundboardPro
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`relative flex items-center justify-center rounded-full transition-colors ${
+        className={`relative flex items-center justify-center rounded-2xl transition-colors ${
           compact
             ? `h-14 w-14 ${open ? "bg-white text-[#313338]" : "bg-[#2b2d31] text-white hover:bg-[#404249]"}`
             : "h-9 w-9 bg-bg-tertiary text-text-normal hover:bg-interactive-hover"
@@ -168,7 +168,7 @@ export function Soundboard({ compact = false, variant = "round" }: SoundboardPro
       >
         <IconMusic size={compact ? 24 : 16} />
         {sounds.length > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-md bg-brand px-1 text-[10px] font-bold text-white">
             {sounds.length > 99 ? "99+" : sounds.length}
           </span>
         )}
@@ -197,7 +197,7 @@ export function Soundboard({ compact = false, variant = "round" }: SoundboardPro
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-tertiary hover:text-text-normal"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:bg-bg-tertiary hover:text-text-normal"
               aria-label={t("Close soundboard")}
             >
               ×
@@ -260,7 +260,7 @@ export function Soundboard({ compact = false, variant = "round" }: SoundboardPro
                             type="button"
                             onClick={() => void toggleFavorite(sound)}
                             disabled={toggling === sound.id || !userId}
-                            className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-xs transition-all ${
+                            className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-xs transition-all ${
                               favorite
                                 ? "bg-brand/20 text-brand"
                                 : "bg-black/20 text-white/70 opacity-0 group-hover:opacity-100"

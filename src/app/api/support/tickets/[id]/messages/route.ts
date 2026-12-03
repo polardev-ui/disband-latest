@@ -6,6 +6,7 @@ import { getClientIp, hashIp } from "@/lib/request-ip";
 import type { DeepSeekChatMessage } from "@/lib/deepseek";
 import { chatWithSupportTether } from "@/lib/tether-support";
 import { DeepSeekError, DeepSeekUnavailableError } from "@/lib/deepseek";
+import { SUPPORT_MESSAGE_MAX, supportFilesFrom, withSupportFiles } from "@/lib/support/markers";
 
 export const maxDuration = 90;
 export const dynamic = "force-dynamic";
@@ -100,9 +101,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   }
 
-  const { message } = (await req.json().catch(() => ({}))) as { message?: unknown };
-  const content = typeof message === "string" ? message.trim().slice(0, 4000) : "";
+  const { message, files } = (await req.json().catch(() => ({}))) as { message?: unknown; files?: unknown };
+  const text = typeof message === "string" ? message.trim().slice(0, SUPPORT_MESSAGE_MAX) : "";
+  const content = withSupportFiles(text, supportFilesFrom(files));
   if (!content) return NextResponse.json({ error: "Write a message first." }, { status: 400 });
+  if (content.length > SUPPORT_MESSAGE_MAX) {
+    return NextResponse.json({ error: "That message is too long to send with files. Shorten it a little." }, { status: 400 });
+  }
 
   const { error: insertError } = await supabase.from("support_messages").insert({
     ticket_id: id,
@@ -136,7 +141,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const acceptedEscalation =
     ticket.status !== "closed" &&
     !!lastTetherMessage?.content && offersHumanReview(lastTetherMessage.content) &&
-    isSupportEscalationApproval(content);
+    isSupportEscalationApproval(text);
 
   if (acceptedEscalation) {
     const escalationReply =

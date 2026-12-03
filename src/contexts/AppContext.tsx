@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import { inVoiceOrder } from "@/lib/voice-order";
 import { TOS_VERSION } from "@/lib/legal";
 import { playDeafenToggle, playMuteToggle } from "@/lib/call-sounds";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -294,6 +295,8 @@ interface AppContextValue {
   moveRole: (roleId: string, position: number) => Promise<string | null>;
   sendChannelMessage: (content: string, options?: MessageSendOptions) => Promise<string | null>;
   sendDmMessage: (content: string, options?: MessageSendOptions) => Promise<string | null>;
+  /** Opens the DM with someone, then sends to it. */
+  messageFriend: (friendId: string, content: string) => Promise<string | null>;
   sendGroupMessage: (content: string, options?: MessageSendOptions) => Promise<string | null>;
   editChannelMessage: (messageId: string, content: string) => Promise<string | null>;
   editDmMessage: (messageId: string, content: string) => Promise<string | null>;
@@ -1684,7 +1687,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (key === ownKey) continue;
         for (const meta of metas ?? []) {
           if (meta?.userId !== userId) continue;
-          if (presenceRank(meta.status ?? "online") > presenceRank(selfStatus)) selfStatus = meta.status ?? "online";
+          // Do Not Disturb and Offline are choices, and ours is the current
+          // one: a phone, another tab or a page just reloaded can still be
+          // saying "dnd", which used to undo going back online here.
+          const theirs = meta.status === "dnd" || meta.status === "offline" ? selfStatus : meta.status ?? "online";
+          if (presenceRank(theirs) > presenceRank(selfStatus) && selfStatus !== "offline") selfStatus = theirs;
           if (!selfListening && meta.listening) selfListening = meta.listening;
           if (!selfActivity && meta.activity) selfActivity = meta.activity;
         }
@@ -4588,31 +4595,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [userId, configured, resolveLiveAuthor]);
 
   useEffect(() => {
-    if (!userId || !configured || servers.length === 0) return;
-    const supabase = getSupabaseClient();
-    const subs = servers.map((server) => {
-      const ch = supabase.channel(`typing:server:${server.id}`, {
-        config: { broadcast: { self: false } },
-      });
-      ch.on("broadcast", { event: "typing" }, ({ payload }) => {
-        const p = payload as { userId?: string; channelId?: string };
-        if (!p.userId || p.userId === userId) return;
-        const viewing =
-          viewModeRef.current === "space"
-          && activeServerRef.current === server.id
-          && activeChannelRef.current === p.channelId;
-        if (viewing) return;
-        setServerIndicators((prev) => new Set(prev).add(server.id));
-      });
-      void ch.subscribe();
-      return ch;
-    });
-    return () => {
-      subs.forEach((sub) => void sub.unsubscribe());
-    };
-  }, [userId, configured, servers.map((s) => s.id).join(",")]);
-
-  useEffect(() => {
     if (!userId || !configured) return;
     const supabase = getSupabaseClient();
     const sub = supabase
@@ -5102,10 +5084,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       void trackPresence(payload.status);
     }
     try {
-      const { error } = await getSupabaseClient().from("profiles").update(payload).eq("id", userId);
+      // Ask for the row back. Signed out, or signed in as another account in a
+      // different tab, the database changes nothing and reports no error, so
+      // the app said "saved" and then put the old photo or status back.
+      const save = () => getSupabaseClient().from("profiles").update(payload).eq("id", userId).select("id");
+      let { data: saved, error } = await save();
+      if (!error && !saved?.length) {
+        const result = await refreshSessionOnce();
+        if ("session" in result && (result.session as Session | null)?.user.id === userId) ({ data: saved, error } = await save());
+      }
       if (error) {
         await loadProfile(userId);
         return mapProfileError(error.message, error.code);
+      }
+      if (!saved?.length) {
+        await loadProfile(userId);
+        return "That didn't save because this tab has been signed out. Refresh the page, then try again.";
       }
       await loadProfile(userId);
       return null;
@@ -6976,6 +6970,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return null;
   }, [userId, activeDmThreadId, profile, dmThreads, bumpDmThreadActivity, markActivity, fireTetherAsk, tetherProfile, hasRestriction, incomingRequestIds]);
 
+  // Sending into a conversation that is only just being opened. The function
+  // a component holds still points at whichever chat was open when it drew, so
+  // the message was dropped, or went to that chat instead.
+  const sendDmMessageRef = useRef(sendDmMessage);
+  const openDmFriendRef = useRef<string | null>(null);
+  useEffect(() => {
+    sendDmMessageRef.current = sendDmMessage;
+    openDmFriendRef.current = viewMode === "dm"
+      ? dmThreads.find((thread) => thread.id === activeDmThreadId)?.friend?.id ?? null
+      : null;
+  });
+  const messageFriend = useCallback(async (friendId: string, content: string): Promise<string | null> => {
+    const error = await openDmWithFriend(friendId);
+    if (error) return error;
+    const started = Date.now();
+    while (openDmFriendRef.current !== friendId) {
+      if (Date.now() - started > 5_000) return "Couldn't send your message. Please try again.";
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    }
+    return sendDmMessageRef.current(content);
+  }, [openDmWithFriend]);
+
   const sendGroupMessage = useCallback(async (content: string, options: MessageSendOptions = {}) => {
     if (!userId || !activeGroupChatId || !profile) return "No group selected";
     if (hasRestriction("send_messages")) return "Your account is restricted from sending messages.";
@@ -7514,7 +7530,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const map = await fetchProfilesByIds(supabase, rows.map((r) => r.user_id));
     setVoicePresence(
-      rows.map((r) => ({ ...r, profile: map.get(r.user_id)! })).filter((r) => r.profile),
+      inVoiceOrder(rows).map((r) => ({ ...r, profile: map.get(r.user_id)! })).filter((r) => r.profile),
     );
   }, []);
 
@@ -7751,6 +7767,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     moveRole,
     sendChannelMessage,
     sendDmMessage,
+    messageFriend,
     sendGroupMessage,
     editChannelMessage,
     editDmMessage,

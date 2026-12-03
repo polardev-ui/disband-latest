@@ -1711,6 +1711,12 @@ export function DiscordApp() {
     [app, canKick, canBan, canManageRoles, isServerOwner, openMenu, openProfile],
   );
 
+  // Right-clicking someone under a voice channel: the member list's menu.
+  const handleVoiceMemberContext = (profile: Profile, x: number, y: number) => {
+    const member = app.members.find((m) => m.user_id === profile.id);
+    if (member) handleMemberContext(member, x, y);
+  };
+
   // Right-clicking a message author. When they are a member of the server we
   // are viewing, this is the same menu as the member list, so moderation is
   // permission-gated in exactly one place. Otherwise (a DM, or someone who has
@@ -2244,6 +2250,8 @@ export function DiscordApp() {
                   canManageChannels={canManageChannels}
                   voicePresence={serverVoicePresence.byChannel}
                   voiceStartTimes={serverVoicePresence.startTimes}
+                  onMemberClick={openProfile}
+                  onMemberContext={handleVoiceMemberContext}
                   stageTopics={serverVoicePresence.stageTopics}
                   onSelectChannel={handleSelectChannel}
                   onOpenSettings={() => setSettingsOpen(true)}
@@ -2351,6 +2359,8 @@ export function DiscordApp() {
                     canManageChannels={canManageChannels}
                     voicePresence={serverVoicePresence.byChannel}
                     voiceStartTimes={serverVoicePresence.startTimes}
+                    onMemberClick={openProfile}
+                    onMemberContext={handleVoiceMemberContext}
                   stageTopics={serverVoicePresence.stageTopics}
                     onSelectChannel={handleSelectChannel}
                     onOpenSettings={() => setSettingsOpen(true)}
@@ -2659,7 +2669,7 @@ export function DiscordApp() {
           messageContext="notes"
           headerTrailing={
             pinnedNoteIds.size > 0 ? (
-              <span className="flex items-center gap-1 rounded-full bg-bg-accent px-2 py-0.5 text-[11px] font-medium text-text-muted">
+              <span className="flex items-center gap-1 rounded-md bg-bg-accent px-2 py-0.5 text-[11px] font-medium text-text-muted">
                 <IconPin size={12} />
                 {pinnedNoteIds.size} pinned
               </span>
@@ -2786,7 +2796,7 @@ export function DiscordApp() {
             activeParentForum && (activeChannel.post_tags?.length ?? 0) > 0 ? (
               <span className="hidden shrink-0 items-center gap-1 md:flex">
                 {activeChannel.post_tags!.map((tag) => (
-                  <span key={tag} className="rounded-full border border-border-subtle bg-bg-tertiary px-2 py-px text-[11px] font-semibold text-text-muted">
+                  <span key={tag} className="rounded-md border border-border-subtle bg-bg-tertiary px-2 py-px text-[11px] font-semibold text-text-muted">
                     {tag}
                   </span>
                 ))}

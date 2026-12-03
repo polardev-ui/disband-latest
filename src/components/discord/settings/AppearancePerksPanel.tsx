@@ -23,7 +23,7 @@ import { IconCheck, IconLock } from "@/components/icons";
 
 function PerkBadge() {
   return (
-    <span className="ml-2 inline-flex items-center rounded-full bg-[linear-gradient(135deg,#7c74ff,#e055ff)] px-2 py-px align-middle text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+    <span className="ml-2 inline-flex items-center rounded-md bg-[linear-gradient(135deg,#7c74ff,#e055ff)] px-2 py-px align-middle text-[10px] font-bold uppercase tracking-[0.06em] text-white">
       Lite + Aero
     </span>
   );
@@ -98,7 +98,7 @@ export function AppearancePerksPanel({ onUpgrade }: { onUpgrade: () => void }) {
               role="radio"
               aria-checked={entitled && !appearance.accent}
               onClick={() => pickAccent(null)}
-              className={`flex h-9 items-center rounded-full border px-3 text-[13px] font-semibold transition-colors ${
+              className={`flex h-9 items-center rounded-xl border px-3 text-[13px] font-semibold transition-colors ${
                 entitled && !appearance.accent ? "border-brand text-header-primary" : "border-border-subtle text-text-muted hover:border-border-strong"
               }`}
             >

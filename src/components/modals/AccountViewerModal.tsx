@@ -170,7 +170,7 @@ export function AccountViewerModal({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white"
+          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-lg bg-black/40 text-white/90 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white"
         >
           <IconClose size={18} />
         </button>
@@ -311,7 +311,7 @@ function Tag({ tone, children }: { tone: "brand" | "danger" | "neutral"; childre
       : tone === "brand"
         ? "bg-brand/15 text-brand"
         : "bg-bg-secondary text-text-normal";
-  return <span className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px] font-semibold ${cls}`}>{children}</span>;
+  return <span className={`inline-flex h-6 items-center gap-1 rounded-lg px-2 text-[12px] font-semibold ${cls}`}>{children}</span>;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

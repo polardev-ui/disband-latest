@@ -228,7 +228,7 @@ export function CatalystModal({ server: serverProp, open, onClose, variant = "pa
           <p className="text-2xl font-bold text-text-normal">
             {count} {count === 1 ? "Catalyst" : t("Catalysts")}
           </p>
-          <p className="mt-1 inline-block rounded-full bg-brand/20 px-2.5 py-0.5 text-xs font-bold text-brand">
+          <p className="mt-1 inline-block rounded-lg bg-brand/20 px-2.5 py-0.5 text-xs font-bold text-brand">
             {level.name}
           </p>
           {next && (

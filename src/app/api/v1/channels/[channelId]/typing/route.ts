@@ -27,15 +27,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (url && key) {
-      // The same broadcasts a person's client sends (useTypingPresence):
-      // the channel's own topic, and the server's, for the sidebar.
+      // The same broadcast a person's client sends (useTypingPresence).
       await fetch(`${url}/realtime/v1/api/broadcast`, {
         method: "POST",
         headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: [
             { topic: `typing:ch:${channelId}`, event: "typing", payload: { userId: gate.user_id, name: gate.name } },
-            { topic: `typing:server:${gate.server_id}`, event: "typing", payload: { userId: gate.user_id, channelId } },
           ],
         }),
         signal: AbortSignal.timeout(4000),

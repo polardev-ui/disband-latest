@@ -214,7 +214,7 @@ export function SavedPanel({ onClose, onJump }: { onClose: () => void; onJump: (
                 <div className="flex items-center gap-2 text-[12px] text-text-muted">
                   <span className="truncate font-semibold">{server ? `${server.name} · ` : ""}{r.where}</span>
                   {pending && (
-                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-brand-soft px-2 py-px font-semibold text-brand">
+                    <span className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-soft px-2 py-px font-semibold text-brand">
                       <IconAlarm size={12} /> {formatMessageTime(r.saved.remind_at!)}
                     </span>
                   )}

@@ -307,7 +307,7 @@ export function ForumView({
                         type="button"
                         aria-pressed={on}
                         onClick={() => setTagFilter((list) => (on ? list.filter((x) => x !== tag) : [...list, tag]))}
-                        className={`h-7 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+                        className={`h-7 rounded-lg border px-3 text-[12px] font-semibold transition-colors ${
                           on ? "border-brand bg-brand-soft text-header-primary" : "border-border-subtle text-text-muted hover:border-border-strong hover:text-text-normal"
                         }`}
                       >
@@ -364,7 +364,7 @@ export function ForumView({
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   {post.pinned && (
-                                    <span className="flex items-center gap-1 rounded-full bg-brand-soft px-2 py-px text-[11px] font-bold text-brand">
+                                    <span className="flex items-center gap-1 rounded-md bg-brand-soft px-2 py-px text-[11px] font-bold text-brand">
                                       <IconPin size={12} /> {t("Pinned")}
                                     </span>
                                   )}
@@ -373,7 +373,7 @@ export function ForumView({
                                     {post.title}
                                   </h3>
                                   {post.tags.map((tag) => (
-                                    <span key={tag} className="rounded-full border border-border-subtle bg-bg-tertiary px-2 py-px text-[11px] font-semibold text-text-muted">
+                                    <span key={tag} className="rounded-md border border-border-subtle bg-bg-tertiary px-2 py-px text-[11px] font-semibold text-text-muted">
                                       {tag}
                                     </span>
                                   ))}
@@ -485,7 +485,7 @@ function TagPicker({ available, selected, onChange }: { available: string[]; sel
               aria-pressed={on}
               disabled={full}
               onClick={() => onChange(on ? selected.filter((x) => x !== tag) : [...selected, tag])}
-              className={`h-7 rounded-full border px-3 text-[12px] font-semibold transition-colors disabled:opacity-40 ${
+              className={`h-7 rounded-lg border px-3 text-[12px] font-semibold transition-colors disabled:opacity-40 ${
                 on ? "border-brand bg-brand-soft text-header-primary" : "border-border-subtle text-text-muted hover:border-border-strong hover:text-text-normal"
               }`}
             >

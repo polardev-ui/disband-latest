@@ -176,7 +176,7 @@ function ReactionListDialog({
                 role="tab"
                 aria-selected={on}
                 onClick={() => setActive(r.emoji)}
-                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[14px] font-semibold tabular-nums transition-colors ${
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[14px] font-semibold tabular-nums transition-colors ${
                   on
                     ? "border-brand bg-brand-soft text-header-primary"
                     : "border-border-subtle bg-bg-secondary text-text-muted hover:border-border-strong hover:text-text-normal"
@@ -263,7 +263,7 @@ export function MessageReactions({ reactions, onToggle, onOpenPicker }: MessageR
             setHovered({ emoji: r.emoji, el: e.currentTarget });
           }}
           onMouseLeave={scheduleClose}
-          className={`reaction-pill inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[14px] transition-colors ${
+          className={`reaction-pill inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[14px] transition-colors ${
             r.reacted
               ? "border-brand bg-brand-soft text-header-primary"
               : "border-border-subtle bg-bg-secondary-alt text-interactive-normal hover:border-border-strong"

@@ -303,7 +303,7 @@ export function ActivityModal({
             </h2>
             <p className="mt-1 flex items-center gap-2 truncate text-[13px] leading-5 text-text-muted">
               {activity && (
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${activity.expired ? "bg-bg-accent text-text-muted" : "bg-status-online/15 text-status-online"}`}>
+                <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${activity.expired ? "bg-bg-accent text-text-muted" : "bg-status-online/15 text-status-online"}`}>
                   {!activity.expired && <span className="h-1.5 w-1.5 rounded-full bg-status-online" />}
                   {activity.expired ? "Closed · results" : `Live · ${endLabel(activity.expiresAt)}`}
                 </span>

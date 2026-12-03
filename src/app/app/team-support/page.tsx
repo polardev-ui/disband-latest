@@ -12,6 +12,7 @@ import { MarketplaceStaffQueue } from "@/components/discord/MarketplaceStaffQueu
 import { ClassicModal } from "@/components/ui/ClassicModal";
 import { confirmDialog } from "@/lib/dialogs";
 import { stripSupportMarkers } from "@/lib/support/markers";
+import { SentFiles } from "@/components/support/SupportFiles";
 import {
   IconAlert,
   IconBot,
@@ -584,7 +585,7 @@ export default function TeamSupportPage() {
       <div className="flex min-h-screen items-center justify-center bg-bg-secondary px-4">
         <div className="classic-modal w-full max-w-[440px] overflow-hidden rounded-xl border border-border-subtle bg-bg-primary text-center shadow-[var(--elevation-high)]">
           <div className="px-6 pb-6 pt-8">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-status-dnd/15 text-status-dnd">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-status-dnd/15 text-status-dnd">
               <IconLock size={26} />
             </div>
             <h1 className="mt-4 text-[24px] font-bold leading-[30px] text-header-primary">Staff only</h1>
@@ -661,7 +662,7 @@ export default function TeamSupportPage() {
                   <span className="hidden min-w-0 flex-1 truncate text-left md:block">{item.label}</span>
                   {item.count > 0 && (
                     <span
-                      className={`hidden h-4 min-w-4 items-center justify-center rounded-full px-1 text-[11px] font-bold tabular-nums md:flex ${
+                      className={`hidden h-4 min-w-4 items-center justify-center rounded-md px-1 text-[11px] font-bold tabular-nums md:flex ${
                         item.urgent ? "bg-status-dnd text-white" : "bg-bg-tertiary text-text-muted"
                       }`}
                     >
@@ -834,6 +835,7 @@ export default function TeamSupportPage() {
                                   </p>
                                 )}
                                 <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.375rem] text-text-normal">{stripSupportMarkers(message.content)}</p>
+                                <SentFiles content={message.content} />
                               </div>
                             </article>
                           );
@@ -1536,7 +1538,7 @@ function SectionTitle({ title, count, hint, className = "" }: { title: string; c
 function EmptyState({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
   return (
     <div className="flex h-full min-h-[200px] flex-col items-center justify-center px-6 py-10 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-bg-secondary text-text-muted">{icon}</span>
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-bg-secondary text-text-muted">{icon}</span>
       <p className="mt-3 text-[16px] font-semibold text-header-primary">{title}</p>
       <p className="mt-1 max-w-[280px] text-[14px] text-text-muted">{body}</p>
     </div>

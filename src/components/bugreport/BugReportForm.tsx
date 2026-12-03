@@ -116,7 +116,7 @@ export function BugReportForm() {
   if (done) {
     return (
       <div className="mx-auto max-w-2xl rounded-[8px] border border-[#23a55a]/30 bg-bg-secondary-alt p-8 text-center">
-        <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#23a55a]/15 text-[#23a55a]">
+        <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#23a55a]/15 text-[#23a55a]">
           <IconBounty size={32} />
         </span>
         <h2 className="text-xl font-bold text-white">Bug report sent</h2>
@@ -167,7 +167,7 @@ export function BugReportForm() {
   return (
     <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-2xl space-y-5">
       <div className="flex items-start gap-3 rounded-[8px] border border-[#23a55a]/25 bg-[#23a55a]/[0.07] p-4">
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#23a55a]/15 text-[#23a55a]">
+        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#23a55a]/15 text-[#23a55a]">
           <IconBounty size={20} />
         </span>
         <div>

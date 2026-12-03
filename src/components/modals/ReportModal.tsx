@@ -165,7 +165,7 @@ export function ReportModal({ target, onClose }: ReportModalProps) {
 
         {submitted ? (
           <div className="px-5 py-7">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-button-green/15 text-button-green">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-button-green/15 text-button-green">
               <IconCheck size={24} />
             </div>
             <h3 className="mt-4 text-center text-[18px] font-semibold text-header-primary">

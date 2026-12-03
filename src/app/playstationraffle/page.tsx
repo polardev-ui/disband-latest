@@ -65,7 +65,7 @@ export default function PlayStationRafflePage() {
         {/* Hero */}
         <section className="border-b border-white/5 bg-gradient-to-b from-[#1858be]/25 via-transparent to-transparent">
           <div className="mx-auto max-w-6xl px-6 py-20 text-center sm:py-28">
-            <span className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-brand">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-brand/40 bg-brand/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-brand">
               Official Disband Giveaway
             </span>
             <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-6xl">

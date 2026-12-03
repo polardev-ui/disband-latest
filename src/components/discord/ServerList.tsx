@@ -151,7 +151,7 @@ function UnreadCountBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   const label = count > 99 ? "99+" : String(count);
   return (
-    <span className="absolute -bottom-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border-[3px] border-bg-secondary bg-status-dnd px-1 text-[11px] font-bold leading-none text-white">
+    <span className="absolute -bottom-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-md border-[3px] border-bg-secondary bg-status-dnd px-1 text-[11px] font-bold leading-none text-white">
       {label}
     </span>
   );
@@ -328,7 +328,7 @@ function ServerButton({
             <span
               aria-label={t(mentionCount === 1 ? "{count} unread mention" : "{count} unread mentions", { count: mentionCount })}
               title={t(mentionCount === 1 ? "{count} unread mention" : "{count} unread mentions", { count: mentionCount })}
-              className="absolute -right-1.5 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-[3px] border-bg-secondary bg-status-dnd px-1 text-[11px] font-bold leading-none text-white"
+              className="absolute -right-1.5 -top-1 flex h-5 min-w-5 items-center justify-center rounded-md border-[3px] border-bg-secondary bg-status-dnd px-1 text-[11px] font-bold leading-none text-white"
             >
               {mentionCount > 99 ? "99+" : mentionCount}
             </span>
@@ -684,9 +684,9 @@ export function ServerList({
                           const mi = thumbImageUrl(m.icon_url, 14, { still: mayBeAnimated(m.icon_url) });
                           return mi ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img key={m.id} src={mi} alt="" className="h-[14px] w-[14px] rounded-full object-cover" />
+                            <img key={m.id} src={mi} alt="" className="h-[14px] w-[14px] rounded-[4px] object-cover" />
                           ) : (
-                            <span key={m.id} className="flex h-[14px] w-[14px] items-center justify-center rounded-full bg-bg-tertiary text-[7px] font-semibold text-text-normal">
+                            <span key={m.id} className="flex h-[14px] w-[14px] items-center justify-center rounded-[4px] bg-bg-tertiary text-[7px] font-semibold text-text-normal">
                               {serverInitials(m.name).slice(0, 1)}
                             </span>
                           );

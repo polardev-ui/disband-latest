@@ -13,7 +13,7 @@ export interface TypingUser {
 }
 
 export type TypingScope =
-  | { kind: "channel"; id: string; serverId?: string }
+  | { kind: "channel"; id: string }
   | { kind: "dm"; id: string }
   | { kind: "group"; id: string };
 
@@ -36,14 +36,11 @@ export function useTypingPresence(
   const selfName = self?.name ?? null;
   const scopeKind = scope?.kind ?? null;
   const scopeId = scope?.id ?? null;
-  const serverId = scope?.kind === "channel" ? scope.serverId ?? null : null;
 
   const [typers, setTypers] = useState<TypingUser[]>([]);
   const typersRef = useRef(new Map<string, { name: string; timer: ReturnType<typeof setTimeout> }>());
   const channelRef = useRef<ReturnType<ReturnType<typeof getSupabaseClient>["channel"]> | null>(null);
-  const serverRef = useRef<ReturnType<ReturnType<typeof getSupabaseClient>["channel"]> | null>(null);
   const readyRef = useRef(false);
-  const serverReadyRef = useRef(false);
   const lastSentRef = useRef(0);
   const selfIdRef = useRef(selfId);
   selfIdRef.current = selfId;
@@ -61,9 +58,7 @@ export function useTypingPresence(
     typersRef.current.clear();
     setTypers([]);
     readyRef.current = false;
-    serverReadyRef.current = false;
     channelRef.current = null;
-    serverRef.current = null;
 
     if (!scopeKind || !scopeId || !selfId || !selfName) return;
 
@@ -95,36 +90,16 @@ export function useTypingPresence(
         readyRef.current = false;
       });
 
-    if (scopeKind === "channel" && serverId) {
-      const serverCh = supabase.channel(`typing:server:${serverId}`, {
-        config: { broadcast: { self: false } },
-      });
-      void subscribeChannel(serverCh)
-        .then(() => {
-          if (cancelled) return;
-          serverRef.current = serverCh;
-          serverReadyRef.current = true;
-        })
-        .catch(() => {
-          serverReadyRef.current = false;
-        });
-    }
-
     return () => {
       cancelled = true;
       readyRef.current = false;
-      serverReadyRef.current = false;
       void ch.unsubscribe();
       channelRef.current = null;
-      if (serverRef.current) {
-        void serverRef.current.unsubscribe();
-        serverRef.current = null;
-      }
       for (const { timer } of typersRef.current.values()) clearTimeout(timer);
       typersRef.current.clear();
       setTypers([]);
     };
-  }, [scopeKind, scopeId, serverId, selfId, selfName, refreshTypers]);
+  }, [scopeKind, scopeId, selfId, selfName, refreshTypers]);
 
   const notifyTyping = useCallback(() => {
     if (!scopeKind || !scopeId || !selfId || !selfName || !readyRef.current || !channelRef.current) return;
@@ -136,14 +111,7 @@ export function useTypingPresence(
       event: "typing",
       payload: { userId: selfId, name: selfName },
     });
-    if (scopeKind === "channel" && serverId && serverReadyRef.current && serverRef.current) {
-      void serverRef.current.send({
-        type: "broadcast",
-        event: "typing",
-        payload: { userId: selfId, channelId: scopeId },
-      });
-    }
-  }, [scopeKind, scopeId, serverId, selfId, selfName]);
+  }, [scopeKind, scopeId, selfId, selfName]);
 
   return { typers, notifyTyping };
 }

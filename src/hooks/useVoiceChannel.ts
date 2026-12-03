@@ -10,6 +10,7 @@ import {
 import { getDisbandUserMedia } from "@/lib/media";
 import { VoiceMixer, setActiveVoiceMixer } from "@/lib/voice-mixer";
 import { playCallConnected, playCallJoin, playCallLeave } from "@/lib/call-sounds";
+import { inVoiceOrder } from "@/lib/voice-order";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchProfilesByIds } from "@/lib/fetch-profiles";
 import type { Profile, VoicePresence } from "@/lib/supabase/types";
@@ -19,6 +20,7 @@ import { fetchIceServers, fetchIceServersQuick, refreshIceServers } from "@/lib/
 import { useVoiceMinutes } from "@/hooks/useVoiceMinutes";
 import { PUBLIC_ENV } from "@/lib/public-env";
 import { receiveSoundboard, setSoundboardSender } from "@/lib/soundboard";
+import { VoiceHealth } from "@/lib/voice-health";
 import { SfuSeat, sfuAvailable, type SfuTrackName } from "@/lib/voice-sfu";
 
 interface SignalPayload {
@@ -62,15 +64,17 @@ function waitForSubscribed(channel: RealtimeChannel): Promise<void> {
   });
 }
 
+const VIDEO_TRACKS = new Set(["camera", "screen"]);
+
 /** Everyone else on the SFU, and what each of them is sending. */
-function sfuRemotes(list: VoicePresence[], selfId: string | null, stage = false) {
+function sfuRemotes(list: VoicePresence[], selfId: string | null, stage = false, noVideo = false) {
   // On a stage only speakers are heard or seen (the server refuses the rest).
   return list
     .filter((p) => p.user_id !== selfId && p.transport === "sfu" && p.sfu_session_id)
     .map((p) => ({
       userId: p.user_id,
       sessionId: p.sfu_session_id as string,
-      tracks: stage && !p.stage_speaker ? [] : p.sfu_tracks ?? [],
+      tracks: (stage && !p.stage_speaker ? [] : p.sfu_tracks ?? []).filter((t) => !noVideo || !VIDEO_TRACKS.has(t)),
     }));
 }
 
@@ -108,6 +112,15 @@ export function useVoiceChannel(
   // stream left my tile on my avatar with the camera running.
   const [localView, setLocalView] = useState<MediaStream | null>(null);
   const [screenEnabled, setScreenEnabled] = useState(false);
+  // Other people's cameras and shares, paused because they were breaking up
+  // the voices (see voice-health). "Show anyway" holds for the rest of the visit.
+  const [videoPaused, setVideoPaused] = useState(false);
+  const videoPausedRef = useRef(false);
+  const keepVideoRef = useRef(false);
+  const pauseVideo = useCallback((paused: boolean) => {
+    videoPausedRef.current = paused;
+    setVideoPaused(paused);
+  }, []);
   const cameraTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenAudioTrackRef = useRef<MediaStreamTrack | null>(null);
@@ -273,7 +286,7 @@ export function useVoiceChannel(
     // Presence IDs are all the peer setup needs. Resolve profiles after they
     // are on screen so a slow profile fetch cannot hold up audio/video for
     // everyone already in the channel.
-    const loaded = rows.map((r) => ({ ...r }));
+    const loaded = inVoiceOrder(rows.map((r) => ({ ...r })));
     if (presenceLoadRef.current !== generation) return loaded;
     // Update the signal allowlist now, not after the next render, so an
     // offer that arrives right behind this read is accepted.
@@ -809,9 +822,17 @@ export function useVoiceChannel(
       onTrack: (remoteId, name, track) => applySfuTrack(remoteId, name, track),
       onTrackGone: (remoteId, name) => applySfuTrack(remoteId, name, null),
       onState: (state) => watchSfu(seat, state),
+      onStuck: () => {
+        if (sfuRef.current !== seat) return;
+        // Come back with the voices first; video can be turned on again by hand.
+        if (participantsRef.current.some((p) => p.user_id !== userId && p.sfu_tracks?.some((t) => VIDEO_TRACKS.has(t)))) {
+          pauseVideo(true);
+        }
+        rebuildSfuRef.current(seat);
+      },
     });
     return seat;
-  }, [applySfuTrack, watchSfu]);
+  }, [applySfuTrack, watchSfu, pauseVideo, userId]);
 
   useEffect(() => {
     rebuildSfuRef.current = (failed: SfuSeat) => {
@@ -841,7 +862,7 @@ export function useVoiceChannel(
           }
           sfuRef.current = seat;
           publishSfuTracks(tracks);
-          void seat.sync(sfuRemotes(participantsRef.current, userId, stageRef.current)).catch(() => {});
+          void seat.sync(sfuRemotes(participantsRef.current, userId, stageRef.current, videoPausedRef.current)).catch(() => {});
           void tuneActiveScreenShare();
           console.info("[voice] SFU reconnected");
         } catch (e) {
@@ -862,6 +883,7 @@ export function useVoiceChannel(
 
   const cleanup = useCallback(async () => {
     clearActiveScreenShare(screenTrackRef.current);
+    keepVideoRef.current = false;
     if (sfuWatchTimerRef.current !== null) {
       window.clearTimeout(sfuWatchTimerRef.current);
       sfuWatchTimerRef.current = null;
@@ -1227,8 +1249,32 @@ export function useVoiceChannel(
 
     // Everyone else on the SFU: pull what each of them is sending.
     const seat = sfuRef.current;
-    if (seat) void seat.sync(sfuRemotes(participants, userId, stage)).catch(() => {});
-  }, [participants, joined, userId, createPeer, dropPeer, viaSfu, stage]);
+    if (seat) void seat.sync(sfuRemotes(participants, userId, stage, videoPaused)).catch(() => {});
+  }, [participants, joined, userId, createPeer, dropPeer, viaSfu, stage, videoPaused]);
+
+  // Keep the voices: pause incoming video while it's breaking them up.
+  const someoneOnVideo = participants.some((p) => p.user_id !== userId && p.sfu_tracks?.some((t) => VIDEO_TRACKS.has(t)));
+  useEffect(() => {
+    if (!joined || !someoneOnVideo) {
+      // Nobody is sending any: the next camera or share gets a fresh chance.
+      pauseVideo(false);
+      return;
+    }
+    const health = new VoiceHealth();
+    const timer = window.setInterval(() => {
+      const pc = sfuRef.current?.peerConnection;
+      if (!pc || videoPausedRef.current || keepVideoRef.current) return;
+      void health.check(pc).then((bad) => {
+        if (bad && !keepVideoRef.current) pauseVideo(true);
+      });
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [joined, someoneOnVideo, pauseVideo]);
+
+  const resumeVideo = useCallback(() => {
+    keepVideoRef.current = true;
+    pauseVideo(false);
+  }, [pauseVideo]);
 
   // Realtime presence can silently stop delivering on a sleeping laptop or a
   // dropped websocket. Poll while joined so a dead peer is eventually
@@ -1257,6 +1303,8 @@ export function useVoiceChannel(
     screenEnabled,
     toggleCamera,
     toggleScreenShare,
+    videoPaused,
+    resumeVideo,
     error,
     join,
     leave,

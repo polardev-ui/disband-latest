@@ -51,7 +51,7 @@ function NewMessagesDivider({ animate = true }: { animate?: boolean }) {
       role="separator"
       aria-label={t("New messages")}
     >
-      <span className="absolute -top-[9px] right-0 rounded-full bg-status-dnd px-2 py-px text-[10px] font-bold uppercase leading-[15px] tracking-[0.04em] text-white">
+      <span className="absolute -top-[9px] right-0 rounded-md bg-status-dnd px-2 py-px text-[10px] font-bold uppercase leading-[15px] tracking-[0.04em] text-white">
         {t("New")}
       </span>
     </div>
@@ -71,7 +71,7 @@ function AtIcon() {
 function DayDivider({ label }: { label: string }) {
   return (
     <div role="separator" aria-label={label} className="relative mx-4 mb-1 mt-6 flex h-0 items-center justify-center border-t border-divider">
-      <span className="rounded-full border border-divider bg-bg-primary px-2.5 py-0.5 text-[11px] font-semibold leading-[14px] text-text-muted">{label}</span>
+      <span className="rounded-md border border-divider bg-bg-primary px-2.5 py-0.5 text-[11px] font-semibold leading-[14px] text-text-muted">{label}</span>
     </div>
   );
 }
@@ -1206,7 +1206,7 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
                   <button
                     type="button"
                     onClick={() => void requestLoadMore()}
-                    className="rounded-full border border-border-subtle bg-bg-secondary-alt px-4 py-1.5 text-xs font-semibold text-text-muted transition-colors hover:border-border-strong hover:text-text-normal"
+                    className="rounded-lg border border-border-subtle bg-bg-secondary-alt px-4 py-1.5 text-xs font-semibold text-text-muted transition-colors hover:border-border-strong hover:text-text-normal"
                   >
                     {t("Load earlier messages")}
                   </button>
@@ -1296,7 +1296,7 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
             <button
               type="button"
               onClick={() => { scrollToBottom("smooth", true); setShowNewMessages(false); setShowScrollDown(false); }}
-              className="pointer-events-auto rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-lg transition-transform hover:scale-105"
+              className="pointer-events-auto rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white shadow-lg transition-transform hover:scale-105"
             >
               {t("New messages")}
             </button>
@@ -1305,7 +1305,7 @@ export const ChatCanvas = forwardRef<ChatCanvasHandle, ChatCanvasProps>(function
             <button
               type="button"
               onClick={() => { scrollToBottom("smooth", true); setShowNewMessages(false); setShowScrollDown(false); }}
-              className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-bg-floating text-text-normal shadow-[var(--elevation-high)] transition-transform hover:scale-105"
+              className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-bg-floating text-text-normal shadow-[var(--elevation-high)] transition-transform hover:scale-105"
               aria-label={t("Scroll to bottom")}
             >
               <IconArrowDown size={18} strokeWidth={2.25} />

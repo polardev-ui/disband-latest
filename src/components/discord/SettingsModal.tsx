@@ -697,6 +697,13 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
     // unrelated profile update (presence, a heartbeat) re-ran this seconds later.
   }, [profile, open]);
 
+  // The status picker follows a change made anywhere else (the phone, the user
+  // panel), or saving a new photo here would put the old status back.
+  const savedStatus = profile?.preferred_status ?? profile?.status;
+  useEffect(() => {
+    if (savedStatus) setStatus(savedStatus);
+  }, [savedStatus]);
+
   // Routed through the overlay Escape stack so nested layers (avatar crop,
   // subscription) close one per press instead of all at once.
   useOverlayDismiss(onClose, open);
@@ -1172,7 +1179,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                             type="button"
                             onClick={() => setStatusDuration(preset.id)}
                             aria-pressed={statusDuration === preset.id}
-                            className={`rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                            className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors ${
                               statusDuration === preset.id
                                 ? "bg-brand text-white"
                                 : "bg-bg-tertiary text-text-muted hover:bg-interactive-hover hover:text-text-normal"
@@ -1196,7 +1203,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                             key={f.id}
                             type="button"
                             onClick={() => setNameFont(f.id)}
-                            className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${NAME_FONT_CLASS[f.id as NameFontId] ?? ""} ${
+                            className={`rounded-lg px-3 py-1 text-[12px] font-medium transition-colors ${NAME_FONT_CLASS[f.id as NameFontId] ?? ""} ${
                               nameFont === f.id
                                 ? "bg-brand text-white"
                                 : "bg-bg-tertiary text-text-muted hover:bg-interactive-hover hover:text-text-normal"
@@ -2048,7 +2055,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                             type="button"
                             onClick={svc.onClick}
                             aria-label={t("Connect {label}", { label: svc.label })}
-                            className="relative flex h-12 w-12 items-center justify-center rounded-full bg-bg-tertiary transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-interactive-hover"
+                            className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-bg-tertiary transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-interactive-hover"
                           >
                             {svc.icon}
                             {svc.done && (

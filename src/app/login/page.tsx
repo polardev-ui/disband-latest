@@ -42,7 +42,7 @@ function LoginGate() {
       {!isTauri() && (
         <Link
           href="/home"
-          className="absolute right-6 top-6 z-20 flex items-center gap-2 rounded-full bg-black/20 px-3.5 py-1.5 text-[13px] font-semibold text-white/85 ring-1 ring-white/15 transition-colors hover:bg-black/30 hover:text-white"
+          className="absolute right-6 top-6 z-20 flex items-center gap-2 rounded-lg bg-black/20 px-3.5 py-1.5 text-[13px] font-semibold text-white/85 ring-1 ring-white/15 transition-colors hover:bg-black/30 hover:text-white"
         >
           ← Back to home
         </Link>

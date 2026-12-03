@@ -24,6 +24,7 @@ import {
   type StatusDurationId,
 } from "@/lib/presence";
 import type { UserStatus } from "@/lib/supabase/types";
+import { showErrorPopup } from "@/lib/error-popup";
 
 const STATUS_OPTIONS: { status: UserStatus; label: string }[] = [
   { status: "online", label: "Online" },
@@ -205,7 +206,8 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
       if (changing) return;
       setChanging(true);
       try {
-        await updateProfile({ status } as any);
+        const err = await updateProfile({ status } as any);
+        if (err) showErrorPopup(err);
         statusBtnRef.current?.focus();
         setSubmenu(null);
       } finally {
@@ -220,10 +222,14 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
     const note = customNote.trim();
     setSavingCustom(true);
     try {
-      await updateProfile({
+      const err = await updateProfile({
         status_note: note || null,
         status_expires_at: note ? expiresAtForDuration(customDuration) : null,
       } as any);
+      if (err) {
+        showErrorPopup(err);
+        return;
+      }
       setSubmenu(null);
     } finally {
       setSavingCustom(false);
@@ -544,7 +550,7 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
                       aria-label={t("Remove {display}", { display })}
                       title={t("Remove this account")}
                       onClick={() => removeSavedAccount(acct.user_id)}
-                      className="shrink-0 rounded-full p-1 text-status-dnd transition-colors hover:bg-status-dnd/15"
+                      className="shrink-0 rounded-lg p-1 text-status-dnd transition-colors hover:bg-status-dnd/15"
                     >
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                         <circle cx="12" cy="12" r="9" /><path d="M8 12h8" />

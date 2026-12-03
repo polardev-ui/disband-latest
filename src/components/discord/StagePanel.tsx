@@ -22,7 +22,7 @@ import {
 } from "@/lib/stage";
 import { Avatar } from "@/components/ui/Avatar";
 import { CallStage, ParticipantMenu, type StageMember, type StageScreen } from "./CallStage";
-import { CallButton } from "./CallUI";
+import { CallButton, VideoPausedNotice } from "./CallUI";
 import { StreamShareButton } from "./StreamMenu";
 import {
   IconClose,
@@ -240,7 +240,7 @@ export function StagePanel({ channel }: { channel: Channel }) {
         <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pb-4">
           {!joined ? (
             <div className="flex flex-1 flex-col items-center justify-center text-center">
-              <span className={`mb-4 flex h-20 w-20 items-center justify-center rounded-full ${open ? "bg-status-online/15 text-status-online" : "bg-bg-secondary text-text-muted"}`}>
+              <span className={`mb-4 flex h-20 w-20 items-center justify-center rounded-2xl ${open ? "bg-status-online/15 text-status-online" : "bg-bg-secondary text-text-muted"}`}>
                 <IconStage size={36} />
               </span>
               <h2 className="max-w-lg text-[20px] font-bold leading-6 text-header-primary">{open ? stage.stage_topic : channel.name}</h2>
@@ -253,7 +253,7 @@ export function StagePanel({ channel }: { channel: Channel }) {
                 type="button"
                 disabled={joining}
                 onClick={join}
-                className="mt-5 flex h-11 items-center gap-2 rounded-full bg-button-green px-6 text-[15px] font-medium text-white transition-colors hover:bg-button-green-hover disabled:cursor-wait disabled:opacity-60"
+                className="mt-5 flex h-11 items-center gap-2 rounded-xl bg-button-green px-6 text-[15px] font-medium text-white transition-colors hover:bg-button-green-hover disabled:cursor-wait disabled:opacity-60"
               >
                 <IconHeadphones size={18} />
                 {joining ? <LoadingDots size={6} className="mx-auto" /> : t("Join Stage")}
@@ -262,7 +262,7 @@ export function StagePanel({ channel }: { channel: Channel }) {
             </div>
           ) : waiting || (isModerator && editingTopic) ? (
             <div className="flex flex-1 flex-col items-center justify-center">
-              <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-bg-secondary text-text-muted">
+              <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-bg-secondary text-text-muted">
                 <IconStage size={30} />
               </span>
               <h2 className="text-[20px] font-bold text-header-primary">
@@ -360,6 +360,8 @@ export function StagePanel({ channel }: { channel: Channel }) {
             </div>
           )}
 
+          {joined && session.videoPaused && <VideoPausedNotice onResume={session.resumeVideo} />}
+
           {(error || session.error) && (
             <p role="alert" className="mt-2 max-w-md rounded-lg bg-status-dnd/15 px-3 py-2 text-center text-[14px] text-status-dnd">
               {error ?? session.error}
@@ -406,21 +408,21 @@ export function StagePanel({ channel }: { channel: Channel }) {
                 <button
                   type="button"
                   onClick={() => setShowRequests((v) => !v)}
-                  className={`relative flex h-14 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors ${
+                  className={`relative flex h-14 items-center gap-2 rounded-2xl px-5 text-[14px] font-medium transition-colors ${
                     showRequests ? "bg-white text-[#313338]" : "bg-[#2b2d31] text-white hover:bg-[#404249]"
                   }`}
                 >
                   <IconHand size={20} />
                   {t("Requests")}
                   {hands.length > 0 && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-status-dnd px-1.5 text-[12px] font-bold text-white">{hands.length}</span>
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-status-dnd px-1.5 text-[12px] font-bold text-white">{hands.length}</span>
                   )}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => void session.disconnect()}
-                className="flex h-14 items-center gap-2 rounded-full bg-status-dnd px-5 text-[14px] font-medium text-white transition-colors hover:bg-button-danger-hover"
+                className="flex h-14 items-center gap-2 rounded-2xl bg-status-dnd px-5 text-[14px] font-medium text-white transition-colors hover:bg-button-danger-hover"
               >
                 <IconPhoneOff size={20} />
                 {t("Leave Quietly")}
@@ -456,11 +458,11 @@ export function StagePanel({ channel }: { channel: Channel }) {
                 <Avatar size="sm" profile={r.profile ?? { display_name: nameOf(r), avatar_url: null }} className="h-8 w-8" />
                 <span className="min-w-0 flex-1 truncate text-[14px] text-text-normal">{nameOf(r)}</span>
                 <button type="button" title={t("Invite to Speak")} onClick={() => void run(() => inviteToSpeak(channel.id, r.user_id))}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-bg-tertiary text-status-online hover:bg-status-online hover:text-white">
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-bg-tertiary text-status-online hover:bg-status-online hover:text-white">
                   <IconMic size={15} />
                 </button>
                 <button type="button" title={t("Dismiss")} onClick={() => void run(() => moveToAudience(channel.id, r.user_id))}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-bg-tertiary text-interactive-normal hover:bg-status-dnd hover:text-white">
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-bg-tertiary text-interactive-normal hover:bg-status-dnd hover:text-white">
                   <IconClose size={15} />
                 </button>
               </div>

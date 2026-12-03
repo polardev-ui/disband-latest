@@ -57,7 +57,7 @@ function PlanCard({ tier, interval, currentPlan, onSubscribe }: {
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold">{tier.name}</h3>
           {isCurrentPlan && (
-            <span className="rounded-full bg-status-online/15 px-2.5 py-0.5 text-[11px] font-semibold text-status-online">
+            <span className="rounded-md bg-status-online/15 px-2.5 py-0.5 text-[11px] font-semibold text-status-online">
               Current
             </span>
           )}
@@ -195,7 +195,7 @@ function ActivationScreen({
   return (
     <div className="px-6 pb-6 pt-8">
       <div className="flex flex-col items-center gap-3 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-status-online/20">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-status-online/20">
           <svg
             className="h-6 w-6 text-status-online"
             fill="none"
@@ -382,7 +382,7 @@ export function SubscriptionModal({ open, onClose, userId, startWith = null }: S
               <div className="rounded-xl border border-border-subtle bg-bg-secondary-alt p-5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold">Disband Aero</h3>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${subscription?.cancel_at_period_end ? "bg-super/20 text-super" : "bg-status-online/15 text-status-online"}`}>
+                  <span className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold ${subscription?.cancel_at_period_end ? "bg-super/20 text-super" : "bg-status-online/15 text-status-online"}`}>
                     {subscription?.cancel_at_period_end ? "Cancelling" : "Active"}
                   </span>
                 </div>
@@ -412,13 +412,13 @@ export function SubscriptionModal({ open, onClose, userId, startWith = null }: S
               </div>
             ) : (
               <>
-                <div className="mb-4 flex items-center justify-center gap-1 rounded-full border border-border-subtle bg-bg-secondary-alt p-1">
+                <div className="mb-4 flex items-center justify-center gap-1 rounded-lg border border-border-subtle bg-bg-secondary-alt p-1">
                   {(["month", "year"] as BillingInterval[]).map((i) => (
                     <button
                       key={i}
                       type="button"
                       onClick={() => setInterval(i)}
-                      className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                      className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${
                         interval === i ? "bg-brand text-brand-foreground" : "text-text-muted hover:text-text-normal"
                       }`}
                     >

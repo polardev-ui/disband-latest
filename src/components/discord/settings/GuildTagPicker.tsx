@@ -115,7 +115,7 @@ export function GuildTagPicker({ userId }: { userId: string }) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={icon} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
                 ) : (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bg-tertiary text-[11px] font-bold text-text-muted">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-bg-tertiary text-[11px] font-bold text-text-muted">
                     {serverInitials(option.server_name)}
                   </span>
                 )}

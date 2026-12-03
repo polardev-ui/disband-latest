@@ -26,6 +26,7 @@ import {
   findPack,
   findSticker,
   fromSpaceSticker,
+  loadFavouriteStickers,
   packIcon,
   recordStickerUse,
   searchStickers,
@@ -101,6 +102,8 @@ async function copyText(text: string) {
 function StickerPickerButton({ packs, onSelect, disabled }: StickerPickerProps & { packs: StickerPack[] }) {
   const { t } = useI18n();
   const { openMenu } = useContextMenu();
+  const { profile } = useApp();
+  const userId = profile?.id;
   const prefs = useStickerPrefs();
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -122,6 +125,11 @@ function StickerPickerButton({ packs, onSelect, disabled }: StickerPickerProps &
   useOverlayDismiss(() => setOpen(false), open);
 
   useEffect(() => setMounted(true), []);
+
+  // Favourites follow the account: fetched each time, so ones made on a phone show up.
+  useEffect(() => {
+    if (open && userId) void loadFavouriteStickers(userId);
+  }, [open, userId]);
 
   useEffect(() => {
     if (open) return;

@@ -268,7 +268,7 @@ export function DiscoverView({
                 aria-pressed={tab === sort.id}
                 title={t(sort.hint)}
                 onClick={() => onTabChange(sort.id)}
-                className={`h-8 rounded-full px-3 text-[14px] font-medium transition-colors ${
+                className={`h-8 rounded-lg px-3 text-[14px] font-medium transition-colors ${
                   tab === sort.id ? "bg-brand text-white" : "bg-bg-secondary text-header-secondary hover:text-header-primary"
                 }`}
               >
@@ -334,7 +334,7 @@ export function DiscoverView({
                       <img src={banner} alt="" className="h-full w-full object-cover" />
                     )}
                     {server.promoted_until && (
-                      <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#ffd166] backdrop-blur-sm">
+                      <span className="absolute right-2 top-2 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#ffd166] backdrop-blur-sm">
                         {t("Promoted")}
                       </span>
                     )}

@@ -159,7 +159,7 @@ export function WelcomeSection({ server, isOwner }: SectionProps) {
                   disabled={!canEdit}
                   title={t(p.what)}
                   onClick={() => insert(p.token)}
-                  className="h-7 rounded-full border border-border-subtle bg-bg-secondary px-2.5 font-mono text-[12px] text-text-normal transition-colors hover:border-brand hover:text-header-primary disabled:opacity-50"
+                  className="h-7 rounded-lg border border-border-subtle bg-bg-secondary px-2.5 font-mono text-[12px] text-text-normal transition-colors hover:border-brand hover:text-header-primary disabled:opacity-50"
                 >
                   {p.token}
                 </button>

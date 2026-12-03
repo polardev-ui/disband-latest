@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { hasEmailFixForm, stripSupportMarkers } from "@/lib/support/markers";
 import { lockBodyScroll } from "@/lib/overlay";
+import { AttachButton, PickedFiles, SentFiles, pasteFiles, type SupportFilesState } from "./SupportFiles";
 import styles from "./support.module.css";
 import { friendlyMessage } from "@/lib/friendly-errors";
 
@@ -32,6 +33,8 @@ interface SupportConversationProps {
   onRetry: () => void;
   onBack: () => void;
   readOnly?: boolean;
+  /** Left out while the first message is still being sent. */
+  files?: SupportFilesState;
 }
 
 function TetherPortrait({ thinking = false }: { thinking?: boolean }) {
@@ -124,7 +127,7 @@ function EmailFixForm() {
   );
 }
 
-export function SupportConversation({ subject, messages, draft, sending, loading, error, onDraftChange, onSend, onRetry, onBack, readOnly = false }: SupportConversationProps) {
+export function SupportConversation({ subject, messages, draft, sending, loading, error, onDraftChange, onSend, onRetry, onBack, readOnly = false, files }: SupportConversationProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -155,8 +158,9 @@ export function SupportConversation({ subject, messages, draft, sending, loading
     input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
   }, [draft]);
 
+  const canSend = !sending && !loading && !files?.uploading && !!(draft.trim() || files?.urls.length);
   const submit = () => {
-    if (sending || loading || !draft.trim()) return;
+    if (!canSend) return;
     nearBottom.current = true;
     onSend();
   };
@@ -183,7 +187,7 @@ export function SupportConversation({ subject, messages, draft, sending, loading
         <div role="log" aria-label="Support conversation" aria-live="polite" aria-relevant="additions text">
           {messages.map((m, i) => {
             const mine = m.role === "user";
-            const text = mine ? m.content : stripSupportMarkers(m.content);
+            const text = stripSupportMarkers(m.content);
             // Only the newest offer gets a live form; older ones are history.
             const showFixForm = !mine && !readOnly && hasEmailFixForm(m.content)
               && !messages.slice(i + 1).some((later) => later.role !== "user" && hasEmailFixForm(later.content));
@@ -191,7 +195,8 @@ export function SupportConversation({ subject, messages, draft, sending, loading
               {!mine && <span className={styles.messageAvatar} aria-hidden="true"><TetherPortrait /></span>}
               <div className={styles.messageBody}>
                 <div className={styles.messageMeta}><strong>{mine ? "You" : m.role === "staff" ? "Disband support" : "Tether"}</strong><time dateTime={m.created_at}>{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></div>
-                <div data-selectable className={styles.messageContent}>{mine ? text : renderMarkdown(text)}</div>
+                {text && <div data-selectable className={styles.messageContent}>{mine ? text : renderMarkdown(text)}</div>}
+                <SentFiles content={m.content} />
                 {showFixForm && <EmailFixForm />}
                 {!mine && <CopyReply content={text} />}
               </div>
@@ -211,11 +216,13 @@ export function SupportConversation({ subject, messages, draft, sending, loading
           </div>
         ) : (
           <>
+            {files && <PickedFiles files={files} />}
             <form className={styles.chatComposer} onSubmit={e => { e.preventDefault(); submit(); }}>
-              <textarea ref={inputRef} value={draft} onChange={e => onDraftChange(e.target.value)} onKeyDown={e => {
+              {files && <AttachButton files={files} disabled={sending || loading} />}
+              <textarea ref={inputRef} onPaste={files && pasteFiles(files)} value={draft} onChange={e => onDraftChange(e.target.value)} onKeyDown={e => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
               }} aria-label="Message Tether" placeholder="Tell Tether a little more…" maxLength={4000} rows={1} />
-              <button type="submit" className={styles.sendButton} disabled={sending || loading || !draft.trim()} aria-label={sending ? "Waiting for Tether" : "Send message"}>{sending ? <LoaderCircle size={20} className={styles.spinner} /> : <ArrowUp size={21} />}</button>
+              <button type="submit" className={styles.sendButton} disabled={!canSend} aria-label={sending ? "Waiting for Tether" : "Send message"}>{sending ? <LoaderCircle size={20} className={styles.spinner} /> : <ArrowUp size={21} />}</button>
             </form>
             <div className={styles.composerHint}><span><LockKeyhole size={11} />Only your signed-in account</span><span>Enter to send<span className={styles.desktopHint}> · Shift + Enter for a new line</span></span></div>
           </>

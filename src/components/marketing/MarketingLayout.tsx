@@ -57,7 +57,7 @@ export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
         }`}
       >
         <div className="flex h-[52px] items-center gap-3 pl-3.5 pr-2">
-          <Link href="/home" className="flex shrink-0 items-center gap-2 rounded-full pr-1 font-bold tracking-[-0.01em] text-white">
+          <Link href="/home" className="flex shrink-0 items-center gap-2 rounded-lg pr-1 font-bold tracking-[-0.01em] text-white">
             <Logo size={28} className="h-7 w-7" priority />
             <span className="text-[16px]">Disband</span>
           </Link>
@@ -70,7 +70,7 @@ export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
                   key={l.href}
                   href={l.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-full px-3.5 py-1.5 text-[14px] font-medium transition-colors duration-200 ${
+                  className={`rounded-lg px-3.5 py-1.5 text-[14px] font-medium transition-colors duration-200 ${
                     active ? "bg-white/[0.13] text-white" : "text-white/70 hover:bg-white/[0.08] hover:text-white"
                   }`}
                 >
@@ -83,13 +83,13 @@ export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             <Link
               href="/login"
-              className="hidden rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-white/80 transition-colors duration-200 hover:bg-white/[0.08] hover:text-white sm:block"
+              className="hidden rounded-lg px-3.5 py-1.5 text-[14px] font-semibold text-white/80 transition-colors duration-200 hover:bg-white/[0.08] hover:text-white sm:block"
             >
               Log in
             </Link>
             <Link
               href="/app"
-              className="rounded-full bg-white px-4 py-[7px] text-[14px] font-bold text-[#2b2290] shadow-[0_2px_12px_rgba(10,6,40,0.28)] transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-px hover:shadow-[0_6px_18px_rgba(10,6,40,0.32)] active:translate-y-0"
+              className="rounded-lg bg-white px-4 py-[7px] text-[14px] font-bold text-[#2b2290] shadow-[0_2px_12px_rgba(10,6,40,0.28)] transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-px hover:shadow-[0_6px_18px_rgba(10,6,40,0.32)] active:translate-y-0"
             >
               Open Disband
             </Link>
@@ -99,7 +99,7 @@ export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
               aria-expanded={menuOpen}
               aria-controls="marketing-mobile-nav"
               aria-label={menuOpen ? "Close menu" : "Open menu"}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white md:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/10 hover:text-white md:hidden"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
                 <path d={menuOpen ? "M6 6l12 12" : "M4 8h16"} className="transition-all duration-200" />

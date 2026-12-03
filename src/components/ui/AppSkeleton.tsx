@@ -135,7 +135,7 @@ export function AppSkeleton() {
       </div>
 
       {showStatus && (
-        <p className="absolute bottom-6 left-1/2 -translate-x-1/2 animate-[tooltip-enter_0.3s_ease-out_forwards] rounded-full bg-bg-floating px-4 py-2 text-center text-xs text-text-muted shadow-lg">
+        <p className="absolute bottom-6 left-1/2 -translate-x-1/2 animate-[tooltip-enter_0.3s_ease-out_forwards] rounded-xl bg-bg-floating px-4 py-2 text-center text-xs text-text-muted shadow-lg">
           {t("Connection issues?")}{" "}
           <a href="/status" className="text-brand underline underline-offset-2 transition-colors hover:text-brand-light">
             {t("Check our status")}

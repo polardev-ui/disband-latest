@@ -47,6 +47,9 @@ interface ChannelListProps {
   onSelectChannel: (id: string) => void;
   onOpenSettings: () => void;
   onOpenProfile?: () => void;
+  /** Someone in a voice channel was clicked. */
+  onMemberClick?: (profile: Profile) => void;
+  onMemberContext?: (profile: Profile, x: number, y: number) => void;
   onOpenServerSettings?: () => void;
   onChannelContext?: (channel: Channel, x: number, y: number) => void;
   onCategoryContext?: (category: ChannelCategory, x: number, y: number) => void;
@@ -111,6 +114,8 @@ export function ChannelList({
   onSelectChannel,
   onOpenSettings,
   onOpenProfile,
+  onMemberClick,
+  onMemberContext,
   onOpenServerSettings,
   onChannelContext,
   onCategoryContext,
@@ -348,6 +353,19 @@ export function ChannelList({
   const sortedCategories = [...categories].sort((a, b) => a.position - b.position);
   const uncategorized = byCategory(null);
 
+  /** A person listed under a voice channel opens their profile, as in the member list. */
+  const memberProps = (profile?: Profile) => ({
+    type: "button" as const,
+    disabled: !profile || !onMemberClick,
+    onClick: () => { if (profile) onMemberClick?.(profile); },
+    onContextMenu: (e: React.MouseEvent) => {
+      if (!profile || !onMemberContext) return;
+      e.preventDefault();
+      onMemberContext(profile, e.clientX, e.clientY);
+    },
+    className: "mb-px flex h-[30px] w-full items-center gap-2 rounded-lg px-2 text-left text-[14px] text-channels-default hover:bg-interactive-hover hover:text-text-normal",
+  });
+
   const renderChannel = (ch: Channel) => {
     const isForum = ch.type === "forum";
     // A forum stays highlighted while one of its posts is open.
@@ -426,7 +444,7 @@ export function ChannelList({
             </span>
           ) : null}
           {mentions > 0 && (
-            <span className="ml-1 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-status-dnd px-1 text-[12px] font-bold leading-none text-white">
+            <span className="ml-1 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md bg-status-dnd px-1 text-[12px] font-bold leading-none text-white">
               {mentions > 99 ? "99+" : mentions}
             </span>
           )}
@@ -466,11 +484,11 @@ export function ChannelList({
               <p className="truncate px-2 pb-0.5 text-[12px] font-medium text-status-online" title={stageTopic}>{stageTopic}</p>
             )}
             {participants.filter((vp) => vp.stage_speaker).map((vp) => (
-              <span key={vp.user_id} className="mb-px flex h-[30px] items-center gap-2 rounded-lg px-2 text-[14px] text-channels-default">
+              <button key={vp.user_id} {...memberProps(vp.profile)}>
                 <MiniAvatar profile={vp.profile} />
                 <span className="min-w-0 flex-1 truncate">{vp.profile ? displayName(vp.profile) : t("Unknown")}</span>
                 {vp.muted && <IconMicOff size={16} className="shrink-0 text-interactive-normal" />}
-              </span>
+              </button>
             ))}
             {participants.some((vp) => !vp.stage_speaker) && (
               <span className="flex h-6 items-center gap-2 px-2 text-[12px] text-channels-default">
@@ -483,7 +501,7 @@ export function ChannelList({
         {ch.type === "voice" && !ch.is_stage && participants.length > 0 && (
           <div className="pb-1 pl-9">
             {participants.map((vp) => (
-              <span key={vp.user_id} className="mb-px flex h-[30px] items-center gap-2 rounded-lg px-2 text-[14px] text-channels-default hover:bg-interactive-hover hover:text-text-normal">
+              <button key={vp.user_id} {...memberProps(vp.profile)}>
                 <MiniAvatar profile={vp.profile} />
                 <span className="min-w-0 flex-1 truncate">{vp.profile ? displayName(vp.profile) : t("Unknown")}</span>
                 {vp.sfu_tracks?.includes("screen") && (
@@ -494,7 +512,7 @@ export function ChannelList({
                 )}
                 {vp.muted && <IconMicOff size={16} className="shrink-0 text-interactive-normal" />}
                 {vp.deafened && <IconHeadphonesOff size={16} className="shrink-0 text-interactive-normal" />}
-              </span>
+              </button>
             ))}
           </div>
         )}

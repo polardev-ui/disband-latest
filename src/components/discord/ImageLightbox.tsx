@@ -330,7 +330,7 @@ function SideButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#141519] text-white/80 transition-colors hover:bg-[#1d1e23] hover:text-white ${
+      className={`absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl border border-white/10 bg-[#141519] text-white/80 transition-colors hover:bg-[#1d1e23] hover:text-white ${
         side === "left" ? "left-5" : "right-5"
       }`}
     >

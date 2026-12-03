@@ -147,7 +147,7 @@ export function TimeoutModal({ open, profile: profileProp, onClose, onSubmit }: 
                 type="button"
                 aria-pressed={preset === p.seconds}
                 onClick={() => setPreset(p.seconds)}
-                className={`h-8 rounded-full px-3 text-[12px] font-bold uppercase transition-colors ${
+                className={`h-8 rounded-lg px-3 text-[12px] font-bold uppercase transition-colors ${
                   preset === p.seconds
                     ? "bg-brand text-white"
                     : "bg-bg-tertiary text-header-secondary hover:bg-interactive-hover hover:text-header-primary"
@@ -160,7 +160,7 @@ export function TimeoutModal({ open, profile: profileProp, onClose, onSubmit }: 
               type="button"
               aria-pressed={preset === null}
               onClick={() => setPreset(null)}
-              className={`h-8 rounded-full px-3 text-[12px] font-bold uppercase transition-colors ${
+              className={`h-8 rounded-lg px-3 text-[12px] font-bold uppercase transition-colors ${
                 preset === null
                   ? "bg-brand text-white"
                   : "bg-bg-tertiary text-header-secondary hover:bg-interactive-hover hover:text-header-primary"

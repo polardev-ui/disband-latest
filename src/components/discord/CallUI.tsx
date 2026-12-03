@@ -97,7 +97,7 @@ export function CallButton({
         onClick={onClick}
         aria-label={t(label)}
         aria-pressed={on || warn || undefined}
-        className={`flex h-14 w-14 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95 ${
+        className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-[background-color,color,transform] duration-150 active:scale-95 ${
           danger
             ? "bg-status-dnd text-white hover:bg-button-danger-hover"
             : warn
@@ -136,12 +136,12 @@ export function IncomingCallOverlay({ callerName, profile, onAccept, onReject }:
         <p className="mt-1 text-[14px] text-header-secondary">{t("Incoming Call…")}</p>
         <div className="mt-8 flex gap-12">
           <Tooltip label={t("Decline")} side="top">
-            <button type="button" onClick={onReject} className="flex h-14 w-14 items-center justify-center rounded-full bg-status-dnd text-white transition-colors hover:bg-button-danger-hover" aria-label={t("Decline")}>
+            <button type="button" onClick={onReject} className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-dnd text-white transition-colors hover:bg-button-danger-hover" aria-label={t("Decline")}>
               <IconPhoneOff size={24} />
             </button>
           </Tooltip>
           <Tooltip label={t("Accept")} side="top">
-            <button type="button" onClick={onAccept} className="flex h-14 w-14 items-center justify-center rounded-full bg-status-online text-white transition-colors hover:bg-button-green" aria-label={t("Accept")}>
+            <button type="button" onClick={onAccept} className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-online text-white transition-colors hover:bg-button-green" aria-label={t("Accept")}>
               <IconPhone size={24} />
             </button>
           </Tooltip>
@@ -367,5 +367,18 @@ export function HeaderCallButton({ disabled, onClick }: { disabled?: boolean; on
     >
       <IconPhone size={22} />
     </button>
+  );
+}
+
+/** Incoming video was paused to keep the voices clear, with a way to turn it back on. */
+export function VideoPausedNotice({ onResume }: { onResume: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div role="status" className="mb-3 flex max-w-md items-center gap-3 rounded-lg bg-bg-secondary px-3 py-2 text-[14px] text-text-normal">
+      <span className="min-w-0">{t("Video is paused so you can keep hearing everyone.")}</span>
+      <button type="button" onClick={onResume} className="shrink-0 font-medium text-text-link hover:underline">
+        {t("Show anyway")}
+      </button>
+    </div>
   );
 }

@@ -132,7 +132,7 @@ export function GroupCallStage({
         <div className={`flex min-h-0 w-full ${focused ? "max-w-none" : "max-w-4xl"} flex-1 flex-col py-3`}>
           {joined && people.length + shares.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-bg-secondary text-text-muted">
+              <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-bg-secondary text-text-muted">
                 <IconGroup size={32} />
               </span>
               <p className="text-sm font-medium text-header-primary">{t("You’re the only one here.")}</p>
@@ -151,7 +151,7 @@ export function GroupCallStage({
                   type="button"
                   onClick={onToggleMic}
                   aria-label={micMuted ? t("Unmute") : t("Mute")}
-                  className={`flex h-14 w-14 items-center justify-center rounded-full transition-colors ${
+                  className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-colors ${
                     micMuted ? "bg-white text-status-dnd" : "bg-bg-secondary text-white hover:bg-bg-tertiary"
                   }`}
                 >
@@ -161,7 +161,7 @@ export function GroupCallStage({
               <button
                 type="button"
                 onClick={onJoin}
-                className="flex h-14 items-center gap-2 rounded-full bg-button-green px-6 text-[16px] font-medium text-white transition-colors hover:bg-button-green-hover"
+                className="flex h-14 items-center gap-2 rounded-2xl bg-button-green px-6 text-[16px] font-medium text-white transition-colors hover:bg-button-green-hover"
               >
                 <IconPhone size={22} /> {t("Join Call")}
               </button>

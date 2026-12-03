@@ -160,7 +160,7 @@ function PreviewThumb({ entry, onRemove }: { entry: UploadEntry; onRemove: (id: 
       <button
         type="button"
         onClick={() => onRemove(entry.id)}
-        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-status-dnd text-white opacity-90 hover:opacity-100"
+        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-md bg-status-dnd text-white opacity-90 hover:opacity-100"
         aria-label={t("Remove attachment")}
       >
         <IconClose size={12} />
@@ -1024,7 +1024,7 @@ export function ChatInput({
         && createPortal(
           <div className="overlay-fade pointer-events-none fixed inset-0 z-[150] flex items-center justify-center bg-overlay-scrim p-8">
             <div className="modal-pop flex w-full max-w-lg flex-col items-center gap-3 rounded-lg border-2 border-dashed border-brand/70 bg-bg-secondary/95 px-10 py-12 text-center">
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand/15 text-brand">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand/15 text-brand">
                 <IconPlus size={30} />
               </span>
               <p className="text-lg font-semibold text-text-normal">{t("Drop to attach")}</p>
@@ -1081,7 +1081,7 @@ export function ChatInput({
               {entry.kind === "bot" ? (
                 <Avatar profile={{ display_name: entry.def.bot_name, avatar_url: entry.def.bot_avatar_url }} size="sm" className="!h-8 !w-8 shrink-0" />
               ) : (
-                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                     <path d="M15.5 3 8.5 21" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
                   </svg>
@@ -1295,7 +1295,7 @@ export function ChatInput({
           <button
             type="button"
             onClick={() => { onClearReply?.(); onCancelEdit?.(); clearText(); }}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-interactive-normal hover:text-interactive-active"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-interactive-normal hover:text-interactive-active"
             aria-label={t("Cancel")}
           >
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-interactive-normal text-bg-secondary hover:bg-interactive-active">
@@ -1583,7 +1583,7 @@ export function ChatInput({
               type="submit"
               aria-label={editingMessageId ? t("Save edit") : t("Send message")}
               title={editingMessageId ? t("Save edit") : t("Send message")}
-              className="ml-1 mt-[9px] hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-colors hover:bg-brand-hover [@media(pointer:coarse)]:flex"
+              className="ml-1 mt-[9px] hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white transition-colors hover:bg-brand-hover [@media(pointer:coarse)]:flex"
             >
               <IconSend size={16} />
             </button>

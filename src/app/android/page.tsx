@@ -75,7 +75,7 @@ export default function AndroidPage() {
             <div className="mb-5 flex justify-center">
               <Logo size={72} className="h-18 w-18" priority />
             </div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-[#fee75c]/40 bg-[#fee75c]/10 px-4 py-1.5 text-xs font-bold tracking-[0.14em] text-[#fee75c] uppercase">
+            <p className="inline-flex items-center gap-2 rounded-lg border border-[#fee75c]/40 bg-[#fee75c]/10 px-4 py-1.5 text-xs font-bold tracking-[0.14em] text-[#fee75c] uppercase">
               <span className="h-1.5 w-1.5 rounded-full bg-[#fee75c]" />
               Now on Google Play
             </p>
@@ -121,7 +121,7 @@ export default function AndroidPage() {
                   key={s.n}
                   className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6"
                 >
-                  <p className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-white">
+                  <p className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-[15px] font-bold text-white">
                     {s.n}
                   </p>
                   <h3 className="mt-4 text-lg font-semibold text-white">{s.title}</h3>

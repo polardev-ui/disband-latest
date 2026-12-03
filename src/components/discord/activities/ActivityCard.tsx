@@ -236,7 +236,7 @@ export function ActivityCardContent({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${activity.expired ? "bg-bg-accent text-text-muted" : "bg-status-online/15 text-status-online"}`}>
+            <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${activity.expired ? "bg-bg-accent text-text-muted" : "bg-status-online/15 text-status-online"}`}>
               {!activity.expired && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-status-online" />}
               {activity.expired ? "Closed" : `Live · ${timeLeft(activity.expiresAt)}`}
             </span>

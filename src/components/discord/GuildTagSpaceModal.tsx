@@ -127,7 +127,7 @@ export function GuildTagSpaceModal() {
         </p>
       ) : space?.private ? (
         <div className="flex flex-col items-center py-5 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-bg-tertiary text-text-muted">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-bg-tertiary text-text-muted">
             <IconLock size={24} />
           </span>
           <p className="mt-4 max-w-[320px] text-[14px] leading-5 text-text-muted">

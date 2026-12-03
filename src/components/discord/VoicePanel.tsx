@@ -9,7 +9,7 @@ import { useApp } from "@/contexts/AppContext";
 import { useI18n } from "@/contexts/I18nContext";
 import { useVoiceSession } from "@/contexts/VoiceSessionContext";
 import { CallStage, type StageMember, type StageScreen } from "./CallStage";
-import { CallControls, VoiceStatus } from "./CallUI";
+import { CallControls, VideoPausedNotice, VoiceStatus } from "./CallUI";
 import { displayName } from "@/lib/utils";
 import { requestNotificationPermissionFromGesture } from "@/lib/notifications";
 import { IconPhone, IconSpeaker } from "@/components/icons";
@@ -147,7 +147,7 @@ export function VoicePanel({ channelId, channelName, onOpenSettings }: VoicePane
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-hidden px-4 pb-4">
         {!voice.joined && members.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <span className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-bg-secondary text-text-muted">
+            <span className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-bg-secondary text-text-muted">
               <IconSpeaker size={34} />
             </span>
             <h2 className="text-[20px] font-bold leading-6 text-header-primary">{channelName}</h2>
@@ -158,6 +158,8 @@ export function VoicePanel({ channelId, channelName, onOpenSettings }: VoicePane
             <CallStage members={stageMembers} screens={stageScreens} deafened={deafened} />
           </div>
         )}
+
+        {voice.joined && session.videoPaused && <VideoPausedNotice onResume={session.resumeVideo} />}
 
         {(voice.error || actionError) && (
           <p role="alert" className="max-w-md rounded-lg bg-status-dnd/15 px-3 py-2 text-center text-[14px] text-status-dnd">
@@ -182,7 +184,7 @@ export function VoicePanel({ channelId, channelName, onOpenSettings }: VoicePane
                   void requestNotificationPermissionFromGesture();
                   void voice.join();
                 }}
-                className="flex h-12 items-center gap-2 rounded-full bg-button-green px-6 text-[15px] font-medium text-white transition-colors hover:bg-button-green-hover disabled:cursor-wait disabled:opacity-60"
+                className="flex h-12 items-center gap-2 rounded-2xl bg-button-green px-6 text-[15px] font-medium text-white transition-colors hover:bg-button-green-hover disabled:cursor-wait disabled:opacity-60"
               >
                 <IconPhone size={20} />
                 {joining ? <LoadingDots size={6} className="mx-auto" /> : t("Join Voice")}

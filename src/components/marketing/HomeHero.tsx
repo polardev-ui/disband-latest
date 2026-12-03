@@ -46,7 +46,7 @@ export function HomeHero() {
       <div className="relative mx-auto grid max-w-6xl items-center gap-16 px-6 pb-24 pt-32 sm:pt-40 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:gap-12 lg:pb-32 lg:pt-40">
         <div className="text-center lg:text-left">
           <Rise delay={0}>
-            <p className="inline-flex items-center gap-2.5 rounded-full bg-white/10 py-1 pl-1.5 pr-3.5 text-[13px] font-medium tabular-nums text-white/85 ring-1 ring-white/15 backdrop-blur-sm">
+            <p className="inline-flex items-center gap-2.5 rounded-lg bg-white/10 py-1 pl-1.5 pr-3.5 text-[13px] font-medium tabular-nums text-white/85 ring-1 ring-white/15 backdrop-blur-sm">
               <span className="flex -space-x-1.5" aria-hidden>
                 {[
                   ["N", "#e0669a"],
@@ -253,7 +253,7 @@ function VoiceCard() {
           <path d="M16.5 8.5a5 5 0 0 1 0 7" />
         </svg>
         Lounge
-        <span className="ml-auto rounded-full bg-[#23a55a]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#4ade80]">Live</span>
+        <span className="ml-auto rounded-md bg-[#23a55a]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#4ade80]">Live</span>
       </div>
       <div className="mt-3 flex items-center gap-2">
         <span className="rounded-full ring-2 ring-[#23a55a] ring-offset-2 ring-offset-[#1a181e] motion-safe:animate-pulse">
@@ -269,7 +269,7 @@ function VoiceCard() {
 
 function ReactionsCard() {
   return (
-    <div className={`flex items-center gap-1.5 !rounded-full px-2 py-1.5 ${CARD}`}>
+    <div className={`flex items-center gap-1.5 !rounded-lg px-2 py-1.5 ${CARD}`}>
       {(
         [
           ["🎉", 12],
@@ -279,7 +279,7 @@ function ReactionsCard() {
       ).map(([emoji, count], i) => (
         <span
           key={emoji}
-          className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-white ${i === 0 ? "bg-[#5865f2]/30 ring-1 ring-[#8b93ff]/60" : "bg-white/[0.07]"}`}
+          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] text-white ${i === 0 ? "bg-[#5865f2]/30 ring-1 ring-[#8b93ff]/60" : "bg-white/[0.07]"}`}
         >
           <span aria-hidden>{emoji}</span>
           <span className="font-semibold tabular-nums">{count}</span>
@@ -291,7 +291,7 @@ function ReactionsCard() {
 
 function TypingCard() {
   return (
-    <div className={`flex items-center gap-2 !rounded-full py-1.5 pl-1.5 pr-3.5 ${CARD}`}>
+    <div className={`flex items-center gap-2 !rounded-lg py-1.5 pl-1.5 pr-3.5 ${CARD}`}>
       <Avatar initial="K" color="#3aa8c1" size={24} />
       <span className="text-[12px] text-[#cecbd4]">
         <span className="font-semibold text-white">Kai</span> is typing

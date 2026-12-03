@@ -69,7 +69,7 @@ function isTurnstileCode(code: string | undefined): boolean {
 function NewBadge() {
   const { t } = useI18n();
   return (
-    <span className="absolute -right-2 -top-2 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wide text-white shadow">
+    <span className="absolute -right-2 -top-2 rounded-md bg-brand px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wide text-white shadow">
       {t("New")}
     </span>
   );

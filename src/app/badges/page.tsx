@@ -116,7 +116,7 @@ function BadgeCard({ badge, users, now }: { badge: CatalogueEntry; users: number
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
         {rarity && (
           <span
-            className="inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-semibold"
+            className="inline-flex h-6 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold"
             style={{ color: RARITY_COLOURS[rarity], borderColor: `${RARITY_COLOURS[rarity]}55`, backgroundColor: `${RARITY_COLOURS[rarity]}14` }}
           >
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: RARITY_COLOURS[rarity] }} />
@@ -124,7 +124,7 @@ function BadgeCard({ badge, users, now }: { badge: CatalogueEntry; users: number
           </span>
         )}
         {availability && (
-          <span className={`inline-flex h-6 items-center rounded-full border px-2.5 text-[12px] font-medium ${TONE_CLASSES[availability.tone]}`}>
+          <span className={`inline-flex h-6 items-center rounded-lg border px-2.5 text-[12px] font-medium ${TONE_CLASSES[availability.tone]}`}>
             {availability.text}
           </span>
         )}

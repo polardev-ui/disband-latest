@@ -70,7 +70,7 @@ function NotificationRow({
         onClick={() => onSelect(notification)}
         className="mx-2 flex w-[calc(100%-16px)] items-start gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-interactive-hover"
       >
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${accent}`}>
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${accent}`}>
           <Icon size={20} />
         </span>
         <span className="min-w-0 flex-1">
@@ -120,7 +120,7 @@ function FilterTab({
     >
       {children}
       {count > 0 && (
-        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-status-dnd px-1 text-[12px] font-bold leading-none text-white">
+        <span className="flex h-4 min-w-4 items-center justify-center rounded-md bg-status-dnd px-1 text-[12px] font-bold leading-none text-white">
           {count > 99 ? "99+" : count}
         </span>
       )}
@@ -132,7 +132,7 @@ function EmptyState({ unreadOnly }: { unreadOnly: boolean }) {
   const { t } = useI18n();
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-bg-tertiary text-interactive-normal">
+      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-bg-tertiary text-interactive-normal">
         <IconInbox size={30} />
       </span>
       <p className="text-[16px] font-semibold text-header-primary">
@@ -275,7 +275,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                   disabled={unread === 0}
                   title={t("Mark all as read")}
                   aria-label={t("Mark all as read")}
-                  className="flex h-8 items-center gap-1.5 rounded-full bg-bg-secondary px-2.5 text-[13px] font-semibold text-interactive-normal transition-colors hover:text-interactive-active disabled:cursor-default disabled:opacity-40"
+                  className="flex h-8 items-center gap-1.5 rounded-lg bg-bg-secondary px-2.5 text-[13px] font-semibold text-interactive-normal transition-colors hover:text-interactive-active disabled:cursor-default disabled:opacity-40"
                 >
                   <IconCheckAll size={16} />
                   {t("Read all")}
@@ -328,14 +328,14 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
         title={t("Notifications")}
         aria-label={unseen > 0 ? `${unseen} ${t("Notifications")}` : t("Notifications")}
         aria-expanded={open}
-        className={`relative flex shrink-0 items-center justify-center rounded-full transition-all hover:bg-interactive-hover ${
+        className={`relative flex shrink-0 items-center justify-center rounded-lg transition-all hover:bg-interactive-hover ${
           compact ? "h-7 w-7" : "h-8 w-8"
         } ${open ? "text-text-normal" : "text-text-muted hover:text-text-normal"}`}
       >
         <IconBell size={compact ? 16 : 18} />
         {unseen > 0 && (
           <span
-            className={`absolute -right-0.5 -top-0.5 flex items-center justify-center rounded-full bg-status-dnd px-1 font-bold leading-none text-white ${
+            className={`absolute -right-0.5 -top-0.5 flex items-center justify-center rounded-md bg-status-dnd px-1 font-bold leading-none text-white ${
               compact ? "h-3.5 min-w-3.5 text-[9px]" : "h-4 min-w-4 text-[10px]"
             }`}
           >

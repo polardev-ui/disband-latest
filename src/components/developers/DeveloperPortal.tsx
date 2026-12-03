@@ -542,7 +542,7 @@ export function DeveloperPortal() {
                 <Icon size={16} strokeWidth={2.1} />
                 <span className="flex-1">{p.label}</span>
                 {p.id === "commands" && commands && commands.length > 0 && (
-                  <span className="rounded-full bg-bg-tertiary px-1.5 text-[12px] text-text-muted">{commands.length}</span>
+                  <span className="rounded-md bg-bg-tertiary px-1.5 text-[12px] text-text-muted">{commands.length}</span>
                 )}
               </button>
             );
@@ -639,7 +639,7 @@ export function DeveloperPortal() {
                   </Field>
                   {tagList.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {tagList.slice(0, 5).map((t) => <span key={t} className="rounded-full bg-bg-tertiary px-2.5 py-0.5 text-[12px] text-text-normal">{t.toLowerCase()}</span>)}
+                      {tagList.slice(0, 5).map((t) => <span key={t} className="rounded-md bg-bg-tertiary px-2.5 py-0.5 text-[12px] text-text-normal">{t.toLowerCase()}</span>)}
                     </div>
                   )}
                 </div>

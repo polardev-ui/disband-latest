@@ -178,7 +178,7 @@ function MemberAvatar({ member, speaking }: { member: StageMember; speaking: boo
         </span>
       )}
       {member.muted && (
-        <span className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full bg-status-dnd text-white ring-[3px] ring-black">
+        <span className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-status-dnd text-white ring-[3px] ring-black">
           <IconMicOff size={14} />
         </span>
       )}
