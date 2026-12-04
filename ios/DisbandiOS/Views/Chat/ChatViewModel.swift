@@ -979,7 +979,8 @@ final class ChatViewModel {
         guard let fetched = try? await fetchMessages(limit: 20), !fetched.isEmpty else { return }
         let known = Set(messages.map(\.id))
         let newestShown = messages.last(where: { !$0.pending })?.createdAt ?? ""
-        let missing = fetched.filter { !known.contains($0.id) && $0.createdAt >= newestShown }
+        // Recover gaps even when a newer message has already arrived.
+        let missing = fetched.filter { !known.contains($0.id) }
         guard !missing.isEmpty else { return }
         for m in missing {
             if let a = m.author { profileCache[a.id] = a }
@@ -988,7 +989,8 @@ final class ChatViewModel {
                 messages[idx] = m
                 continue
             }
-            if m.authorId != currentUserId, case .channel(let channelId, _) = source {
+            if m.createdAt >= newestShown, m.authorId != currentUserId,
+               case .channel(let channelId, _) = source {
                 let mentionsMe = currentUserId.map { m.mentions?.contains($0) == true } == true
                     || m.mentionEveryone
                 ChannelUnreadStore.shared.sawMessage(in: channelId, mentionsMe: mentionsMe)
