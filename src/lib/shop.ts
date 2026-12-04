@@ -240,13 +240,8 @@ const NIGHT_DECORATIONS: ShopItem[] = ([
   { id: "ring-magnetic-field", name: "Magnetic Field", description: "Three thin bands of dark metal turning round your picture, bending gently, with tiny fragments tumbling along them.", priceCents: 449, decoration: "magnetic-field" },
 ] satisfies Omit<ShopItem, "category" | "className">[]).map((item) => ({ ...item, category: "ring" as const, className: "fx-ring-art", overAvatar: true }));
 
-/*
- December 2026's avatar decorations have no shop_items rows yet, so checkout
- would refuse them. Until those exist they show in the shop in development
- only; then drop the flag.
-*/
-const DECEMBER_WAITING = process.env.NODE_ENV === "production";
-const ringArt = { category: "ring", className: "fx-ring-art", overAvatar: true, unreleased: DECEMBER_WAITING } as const;
+// More avatar decorations from December 2026. Their shop_items rows are migration 0293.
+const ringArt = { category: "ring", className: "fx-ring-art", overAvatar: true } as const;
 
 const HOOD_DECORATIONS: ShopItem[] = [
   { ...ringArt, id: "ring-dark-green-hood", name: "Doom", description: "A heavy green hood drawn low over your picture and pinned with a silver medallion. Hover and a cold wind gets into the cloth.", priceCents: 549, decoration: "dark-green-hood" },
