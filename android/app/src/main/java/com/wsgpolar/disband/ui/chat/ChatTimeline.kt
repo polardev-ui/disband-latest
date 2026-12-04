@@ -48,6 +48,19 @@ class ChatTimeline(
     private var loadedInitialPage = false
     private var revision = 0L
     private val changed = mutableMapOf<String, Long>()
+    /**
+     * Whether what's on screen runs unbroken to the newest message, and the
+     * newest message of the unbroken part. It isn't while a saved copy waits to
+     * be brought up to date or after the app was in the background: live
+     * messages still land at the bottom, with a possible hole above them.
+     */
+    private var upToDate = false
+    private var unbrokenTo: Instant? = null
+
+    private fun newest(): Instant? = rows.lastOrNull { !it.pending }?.let { TimeFormat.parse(it.createdAt) }
+
+    /** Messages may have been missed: the next refresh checks for a hole. */
+    fun fellBehind() { upToDate = false }
 
     /**
      * Cached messages from the last visit, shown until the network answers.
@@ -56,11 +69,14 @@ class ChatTimeline(
     fun seed(cached: List<ChatRow>?) {
         if (cached.isNullOrEmpty() || loadedInitialPage || rows.isNotEmpty()) return
         rows = cached
+        unbrokenTo = newest()
         hasOlder = cached.size >= 50
         loading = false
     }
 
     private fun remember() {
+        if (!upToDate) return
+        unbrokenTo = newest()
         cacheKey?.let { ChatCache.store(it, rows) }
     }
 
@@ -89,14 +105,21 @@ class ChatTimeline(
             // Reconcile missed deletes after a reconnect, keeping older pages and
             // writes that completed while this HTTP request was in flight.
             val ids = page.mapTo(hashSetOf()) { it.id }
+            // More than a page may have been sent since. What's on screen then
+            // ends before this page begins, and joining the two would hide
+            // everything in between; scrolling up loads it again in order.
+            val oldestAt = oldest?.let { TimeFormat.parse(it) }
+            val reached = unbrokenTo
+            val joins = reached == null || oldestAt == null || reached >= oldestAt
             val retained = rows.filter {
                 (changed[it.id] ?: 0) > started || it.id in ids ||
-                    (page.size >= 50 && oldest != null &&
+                    (page.size >= 50 && joins && oldest != null &&
                         (TimeFormat.parse(it.createdAt) ?: Instant.EPOCH) < (TimeFormat.parse(oldest) ?: Instant.EPOCH))
             }
             rows = mergeChatRows(retained, page.filter { (changed[it.id] ?: 0) <= started })
-            if (initial) hasOlder = page.size >= 50
+            if (initial || !joins) hasOlder = page.size >= 50
             loadedInitialPage = true
+            upToDate = true
             changed.entries.removeAll { it.value <= started }
             error = null
             remember()
@@ -153,6 +176,7 @@ fun <T> rememberChatTimeline(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(key, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            state.fellBehind()
             coroutineScope {
                 val resolvingAuthors = mutableSetOf<String>()
                 // First paint never waits for the socket handshake.

@@ -56,15 +56,15 @@ struct AeroPaywallSheet: View {
             .navigationTitle("Disband Aero")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                BarItem(placement: .cancellationAction) {
+                    CloseButton { dismiss() }
                 }
             }
             .task { await store.loadProducts() }
             .onChange(of: subscriptions.plan.isPaid) { _, paid in
                 if paid { justSubscribed = true }
             }
-            .alert(
+            .dialog(
                 "Purchase",
                 isPresented: Binding(
                     get: { store.errorMessage != nil },

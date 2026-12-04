@@ -140,7 +140,7 @@ final class SubscriptionService {
         watchTask = nil
         let ch = channel
         channel = nil
-        Task { await ch?.unsubscribe() }
+        Task { await ch?.leave() }
     }
 
     func reload() async {

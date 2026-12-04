@@ -39,6 +39,8 @@ struct SettingsView: View {
     @State private var streak = StreakService.shared
     @AppStorage("settings.showStreak") private var showStreak = true
     @AppStorage("settings.haptics") private var haptics = true
+    @AppStorage(DoubleTapReaction.key) private var doubleTapReaction = DoubleTapReaction.standard
+    @State private var showDoubleTap = false
     @State private var cacheCleared = false
 
     private static func hourLabel(_ hour: Int) -> String {
@@ -152,6 +154,14 @@ struct SettingsView: View {
                 SettingsGroup {
                     SettingsToggleRow(symbol: "link", tint: Color(hex: 0x1ABC9C),
                                       title: "Link previews", isOn: $linkPreviews)
+                    SettingsDivider()
+                    Button { showDoubleTap = true } label: {
+                        SettingsRowLabel(symbol: "hand.tap.fill", tint: Color(hex: 0xF0B232),
+                                         title: "Double-tap reaction",
+                                         detail: doubleTapReaction.isEmpty ? "Off" : doubleTapReaction)
+                    }
+                    .buttonStyle(.plain)
+                    .sheet(isPresented: $showDoubleTap) { DoubleTapReactionSheet() }
                 }
 
                 SectionCaption("Daily streak")
@@ -164,13 +174,9 @@ struct SettingsView: View {
                             SettingsRowLabel(symbol: "clock.fill", tint: Color(hex: 0xF0B232),
                                              title: "Remind me at", showsChevron: false)
                                 .padding(.trailing, -14)
-                            Picker("Remind me at", selection: $streak.reminderHour) {
-                                ForEach(Array(stride(from: 8, through: 22, by: 1)), id: \.self) { hour in
-                                    Text(Self.hourLabel(hour)).tag(hour)
-                                }
-                            }
-                            .labelsHidden()
-                            .tint(Brand.textSecondary)
+                            ChoiceRow(title: "Remind me at", selection: $streak.reminderHour,
+                                      options: (8...22).map { ($0, Self.hourLabel($0)) }, showsTitle: false)
+                                .font(.system(size: 15))
                             .padding(.trailing, 8)
                         }
                         .transition(.opacity)
@@ -297,7 +303,7 @@ struct SettingsView: View {
         .onChange(of: notifications) { _, v in if loaded { save(.init(desktopNotificationsEnabled: v)) } }
         .onChange(of: linkPreviews) { _, v in if loaded { save(.init(linkPreviewsEnabled: v)) } }
         .onChange(of: messageRequests) { _, v in if loaded { save(.init(allowMessageRequests: v)) } }
-        .confirmationDialog(
+        .dialog(
             billingPrompt == .resume ? "Resume subscription?" : "Cancel subscription?",
             isPresented: Binding(
                 get: { billingPrompt != nil },
@@ -322,7 +328,7 @@ struct SettingsView: View {
                     : "You'll keep your plan until \(billingPeriodEndLabel). Renewal stops after that, and payments already made are non-refundable."
             )
         }
-        .confirmationDialog("Disconnect Spotify?", isPresented: $confirmSpotifyDisconnect,
+        .dialog("Disconnect Spotify?", isPresented: $confirmSpotifyDisconnect,
                             titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 Task {
@@ -337,7 +343,7 @@ struct SettingsView: View {
         .sheet(isPresented: $showEditProfile) { EditProfileSheet() }
         .sheet(isPresented: $showPassword) { ChangePasswordSheet() }
         .task { email = try? await SupabaseManager.client.auth.session.user.email }
-        .alert("Delete Account?", isPresented: $showDeleteConfirm) {
+        .dialog("Delete Account?", isPresented: $showDeleteConfirm) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
                 deleting = true
@@ -457,29 +463,25 @@ struct ChangePasswordSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            AppForm {
+                AppSection {
                     SecureField("New password", text: $password).textContentType(.newPassword)
                     SecureField("Confirm new password", text: $confirm).textContentType(.newPassword)
                 } footer: {
                     Text(done ? "Password changed." : "At least 6 characters.")
                 }
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(Brand.dnd)
-                }
+                FormError(text: error)
             }
             .navigationTitle("Change Password")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else {
-                        Button("Save") { Task { await save() } }.disabled(password.isEmpty || confirm.isEmpty)
-                    }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Save", busy: saving) { Task { await save() } }.disabled(password.isEmpty || confirm.isEmpty)
                 }
             }
         }
-        .presentationDetents([.medium])
+        .sheetDetents([.medium])
     }
 
     private func save() async {

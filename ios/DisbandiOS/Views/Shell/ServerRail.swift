@@ -29,7 +29,6 @@ struct ServerRail: View {
     var unreadServerIds: Set<String> = []
     /// Unread mentions per space: the red count, as on desktop.
     var serverMentions: [String: Int] = [:]
-    var onJoin: () -> Void
     var onCreate: () -> Void
     var onDiscover: () -> Void
 
@@ -76,7 +75,7 @@ struct ServerRail: View {
                     .transition(.scale.combined(with: .opacity))
                 }
 
-                Capsule()
+                Squircle()
                     .fill(Brand.divider)
                     .frame(width: 26, height: 2)
                     .padding(.vertical, 2)
@@ -86,13 +85,9 @@ struct ServerRail: View {
                     folderView(entry.folder, entry.servers)
                 }
 
-                Menu {
-                    Button(action: onJoin) { Label("Join with Invite", systemImage: "link") }
-                    Button(action: onCreate) { Label("Create a Space", systemImage: "plus") }
-                } label: {
-                    utilityIcon("plus", tint: Brand.online)
-                }
-                .accessibilityLabel("Add a space")
+                // Making a space or joining one with an invite: one sheet does both.
+                Button(action: onCreate) { utilityIcon("plus", tint: Brand.online) }
+                    .accessibilityLabel("Add a space")
 
                 Button(action: onDiscover) { utilityIcon("safari.fill", tint: Brand.accent) }
                     .accessibilityLabel("Discover spaces")
@@ -152,7 +147,7 @@ struct ServerRail: View {
                     .offset(x: 3, y: 3)
             }
         }
-        .contextMenu {
+        .holdMenu {
             // The web's "Mark as read": every channel and every
             // ping in the space, on every device.
             Button {
@@ -213,7 +208,7 @@ struct ServerRail: View {
         .padding(.vertical, open ? 6 : 0)
         .background {
             if open {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(tint.opacity(0.12))
                     .padding(.horizontal, 8)
             }
@@ -234,13 +229,11 @@ struct ServerRail: View {
         } label: {
             icon()
                 .frame(width: 48, height: 48)
-                // Squircle when selected, circle otherwise — the same morph
-                // the desktop rail uses.
-                .clipShape(RoundedRectangle(cornerRadius: selected ? 16 : 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(alignment: .bottomTrailing) { badge() }
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) {
-                    Capsule()
+                    Squircle()
                         .fill(Color.white)
                         .frame(width: 4, height: selected ? 38 : (unread ? 8 : 0))
                         .offset(x: -2)
@@ -258,7 +251,7 @@ struct ServerRail: View {
             .font(.system(size: 19, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: 48, height: 48)
-            .background(Brand.surface, in: Circle())
+            .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     static func initials(_ name: String) -> String {
@@ -286,8 +279,8 @@ struct UnreadDot: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 20, minHeight: 20)
-                .background(Brand.dnd, in: Capsule())
-                .overlay(Capsule().stroke(Brand.background, lineWidth: 3))
+                .background(Brand.dnd, in: Squircle())
+                .overlay(Squircle().stroke(Brand.background, lineWidth: 3))
                 .offset(x: 5, y: 5)
         }
     }

@@ -80,7 +80,6 @@ private struct FriendPicker: View {
                 .opacity(canPick ? 1 : 0.45)
             }
             .disabled(!canPick)
-            .listRowBackground(Brand.surface)
         }
     }
 }
@@ -106,42 +105,33 @@ struct CreateGroupSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            AppForm {
+                AppSection {
                     TextField(defaultName.isEmpty ? "Group name" : defaultName, text: $name)
-                        .listRowBackground(Brand.surface)
                 } footer: {
                     Text("Pick 3 to 9 friends. \(picked.count) selected.")
                 }
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(Brand.dnd).listRowBackground(Color.clear)
-                }
-                Section("Friends") {
+                FormError(text: error)
+                AppSection("Friends") {
                     if let friends {
                         if friends.isEmpty {
                             Text("Add some friends first.").foregroundStyle(Brand.textMuted)
-                                .listRowBackground(Brand.surface)
                         } else {
                             FriendPicker(friends: friends, picked: $picked, room: 9, query: query)
                         }
                     } else {
-                        ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                        ProgressView().frame(maxWidth: .infinity)
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-            .searchable(text: $query, prompt: "Search friends")
+            .searchBar($query, prompt: "Search friends")
             .navigationTitle("New Group")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else {
-                        Button("Create") { Task { await create() } }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Create", busy: saving) { Task { await create() } }
                             .disabled(picked.count < 3 || picked.count > 9)
-                    }
                 }
             }
         }
@@ -183,38 +173,30 @@ struct AddGroupMembersSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(Brand.dnd).listRowBackground(Color.clear)
-                }
-                Section {
+            AppForm {
+                FormError(text: error)
+                AppSection {
                     if let friends {
                         if friends.isEmpty {
                             Text(room == 0 ? "This group is full." : "All your friends are already here.")
                                 .foregroundStyle(Brand.textMuted)
-                                .listRowBackground(Brand.surface)
                         } else {
                             FriendPicker(friends: friends, picked: $picked, room: room, query: query)
                         }
                     } else {
-                        ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                        ProgressView().frame(maxWidth: .infinity)
                     }
                 } footer: {
                     Text(room == 1 ? "Room for 1 more." : "Room for \(room) more.")
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-            .searchable(text: $query, prompt: "Search friends")
+            .searchBar($query, prompt: "Search friends")
             .navigationTitle("Add to \(group.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else {
-                        Button("Add") { Task { await add() } }.disabled(picked.isEmpty)
-                    }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Add", busy: saving) { Task { await add() } }.disabled(picked.isEmpty)
                 }
             }
         }

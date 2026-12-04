@@ -103,7 +103,7 @@ struct GiftClaimCelebration: View {
                     .foregroundStyle(.black)
                     .padding(.horizontal, 30)
                     .padding(.vertical, 11)
-                    .background(accent, in: .capsule)
+                    .background(accent, in: Squircle())
             }
             .buttonStyle(.plain)
             .padding(.top, 26)
@@ -143,7 +143,7 @@ private struct RocketView: View {
     var body: some View {
         VStack(spacing: -4) {
             ZStack {
-                Capsule()
+                Squircle()
                     .fill(LinearGradient(colors: [Color(hexString: "8a929c"), .white,
                                                   Color(hexString: "e4e8ee"), Color(hexString: "98a1ab")],
                                          startPoint: .leading, endPoint: .trailing))

@@ -1,5 +1,8 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -58,7 +61,6 @@ import com.wsgpolar.disband.data.ServerFolder
 import com.wsgpolar.disband.data.ServerFolders
 import com.wsgpolar.disband.data.ServerListState
 import com.wsgpolar.disband.data.UserStatus
-import com.wsgpolar.disband.ui.AvatarImage
 
 private val RAIL_WIDTH = 72.dp
 private val ICON_SIZE = 48.dp
@@ -231,8 +233,7 @@ fun ServerRail(
 }
 
 /**
- * One space. Squircle when selected, circle otherwise, with the white pill on
- * the leading edge — the same morph the desktop and iOS rails use. Pressing
+ * One space: a squircle with the white marker on the leading edge. Pressing
  * scales the tile to 0.92, matching the iOS spring.
  */
 @Composable
@@ -245,10 +246,6 @@ private fun RailButton(
     icon: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val corner by animateDpAsState(
-        if (selected) Radii.railSquircle else ICON_SIZE / 2,
-        label = "railCorner",
-    )
     val pillHeight by animateDpAsState(if (selected) 38.dp else if (unread) 8.dp else 0.dp, label = "railPill")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -274,7 +271,7 @@ private fun RailButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .clip(RoundedCornerShape(corner))
+                .clip(RoundedCornerShape(Radii.railSquircle))
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -283,14 +280,15 @@ private fun RailButton(
                 ),
         ) {
             icon()
-            if (badge > 0) {
-                RailBadge(count = badge, strokeColor = palette.background)
-            }
+        }
+        // Outside the clipped tile, so the count isn't cut off with it.
+        if (badge > 0) {
+            Box(Modifier.size(ICON_SIZE)) { RailBadge(count = badge, strokeColor = palette.background) }
         }
     }
 }
 
-/** Circular action tile (add / explore) sitting on a surface circle. */
+/** Action tile (add / explore) on the surface colour. */
 @Composable
 private fun RailActionButton(
     label: String,
@@ -310,7 +308,7 @@ private fun RailActionButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(palette.surface)
             .clickable(
                 interactionSource = interaction,
@@ -324,21 +322,20 @@ private fun RailActionButton(
     }
 }
 
-/**
- * Unread badge: a #DA373C capsule, minimum 20dp wide, with a 3dp stroke in
- * the rail's background colour so it reads as cut out of the tile.
- */
+/** Unread count on a tile's corner, with a ring in the rail's colour so it reads as cut out. */
 @Composable
 private fun BoxScope.RailBadge(count: Int, strokeColor: Color) {
     Box(
         Modifier
             .align(Alignment.BottomEnd)
-            .offset(x = 5.dp, y = 5.dp)
-            .clip(CircleShape)
+            .offset(x = 7.dp, y = 5.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(strokeColor)
+            .padding(3.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(Brand.dnd)
-            .border(3.dp, strokeColor, CircleShape)
-            .padding(horizontal = 5.dp)
-            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp),
+            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -346,7 +343,6 @@ private fun BoxScope.RailBadge(count: Int, strokeColor: Color) {
             color = Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
             maxLines = 1,
         )
     }
@@ -355,10 +351,15 @@ private fun BoxScope.RailBadge(count: Int, strokeColor: Color) {
 @Composable
 private fun ServerIcon(server: Server, size: androidx.compose.ui.unit.Dp) {
     if (server.iconUrl != null) {
-        AvatarImage(url = server.iconUrl, name = server.name, size = size)
+        AsyncImage(
+            model = server.iconUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(Squircle),
+        )
     } else {
         Box(
-            Modifier.size(size).clip(CircleShape).background(Color.seeded(server.id)),
+            Modifier.size(size).clip(Squircle).background(Color.seeded(server.id)),
             contentAlignment = Alignment.Center,
         ) {
             Text(

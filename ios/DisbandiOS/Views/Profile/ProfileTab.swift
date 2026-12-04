@@ -68,7 +68,7 @@ struct ProfileTab: View {
                                              title: "Guild tag", detail: nil)
                         }
                         SettingsDivider()
-                        NavigationLink { BadgeSettingsView().hidesDock().solidNavigationBar() } label: {
+                        NavigationLink { BadgeSettingsView().hidesDock() } label: {
                             SettingsRowLabel(symbol: "rosette", tint: Color(hex: 0xF1C40F),
                                              title: "Badges", detail: "Show or hide")
                         }
@@ -146,6 +146,8 @@ struct ProfileTab: View {
             }
             }
             .background(Brand.background)
+            .aboveDock()
+            .background(Brand.background)
             .toolbar(.hidden, for: .navigationBar)
             .task(id: app.currentUserId) { await loadCounts() }
             .sheet(isPresented: $showPaywall) { AeroPaywallSheet() }
@@ -155,10 +157,10 @@ struct ProfileTab: View {
             .sheet(isPresented: $showNotifications) { NotificationsSheet() }
             .sheet(isPresented: $showEdit) { EditProfileSheet() }
             .sheet(isPresented: $showStatus) { StatusSheet() }
-            .confirmationDialog("Sign out of Disband?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            .dialog("Sign out of Disband?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) { Task { await app.signOut() } }
             }
-            .alert("Couldn't update your profile", isPresented: Binding(
+            .dialog("Couldn't update your profile", isPresented: Binding(
                 get: { uploadError != nil },
                 set: { if !$0 { uploadError = nil } }
             )) {
@@ -270,7 +272,7 @@ struct ProfileTab: View {
             .foregroundStyle(.white)
             .frame(width: 36, height: 36)
             .background(.black.opacity(0.4), in: Circle())
-            .background(.ultraThinMaterial, in: Circle())
+            .background(Color.black.opacity(0.55), in: Circle())
     }
 
     private var identity: some View {
@@ -361,50 +363,20 @@ struct ProfileTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The inset panel, as on desktop: what you're doing, About Me, Member Since.
+    /// What you're doing, then your words and when you joined.
     private var panel: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             if let activity = profile?.activity, activity.isLive() {
                 GameActivityCard(activity: activity)
             }
             if let listening = music.current ?? profile?.listening, listening.isCurrent() {
                 ListeningCard(listening: listening)
             }
-
-            VStack(alignment: .leading, spacing: 6) {
-                DSCaption(text: "About me")
-                if let bio = profile?.bio?.trimmingCharacters(in: .whitespacesAndNewlines), !bio.isEmpty {
-                    Text(bio)
-                        .font(.system(size: 15))
-                        .foregroundStyle(Brand.textPrimary.opacity(0.9))
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Button { showEdit = true } label: {
-                        Label("Add a few words about yourself", systemImage: "plus.circle.fill")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Brand.accent)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            if let joined = RelativeTime.date(from: profile?.createdAt) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DSCaption(text: "Member since")
-                    HStack(spacing: 8) {
-                        Image("DisbandMark").resizable().scaledToFit()
-                            .frame(width: 16, height: 16).opacity(0.85)
-                        Text(joined.formatted(.dateTime.day().month(.abbreviated).year()))
-                            .font(.system(size: 15))
-                            .foregroundStyle(Brand.textPrimary.opacity(0.9))
-                    }
-                }
+            if let profile {
+                AboutCard(bio: profile.bio, since: RelativeTime.date(from: profile.createdAt),
+                          onWrite: { showEdit = true }) { EmptyView() }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.surface, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.05)))
     }
 
     private func loadCounts() async {
@@ -488,7 +460,7 @@ struct ProfileTab: View {
                         Text("From $2.99")
                             .font(.system(size: 12, weight: .bold))
                             .padding(.horizontal, 10).frame(height: 24)
-                            .background(.white.opacity(0.16), in: Capsule())
+                            .background(.white.opacity(0.16), in: Squircle())
                     }
                     .foregroundStyle(.white.opacity(0.85))
                     Text("More of everything, for the price of a coffee")
@@ -506,7 +478,7 @@ struct ProfileTab: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color(hex: 0x2B2290))
                     .padding(.horizontal, 16).frame(height: 38)
-                    .background(.white, in: Capsule())
+                    .background(.white, in: Squircle())
                     .padding(.top, 4)
                 }
                 .padding(18)
@@ -541,383 +513,8 @@ struct ProfileTab: View {
 
     private func upload(_ item: PhotosPickerItem, banner: Bool) async {
         uploading = true
-        defer { uploading = false; if banner { bannerItem = nil } else { avatarItem = nil } }
-        guard let data = try? await item.loadTransferable(type: Data.self) else {
-            uploadError = "Couldn't read that image. Try picking a different one."
-            return
-        }
-        let result: MediaUploadResult
-        do {
-            result = try await MediaService.uploadImage(data)
-        } catch {
-            uploadError = "Couldn't upload that image. Check your connection and try again."
-            return
-        }
-        let patch = banner
-            ? DatabaseService.ProfilePatch(bannerUrl: result.url)
-            : DatabaseService.ProfilePatch(avatarUrl: result.url)
-        // The database enforces a 60-second cooldown and a daily banner limit.
-        // Swallowing this return made the picker close with the old picture
-        // still in place and no explanation.
-        if let error = await app.saveProfile(patch) {
-            uploadError = error
-        }
-    }
-}
-
-struct EditProfileSheet: View {
-    @Environment(AppState.self) private var app
-    @Environment(PresenceService.self) private var presence
-    @Environment(SubscriptionService.self) private var subscriptions
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var displayName = ""
-    @State private var username = ""
-    @State private var bio = ""
-    @State private var pronouns = ""
-    @State private var accent: String?
-    @State private var accent2: String?
-    @State private var nameStyle = NameStyle()
-    @State private var showPaywall = false
-    @State private var busy = false
-    @State private var usernameProblem: String?
-    @State private var saveError: String?
-
-    /// The username as it was when the sheet opened, so we only call the
-    /// rename RPC when it actually changed.
-    @State private var originalUsername = ""
-
-    private var usernameChanged: Bool {
-        username.trimmingCharacters(in: .whitespaces).lowercased() != originalUsername.lowercased()
-    }
-
-    private let palette = ["#7A7D85", "#5865F2", "#EB459E", "#ED4245", "#FAA61A",
-                           "#57F287", "#9B59B6", "#1ABC9C"]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    preview
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-                Section("Display name") { TextField("Display name", text: $displayName) }
-                Section {
-                    HStack(spacing: 4) {
-                        Text("@").foregroundStyle(Brand.textMuted)
-                        TextField("username", text: $username)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
-                    if let usernameProblem {
-                        Label(usernameProblem, systemImage: "exclamationmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(Brand.dnd)
-                    } else if usernameChanged && !username.isEmpty {
-                        Label("Available", systemImage: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(Brand.online)
-                    }
-                } header: {
-                    Text("Username")
-                } footer: {
-                    Text("2–25 characters: letters, numbers and underscores.")
-                }
-                Section {
-                    TextField("e.g. she/her, they/them", text: $pronouns)
-                        .textInputAutocapitalization(.never)
-                        .onChange(of: pronouns) { _, value in
-                            if value.count > 40 { pronouns = String(value.prefix(40)) }
-                        }
-                } header: {
-                    Text("Pronouns")
-                } footer: {
-                    Text("Shown beside your name on your profile.")
-                }
-                Section("About me") {
-                    TextField("Tell people about yourself", text: $bio, axis: .vertical).lineLimit(3...6)
-                }
-                Section {
-                    fontPicker
-                } header: {
-                    Text("Name font")
-                } footer: {
-                    Text("Shows everywhere your name does, on every device.")
-                }
-                nameColourSection
-                Section {
-                    swatches(selection: $accent)
-                    ColorPicker("Custom colour", selection: colourBinding($accent, fallback: Brand.accent),
-                                supportsOpacity: false)
-                } header: {
-                    Text("Profile colour")
-                }
-                Section {
-                    swatches(selection: $accent2)
-                    ColorPicker("Custom colour", selection: colourBinding($accent2, fallback: Brand.accentSoft),
-                                supportsOpacity: false)
-                } header: {
-                    Text("Second profile colour")
-                } footer: {
-                    Text("Your banner and avatar ring blend between the two.")
-                }
-                Section {
-                    Button("Reset profile colours") {
-                        accent = nil
-                        accent2 = nil
-                    }
-                    .foregroundStyle(Brand.dnd)
-                }
-                Section {
-                    NavigationLink {
-                        BadgeSettingsView()
-                    } label: {
-                        Label("Badges", systemImage: "rosette")
-                    }
-                } footer: {
-                    Text("Choose which of your badges show beside your name.")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-            .navigationTitle("Edit Profile")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(busy) }
-            }
-            .onAppear {
-                displayName = app.profile?.displayName ?? ""
-                username = app.profile?.username ?? ""
-                originalUsername = username
-                bio = app.profile?.bio ?? ""
-                pronouns = app.profile?.pronouns ?? ""
-                accent = app.profile?.accentColor
-                accent2 = app.profile?.accentColor2
-                if let profile = app.profile { nameStyle = NameStyle(profile) }
-            }
-            .sheet(isPresented: $showPaywall) { AeroPaywallSheet() }
-            // Debounced availability check: re-runs when typing settles rather
-            // than firing an RPC per keystroke.
-            .task(id: username) {
-                guard usernameChanged else { usernameProblem = nil; return }
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                guard !Task.isCancelled else { return }
-                let candidate = username.trimmingCharacters(in: .whitespaces).lowercased()
-                if let format = DatabaseService.usernameFormatError(candidate) {
-                    usernameProblem = format
-                    return
-                }
-                usernameProblem = await DatabaseService.usernameUnavailableReason(candidate)
-            }
-            .alert("Couldn't save", isPresented: .constant(saveError != nil)) {
-                Button("OK") { saveError = nil }
-            } message: {
-                Text(saveError ?? "")
-            }
-        }
-    }
-
-    /// Shows the accent choice on the card itself, so the colours can be judged
-    /// before saving rather than after.
-    private var preview: some View {
-        VStack(spacing: 0) {
-            LinearGradient(
-                colors: [Color(hexString: accent) ?? Brand.accent,
-                         Color(hexString: accent2) ?? Color(hexString: accent) ?? Brand.accentSoft],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-            .frame(height: 56)
-
-            HStack(spacing: 10) {
-                if let profile = app.profile {
-                    AvatarView(url: profile.avatarUrl, name: displayName.isEmpty ? "?" : displayName,
-                               size: 44, status: presence.status(for: profile.id, fallback: profile.status))
-                    VStack(alignment: .leading, spacing: 1) {
-                        StyledName(text: displayName.isEmpty ? profile.handle : displayName,
-                                   style: previewStyle, size: 17)
-                            .lineLimit(1)
-                        Text("@\(profile.handle ?? "user")")
-                            .font(.caption)
-                            .foregroundStyle(Brand.textMuted)
-                    }
-                }
-                Spacer()
-            }
-            .padding(12)
-        }
-        .background(Brand.surface)
-        .clipShape(.rect(cornerRadius: 14))
-        .padding(.vertical, 8)
-    }
-
-    private var isAero: Bool { subscriptions.plan == .aero }
-
-    /// What the preview shows: colours only count with Aero, as when saved.
-    private var previewStyle: NameStyle {
-        isAero ? nameStyle : NameStyle(font: nameStyle.font)
-    }
-
-    /// Every font, each label drawn in its own face.
-    private var fontPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(NameFont.allCases.filter { $0.isOffered || $0 == nameStyle.font }) { font in
-                    let selected = nameStyle.font == font
-                    Button { nameStyle.font = font } label: {
-                        Text(font.label)
-                            .font(font.font(size: 17) ?? .system(size: 15, weight: .semibold))
-                            .foregroundStyle(selected ? .white : Brand.textPrimary)
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .background(selected ? Brand.accent : Brand.elevated, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            .padding(.vertical, 6)
-        }
-    }
-
-    @ViewBuilder private var nameColourSection: some View {
-        Section {
-            if isAero {
-                ColorPicker("Colour", selection: colourBinding($nameStyle.color, fallback: .white),
-                            supportsOpacity: false)
-                ColorPicker("Gradient to", selection: colourBinding($nameStyle.color2, fallback: Brand.accent),
-                            supportsOpacity: false)
-                if nameStyle.color2 != nil {
-                    Picker("Direction", selection: Binding(
-                        get: { nameStyle.direction ?? "135deg" },
-                        set: { nameStyle.direction = $0 })) {
-                        Text("→").tag("90deg")
-                        Text("↘").tag("135deg")
-                        Text("↓").tag("180deg")
-                        Text("↗").tag("45deg")
-                    }
-                    .pickerStyle(.segmented)
-                }
-                if nameStyle.color != nil || nameStyle.color2 != nil {
-                    Button("Use the default colour") {
-                        nameStyle.color = nil
-                        nameStyle.color2 = nil
-                        nameStyle.direction = nil
-                    }
-                    .foregroundStyle(Brand.dnd)
-                }
-            } else {
-                Button { showPaywall = true } label: {
-                    HStack {
-                        Label("Colour and gradient names", systemImage: "lock.fill")
-                            .foregroundStyle(Brand.textPrimary)
-                        Spacer()
-                        Text("AERO")
-                            .font(.caption2.weight(.heavy))
-                            .padding(.horizontal, 8).frame(height: 20)
-                            .background(SubscriptionPlan.aeroGold.opacity(0.2), in: Capsule())
-                            .foregroundStyle(SubscriptionPlan.aeroGold)
-                    }
-                }
-            }
-        } header: {
-            Text("Name colour")
-        } footer: {
-            Text(isAero ? "Pick one colour, or two for a gradient." : "Give your name a colour or a gradient with Disband Aero.")
-        }
-    }
-
-    /// A colour well bound to a stored "#rrggbb", which stays nil until a
-    /// colour is actually picked.
-    private func colourBinding(_ hex: Binding<String?>, fallback: Color) -> Binding<Color> {
-        Binding(
-            get: { Color(hexString: hex.wrappedValue) ?? fallback },
-            set: { hex.wrappedValue = $0.hexString }
-        )
-    }
-
-    private func swatches(selection: Binding<String?>) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
-            ForEach(palette, id: \.self) { hex in
-                Circle()
-                    .fill(Color(hexString: hex) ?? Brand.accent)
-                    .frame(height: 30)
-                    .overlay(Circle().stroke(Brand.textPrimary,
-                                             lineWidth: selection.wrappedValue == hex ? 2 : 0))
-                    .onTapGesture { selection.wrappedValue = hex }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func save() {
-        busy = true
-        Task {
-            // Username goes first: if the rename is rejected we stop rather
-            // than saving half the form and dismissing as though it worked.
-            if usernameChanged {
-                do {
-                    try await DatabaseService.updateUsername(
-                        username.trimmingCharacters(in: .whitespaces))
-                } catch {
-                    saveError = friendlyRenameError(error)
-                    busy = false
-                    return
-                }
-            }
-
-            if let error = await app.saveProfile(.init(
-                displayName: displayName.trimmingCharacters(in: .whitespaces),
-                bio: bio.trimmingCharacters(in: .whitespaces))) {
-                saveError = error
-                busy = false
-                return
-            }
-            do {
-                // Saved on their own because both can be cleared, and the
-                // shared patch can't send a null.
-                try await ProfileService.updateAccent(color1: accent, color2: accent2)
-                try await ProfileService.updateNameStyle(nameStyle, aero: isAero)
-            } catch {
-                saveError = "Couldn't save your profile style. Try again."
-                busy = false
-                return
-            }
-            if pronouns != (app.profile?.pronouns ?? "") {
-                do {
-                    try await ProfileService.updatePronouns(pronouns)
-                } catch {
-                    saveError = "Couldn't save your pronouns. Try again."
-                    busy = false
-                    return
-                }
-            }
-            await app.loadProfile()
-            busy = false
-            dismiss()
-        }
-    }
-
-    /// The database raises these as P0001 with a readable message; strip the
-    /// PostgREST wrapper so the user sees the sentence, not the envelope.
-    private func friendlyRenameError(_ error: Error) -> String {
-        let text = (error as? PostgrestError)?.message ?? error.localizedDescription
-        if (error as? PostgrestError)?.code == "23505" || text.localizedCaseInsensitiveContains("duplicate key") {
-            return "That username is already taken."
-        }
-        if text.localizedCaseInsensitiveContains("already taken") {
-            return "That username is already taken."
-        }
-        if text.localizedCaseInsensitiveContains("not allowed") {
-            return "That username isn't allowed."
-        }
-        if text.localizedCaseInsensitiveContains("2–25") || text.localizedCaseInsensitiveContains("2-25") {
-            return "Usernames must be 2–25 characters: letters, numbers and underscores."
-        }
-        if text.localizedCaseInsensitiveContains("limit") {
-            return "You've changed your username too many times today. Try again tomorrow."
-        }
-        return text
+        uploadError = await ProfilePicture.change(item, banner: banner, app: app)
+        uploading = false
+        if banner { bannerItem = nil } else { avatarItem = nil }
     }
 }

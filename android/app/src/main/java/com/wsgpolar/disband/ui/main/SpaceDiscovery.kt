@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -649,7 +650,7 @@ private fun CardButton(
     Row(
         Modifier
             .heightIn(min = 36.dp)
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(background.copy(alpha = if (enabled) 1f else 0.6f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),

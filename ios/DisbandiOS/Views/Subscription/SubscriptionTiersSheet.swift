@@ -93,8 +93,8 @@ struct SubscriptionTiersSheet: View {
             }
             .background(Brand.surface)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                BarItem(placement: .confirmationAction) {
+                    CloseButton { dismiss() }
                 }
             }
         }

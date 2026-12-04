@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.components
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -49,6 +50,13 @@ object NameFonts {
         "dunker" -> R.font.name_dunker
         "sharp" -> R.font.name_sharp
         else -> null // "default", null and unknown ids: the system font
+    }
+
+    /** How much bigger a font has to be drawn to look the size of the system's. */
+    fun scale(id: String?): Float = when (id) {
+        "gothic" -> 1.3f
+        "future", "brutal" -> 1.05f
+        else -> 1f
     }
 
     fun family(id: String?): FontFamily? {
@@ -127,12 +135,18 @@ fun DisplayNameText(
 ) {
     val style = nameStyle(profile, role, roleGradient)
     val family = NameFonts.family(profile?.nameFont)
+    // The name fonts come in one weight: asking for bold smears them.
+    val weight = if (family == null) fontWeight else FontWeight.Normal
+    val base = TextStyle(
+        fontSize = if (family == null) fontSize else fontSize * NameFonts.scale(profile?.nameFont),
+        fontWeight = weight,
+        fontFamily = family,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    )
     Text(
         text ?: profile?.name ?: fallback,
         modifier = modifier,
-        style = style.brush?.let { brush ->
-            TextStyle(brush = brush, fontSize = fontSize, fontWeight = fontWeight, fontFamily = family)
-        } ?: TextStyle(color = style.color ?: color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = family),
+        style = base.merge(style.brush?.let { TextStyle(brush = it) } ?: TextStyle(color = style.color ?: color)),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
@@ -161,7 +175,7 @@ fun RolePills(roles: List<ServerAdmin.Role>, modifier: Modifier = Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (role in roles) {
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(palette.elevated)
+                Modifier.clip(Squircle).background(palette.elevated)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

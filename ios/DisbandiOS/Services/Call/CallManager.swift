@@ -308,7 +308,7 @@ final class CallManager {
         groupRingSubscription = nil
         listenSubscribed = false
         if let listenChannel {
-            Task { await listenChannel.unsubscribe() }
+            Task { await listenChannel.leave() }
         }
         listenChannel = nil
     }
@@ -334,7 +334,7 @@ final class CallManager {
         }
         await channel.subscribe()
         try? await channel.broadcast(event: "call", message: signal)
-        await channel.unsubscribe()
+        await channel.leave()
     }
 
     private func sendOnSignalChannel(_ signal: CallSignal) {
@@ -787,7 +787,7 @@ final class CallManager {
         // stays without it for its whole life. Usually cached already.
         let ice = await TurnService.shared.iceServers()
         guard callGeneration == generation else {
-            if signalChannel !== channel { Task { await channel.unsubscribe() } }
+            if signalChannel !== channel { Task { await channel.leave() } }
             throw CancellationError()
         }
 
@@ -823,7 +823,7 @@ final class CallManager {
         try await subscribed
         guard callGeneration == generation, self.engine === engine else {
             engine.dispose()
-            if signalChannel !== channel { Task { await channel.unsubscribe() } }
+            if signalChannel !== channel { Task { await channel.leave() } }
             throw CancellationError()
         }
 
@@ -1063,7 +1063,7 @@ final class CallManager {
         lastAnswer = nil
         signalSubscription = nil
         if let signalChannel {
-            await signalChannel.unsubscribe()
+            await signalChannel.leave()
         }
         signalChannel = nil
     }

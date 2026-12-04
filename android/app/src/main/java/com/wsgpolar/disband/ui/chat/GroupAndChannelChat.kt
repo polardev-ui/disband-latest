@@ -5,7 +5,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import android.content.Intent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -237,6 +237,8 @@ fun GroupChatScreen(
         onReplyDismiss = { replyTo = null },
         editingRow = editingRow,
         onEditDismiss = { editingRow = null },
+        onSwipeReply = { editingRow = null; replyTo = it },
+        onSwipeEdit = { replyTo = null; editingRow = it },
         onSend = send@{ text ->
             sendError = null
             // Say why up front rather than letting the server refuse it as a
@@ -458,6 +460,8 @@ fun ChannelChatScreen(app: AppState, channel: Channel, serverName: String, onBac
         onReplyDismiss = { replyTo = null },
         editingRow = editingRow,
         onEditDismiss = { editingRow = null },
+        onSwipeReply = { editingRow = null; replyTo = it },
+        onSwipeEdit = { replyTo = null; editingRow = it },
         onSend = send@{ text ->
             sendError = null
             // Say why up front rather than letting the server refuse it as a

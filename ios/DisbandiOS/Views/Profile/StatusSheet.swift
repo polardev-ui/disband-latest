@@ -35,14 +35,14 @@ struct StatusSheet: View {
             .navigationTitle("Set a status")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "Saving…" : "Save", action: save).disabled(saving).fontWeight(.semibold)
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Save", busy: saving, action: save)
                 }
             }
             .onAppear(perform: seed)
         }
-        .presentationDetents([.large])
+        .sheetDetents([.large])
         .presentationCornerRadius(28)
     }
 
@@ -82,7 +82,7 @@ struct StatusSheet: View {
                             .font(.subheadline)
                             .foregroundStyle(Brand.textPrimary)
                             .padding(.horizontal, 12).frame(height: 34)
-                            .background(Brand.surface, in: Capsule())
+                            .background(Brand.surface, in: Squircle())
                     }
                     .buttonStyle(.plain)
                 }

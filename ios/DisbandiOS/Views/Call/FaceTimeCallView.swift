@@ -96,7 +96,7 @@ struct LiveAudioBars: View {
             HStack(alignment: .center, spacing: 2) {
                 ForEach(0..<3, id: \.self) { bar in
                     let wave = (sin(t * 5.2 + Double(bar) * 1.9) + 1) / 2
-                    Capsule()
+                    Squircle()
                         .fill(color)
                         .frame(width: 3, height: 5 + 9 * wave)
                 }
@@ -125,8 +125,8 @@ struct CallNoticeToast: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        .background(Brand.elevated, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
+        .background(Brand.elevated, in: Squircle())
+        .overlay(Squircle().strokeBorder(Color.white.opacity(0.08)))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
@@ -408,7 +408,7 @@ struct FaceTimeCallView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: .circle)
+                    .background(Color.black.opacity(0.55), in: .circle)
             }
             .accessibilityLabel("Minimise call")
 
@@ -431,7 +431,7 @@ struct FaceTimeCallView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: .circle)
+                            .background(Color.black.opacity(0.55), in: .circle)
                     }
                     .accessibilityLabel("Switch camera")
                     .transition(.scale.combined(with: .opacity))
@@ -461,7 +461,7 @@ struct FaceTimeCallView: View {
                 .foregroundStyle(.black)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Brand.idle, in: .capsule)
+                .background(Brand.idle, in: Squircle())
             } else if call.phase == .active, call.rtcConnected, let connectedAt = call.connectedAt {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     HStack(spacing: 7) {
@@ -473,7 +473,7 @@ struct FaceTimeCallView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(.ultraThinMaterial, in: .capsule)
+                    .background(Color.black.opacity(0.55), in: Squircle())
                 }
             } else if call.phase == .outgoing || call.phase == .active {
                 // Keep the connection state visible even when the peer's
@@ -483,7 +483,7 @@ struct FaceTimeCallView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(.ultraThinMaterial, in: .capsule)
+                    .background(Color.black.opacity(0.55), in: Squircle())
             }
         }
         .font(.subheadline.weight(.semibold))
@@ -540,8 +540,8 @@ struct FaceTimeCallView: View {
                 .accessibilityLabel("End call")
             }
             .padding(10)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1))
+            .background(Color.black.opacity(0.55), in: Squircle())
+            .overlay(Squircle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
             .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
             // Lifts the tray clear of the home indicator.
             .padding(.bottom, 28)
@@ -684,14 +684,14 @@ struct MinimisedCallBar: View {
         .padding(.leading, 6)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(Color(hex: 0x16151A).opacity(0.96), in: .capsule)
-        .overlay(Capsule().strokeBorder(tint.opacity(0.55), lineWidth: 1.5))
+        .background(Color(hex: 0x16151A).opacity(0.96), in: Squircle())
+        .overlay(Squircle().strokeBorder(tint.opacity(0.55), lineWidth: 1.5))
         .shadow(color: tint.opacity(0.25), radius: 14, y: 4)
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .padding(.horizontal, 12)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: connected)
         // Tapping the bar (but not its buttons) returns to the call.
-        .contentShape(Capsule())
+        .contentShape(Squircle())
         .onTapGesture {
             Haptics.soft()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { call.minimized = false }

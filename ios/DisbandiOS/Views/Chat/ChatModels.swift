@@ -6,6 +6,11 @@ struct DisplayMessage: Identifiable, Hashable, Codable {
     /// Mutable so an optimistic row can take on the real row id the insert
     /// returns, instead of waiting to be matched by its text.
     var id: String
+    /// The id this message was first shown under, kept when it is saved and
+    /// takes on its real one, so the list sees one row changing rather than
+    /// one going and another arriving.
+    var localId: String? = nil
+    var listId: String { localId ?? id }
     let authorId: String
     var author: Profile?
     var content: String
@@ -64,6 +69,23 @@ struct DisplayMessage: Identifiable, Hashable, Codable {
         self.mentions = mentions
     }
 
+    /// A row straight from the live feed.
+    init(_ row: RawMessageRow, author: Profile?) {
+        self.init(id: row.id, authorId: row.authorId, author: author, content: row.content ?? "",
+                  attachmentUrl: row.attachmentUrl, attachmentType: row.attachmentType,
+                  attachmentName: row.attachmentName, attachmentSize: row.attachmentSize,
+                  attachments: resolveAttachments(array: row.attachments, url: row.attachmentUrl,
+                                                  type: row.attachmentType, name: row.attachmentName,
+                                                  size: row.attachmentSize),
+                  replyToId: row.replyToId, createdAt: row.createdAt, editedAt: row.editedAt,
+                  mentions: row.mentions)
+        self.mentionEveryone = row.mentionEveryone ?? false
+        self.embeds = row.embeds ?? []
+        self.webhook = row.webhook
+        self.components = row.components?.items ?? []
+        self.interaction = row.interaction?.value
+    }
+
     init(_ m: Message) {
         self.init(id: m.id, authorId: m.authorId, author: m.author, content: m.content,
                   attachmentUrl: m.attachmentUrl, attachmentType: m.attachmentType,
@@ -106,6 +128,11 @@ struct RawMessageRow: Decodable, Sendable {
     let content: String?
     let attachmentUrl: String?
     let attachmentType: AttachmentType?
+    let attachmentName: String?
+    let attachmentSize: Int?
+    /// Stickers and sets of pictures live only here. Without it they arrived
+    /// live as an empty message and only showed after a reload.
+    let attachments: [StoredAttachment]?
     let replyToId: String?
     let createdAt: String
     let editedAt: String?
@@ -119,7 +146,9 @@ struct RawMessageRow: Decodable, Sendable {
     let interaction: Lenient<MessageInteraction>?
 
     enum CodingKeys: String, CodingKey {
-        case id, content, mentions, embeds, webhook, components, interaction
+        case id, content, mentions, embeds, webhook, components, interaction, attachments
+        case attachmentName = "attachment_name"
+        case attachmentSize = "attachment_size"
         case mentionEveryone = "mention_everyone"
         case authorId = "author_id"
         case attachmentUrl = "attachment_url"
@@ -140,6 +169,9 @@ struct RawMessageRow: Decodable, Sendable {
         content = try? c.decodeIfPresent(String.self, forKey: .content)
         attachmentUrl = try? c.decodeIfPresent(String.self, forKey: .attachmentUrl)
         attachmentType = try? c.decodeIfPresent(AttachmentType.self, forKey: .attachmentType)
+        attachmentName = try? c.decodeIfPresent(String.self, forKey: .attachmentName)
+        attachmentSize = try? c.decodeIfPresent(Int.self, forKey: .attachmentSize)
+        attachments = try? c.decodeIfPresent([StoredAttachment].self, forKey: .attachments)
         replyToId = try? c.decodeIfPresent(String.self, forKey: .replyToId)
         editedAt = try? c.decodeIfPresent(String.self, forKey: .editedAt)
         mentions = try? c.decodeIfPresent([String].self, forKey: .mentions)
@@ -236,9 +268,18 @@ final class ChatCache {
 
     // MARK: Disk
 
+    /// Copies saved before 1.25 ("chat-cache") can have messages missing from
+    /// the middle, so they aren't read again.
+    private static let folder = "chat-cache-2"
+
+    private init() {
+        guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        try? FileManager.default.removeItem(at: base.appendingPathComponent("chat-cache", isDirectory: true))
+    }
+
     private static func directory(for userId: String) -> URL? {
         guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
-        return base.appendingPathComponent("chat-cache", isDirectory: true)
+        return base.appendingPathComponent(folder, isDirectory: true)
             .appendingPathComponent(userId, isDirectory: true)
     }
 
@@ -283,7 +324,7 @@ final class ChatCache {
         pendingWrites.values.forEach { $0.cancel() }
         pendingWrites = [:]
         if let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
-            try? FileManager.default.removeItem(at: base.appendingPathComponent("chat-cache", isDirectory: true))
+            try? FileManager.default.removeItem(at: base.appendingPathComponent(Self.folder, isDirectory: true))
         }
         userId = nil
     }

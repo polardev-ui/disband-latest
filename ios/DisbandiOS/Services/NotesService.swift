@@ -103,8 +103,8 @@ final class NotesService {
         channel = nil
         changeChannel = nil
         Task {
-            await ch?.unsubscribe()
-            await changes?.unsubscribe()
+            await ch?.leave()
+            await changes?.leave()
         }
     }
 
@@ -120,7 +120,7 @@ final class NotesService {
                 .from("notes")
                 .select("*")
                 .eq("user_id", value: userId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(Self.pageSize)
                 .execute().value
             notes = rows
@@ -138,7 +138,7 @@ final class NotesService {
                 .select("*")
                 .eq("user_id", value: userId)
                 .lt("created_at", value: oldest)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(Self.pageSize)
                 .execute().value
             // Realtime may have already inserted one of these.
@@ -266,7 +266,7 @@ final class NotesService {
                 .from("notes")
                 .select("*")
                 .eq("user_id", value: userId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(Self.pageSize)
                 .execute().value
 

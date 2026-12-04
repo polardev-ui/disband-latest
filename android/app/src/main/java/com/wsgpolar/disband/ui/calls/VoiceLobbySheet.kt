@@ -109,7 +109,7 @@ fun VoiceLobbySheet(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            androidx.compose.material3.Button(
+            com.wsgpolar.disband.ui.components.Button(
                 onClick = {
                     joining = true
                     scope.launch {

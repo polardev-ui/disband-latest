@@ -62,7 +62,7 @@ enum PinService {
 }
 
 /// The conversation's pinned messages, newest pin first, as the web's
-/// `PinnedMessagesPanel`: tap one to jump to it, swipe to unpin.
+/// `PinnedMessagesPanel`: tap one to jump to it.
 struct PinnedMessagesSheet: View {
     let source: ChatSource
     let canUnpin: Bool
@@ -83,15 +83,12 @@ struct PinnedMessagesSheet: View {
                     if pins.isEmpty {
                         StateView(kind: .empty, title: "No pinned messages yet.", systemImage: "pin")
                     } else {
-                        List {
-                            if let error {
-                                Text(error).font(.footnote).foregroundStyle(Brand.dnd)
-                                    .listRowBackground(Color.clear)
+                        AppForm {
+                            FormError(text: error)
+                            AppSection {
+                                ForEach(pins) { pin in row(pin) }
                             }
-                            ForEach(pins) { pin in row(pin) }
                         }
-                        .listStyle(.insetGrouped)
-                        .scrollContentBackground(.hidden)
                     }
                 } else if let error {
                     StateView(kind: .error, title: error, retry: { await load() })
@@ -103,49 +100,46 @@ struct PinnedMessagesSheet: View {
             .navigationTitle("Pinned Messages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                BarItem(placement: .confirmationAction) { CloseButton { dismiss() } }
             }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .task { await load() }
     }
 
     private func row(_ pin: PinService.Pin) -> some View {
         let author = pin.authorId.flatMap { authors[$0] }
-        return Button {
-            onJump(pin.messageId)
-            dismiss()
-        } label: {
-            HStack(alignment: .top, spacing: 10) {
-                AvatarView(url: author?.avatarUrl, name: author?.name ?? "?", size: 32)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        if let author {
-                            StyledName(author, size: 14)
-                        } else {
-                            Text("Unknown").font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Brand.textPrimary)
+        return HStack(alignment: .top, spacing: 8) {
+            Button {
+                onJump(pin.messageId)
+                dismiss()
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    AvatarView(url: author?.avatarUrl, name: author?.name ?? "?", size: 32)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            if let author {
+                                StyledName(author, size: 14)
+                            } else {
+                                Text("Unknown").font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Brand.textPrimary)
+                            }
+                            if let created = pin.createdAt {
+                                Text(RelativeTime.short(created))
+                                    .font(.caption2).foregroundStyle(Brand.textMuted)
+                            }
                         }
-                        if let created = pin.createdAt {
-                            Text(RelativeTime.short(created))
-                                .font(.caption2).foregroundStyle(Brand.textMuted)
-                        }
+                        Text((pin.content ?? "").isEmpty ? "(attachment)" : ExpressionStore.shared.decode(pin.content ?? ""))
+                            .font(.system(size: 14))
+                            .foregroundStyle(Brand.textSecondary)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
                     }
-                    Text((pin.content ?? "").isEmpty ? "(attachment)" : ExpressionStore.shared.decode(pin.content ?? ""))
-                        .font(.system(size: 14))
-                        .foregroundStyle(Brand.textSecondary)
-                        .lineLimit(4)
-                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
-        }
-        .listRowBackground(Brand.surface)
-        .swipeActions {
             if canUnpin {
-                Button(role: .destructive) { Task { await unpin(pin) } } label: {
-                    Label("Unpin", systemImage: "pin.slash")
-                }
+                RowIconButton(symbol: "pin.slash", label: "Unpin") { Task { await unpin(pin) } }
             }
         }
     }

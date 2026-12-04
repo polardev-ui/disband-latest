@@ -62,8 +62,8 @@ struct ListeningCard: View {
                 VStack(spacing: 4) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Brand.elevated)
-                            Capsule().fill(Brand.textPrimary).frame(width: geo.size.width * progress.fraction)
+                            Squircle().fill(Brand.elevated)
+                            Squircle().fill(Brand.textPrimary).frame(width: geo.size.width * progress.fraction)
                         }
                     }
                     .frame(height: 4)

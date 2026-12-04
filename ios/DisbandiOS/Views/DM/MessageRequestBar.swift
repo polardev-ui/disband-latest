@@ -37,12 +37,11 @@ struct MessageRequestBar: View {
                 }
                 HStack(spacing: 8) {
                     Button("Accept") { Task { await respond(accept: true) } }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Brand.accent)
+                        .buttonStyle(AppButtonStyle())
                     Button("Ignore") { Task { await respond(accept: false) } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(AppButtonStyle(filled: false))
                     Button("Block", role: .destructive) { Task { await block() } }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(AppButtonStyle(filled: false))
                 }
                 .disabled(busy)
             }

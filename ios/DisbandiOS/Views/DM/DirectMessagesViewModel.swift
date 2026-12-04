@@ -93,8 +93,8 @@ final class DirectMessagesViewModel {
         let gch = groupChannel
         groupChannel = nil
         Task {
-            await ch?.unsubscribe()
-            await gch?.unsubscribe()
+            await ch?.leave()
+            await gch?.leave()
         }
     }
 

@@ -1,5 +1,7 @@
 package com.wsgpolar.disband.ui.main
 
+import androidx.compose.foundation.layout.height
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +30,8 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
+import com.wsgpolar.disband.ui.components.TextButton
+import com.wsgpolar.disband.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -123,10 +125,12 @@ enum class FriendSort(val title: String) {
 fun FriendsScreen(
     app: AppState,
     onOpenDm: (threadId: String) -> Unit,
-    onViewProfile: (Profile) -> Unit = {},
 ) {
     val palette = LocalPalette.current
     val uid = app.currentUserId
+    var viewing by remember { mutableStateOf<Profile?>(null) }
+    viewing?.let { com.wsgpolar.disband.ui.chat.UserProfileSheet(initial = it, serverId = null, onDismiss = { viewing = null }) }
+    val onViewProfile: (Profile) -> Unit = { viewing = it }
     val scope = rememberCoroutineScope()
 
     var friendships by remember { mutableStateOf<List<Friendship>>(emptyList()) }
@@ -302,7 +306,7 @@ fun FriendsScreen(
                 // Add pill mirroring iOS — a labelled capsule, not a bare icon.
                 Box(
                     Modifier
-                        .clip(CircleShape)
+                        .clip(Squircle)
                         .background(Brush.horizontalGradient(listOf(palette.accent, palette.accentSoft)))
                         .clickable(role = Role.Button, onClickLabel = "Add friend", onClick = { showAdd = true })
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -376,6 +380,7 @@ fun FriendsScreen(
                 onRespond = { id, accept ->
                     guarded(id) { Database.respondToFriendRequest(id, accept) }
                 },
+                onViewProfile = { viewing = it },
             )
 
             matchedFriends.isEmpty() -> {
@@ -421,7 +426,7 @@ fun FriendsScreen(
                     onRemove = { confirmRemove = it },
                     onBlock = { confirmBlock = it },
                 )
-                Spacer(Modifier.size(96.dp)) // clears the floating dock
+                Spacer(Modifier.height(com.wsgpolar.disband.core.dockClearance()))
             }
         }
     }
@@ -589,6 +594,7 @@ private fun PendingContent(
     outgoing: List<Friendship>,
     busyIds: Set<String>,
     onRespond: (id: String, accept: Boolean) -> Unit,
+    onViewProfile: (Profile) -> Unit,
 ) {
     val palette = LocalPalette.current
     if (incoming.isEmpty() && outgoing.isEmpty()) {
@@ -607,7 +613,7 @@ private fun PendingContent(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FriendRow(profile = peer, modifier = Modifier.weight(1f))
+                        FriendRow(profile = peer, modifier = Modifier.weight(1f).clickable { onViewProfile(peer) })
                         IconButton(
                             onClick = { onRespond(friendship.id, false) },
                             enabled = friendship.id !in busyIds,
@@ -637,14 +643,14 @@ private fun PendingContent(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FriendRow(profile = peer, modifier = Modifier.weight(1f))
+                        FriendRow(profile = peer, modifier = Modifier.weight(1f).clickable { onViewProfile(peer) })
                         Text(
                             "Waiting",
                             color = palette.textMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(Squircle)
                                 .background(palette.elevated)
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         )
@@ -653,6 +659,7 @@ private fun PendingContent(
             }
         }
         Spacer(Modifier.size(96.dp))
+        Spacer(Modifier.height(com.wsgpolar.disband.core.dockClearance()))
     }
 }
 

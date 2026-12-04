@@ -102,7 +102,7 @@ object MessageTools {
         val rows = client.from("saved_messages")
             .select(Columns.raw("id, context, message_id, container_id, note, created_at")) {
                 filter { eq("user_id", uid) }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(500)
             }.decodeList<Saved>()
         savedFor = uid
@@ -272,6 +272,6 @@ object MessageTools {
     suspend fun sounds(serverId: String): List<Sound> =
         client.from("server_sounds").select(Columns.ALL) {
             filter { eq("server_id", serverId) }
-            order("created_at", Order.DESCENDING)
+            newestFirst()
         }.decodeList()
 }

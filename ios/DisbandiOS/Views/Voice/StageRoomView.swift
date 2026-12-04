@@ -61,7 +61,7 @@ struct StageRoomView: View {
             }
             .padding(.vertical, 8)
         }
-        .alert(stage.isLive ? "Edit Topic" : "Start the Stage", isPresented: $editingTopic) {
+        .dialog(stage.isLive ? "Edit Topic" : "Start the Stage", isPresented: $editingTopic) {
             TextField("What will you be talking about today?", text: $topicDraft)
             Button("Cancel", role: .cancel) {}
             Button(stage.isLive ? "Save" : "Start") {
@@ -84,7 +84,7 @@ struct StageRoomView: View {
                         .font(.caption2.weight(.heavy))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7).frame(height: 20)
-                        .background(Brand.online, in: Capsule())
+                        .background(Brand.online, in: Squircle())
                 }
                 Text("\(speakers.count) speaking · \(audience.count) listening")
                     .font(.caption.weight(.semibold))
@@ -111,7 +111,7 @@ struct StageRoomView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16).frame(height: 40)
-                            .background(Brand.online, in: Capsule())
+                            .background(Brand.online, in: Squircle())
                     }
                     .padding(.top, 2)
                 }
@@ -119,22 +119,20 @@ struct StageRoomView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var moderatorMenu: some View {
-        Menu {
+        DrawerMenu {
             if stage.isLive {
                 Button {
                     topicDraft = stage.topic ?? ""
                     editingTopic = true
                 } label: { Label("Edit Topic", systemImage: "pencil") }
             }
-            Toggle(isOn: Binding(
-                get: { stage.requestsEnabled },
-                set: { on in Task { await voice.setStageRequests(on) } }
-            )) {
-                Label("Allow requests to speak", systemImage: "hand.raised")
+            Button { Task { await voice.setStageRequests(!stage.requestsEnabled) } } label: {
+                Label(stage.requestsEnabled ? "Turn off requests to speak" : "Allow requests to speak",
+                      systemImage: stage.requestsEnabled ? "hand.raised.slash" : "hand.raised")
             }
             if stage.isLive {
                 Button(role: .destructive) {
@@ -162,14 +160,14 @@ struct StageRoomView: View {
                 } label: {
                     Text("Decline")
                         .frame(maxWidth: .infinity).frame(height: 40)
-                        .background(.white.opacity(0.14), in: Capsule())
+                        .background(.white.opacity(0.14), in: Squircle())
                 }
                 Button {
                     Task { await voice.respondToInvite(accept: true) }
                 } label: {
                     Text("Accept")
                         .frame(maxWidth: .infinity).frame(height: 40)
-                        .background(Brand.online, in: Capsule())
+                        .background(Brand.online, in: Squircle())
                 }
             }
             .font(.subheadline.weight(.semibold))
@@ -195,7 +193,7 @@ struct StageRoomView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: size + 24), spacing: 12)], spacing: 16) {
             ForEach(people) { member in
                 person(member, size: size)
-                    .contextMenu { actions(for: member) }
+                    .holdMenu { actions(for: member) }
             }
         }
         .animation(.snappy(duration: 0.3), value: people.map(\.id))
@@ -250,11 +248,11 @@ struct StageRoomView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12).frame(height: 30)
-                    .background(Brand.online, in: Capsule())
+                    .background(Brand.online, in: Squircle())
             }
         }
         .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder private func actions(for member: VoiceMember) -> some View {

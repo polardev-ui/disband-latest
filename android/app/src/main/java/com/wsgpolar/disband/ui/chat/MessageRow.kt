@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.chat
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -88,6 +89,7 @@ fun MessageRow(
     repliedTo: ChatRow? = null,
     onOpenAttachment: (StoredAttachment) -> Unit = {},
     onLongPress: () -> Unit = {},
+    onDoubleTap: () -> Unit = {},
     onToggleReaction: (String) -> Unit = {},
     /** Tapping the avatar or name opens that person's profile. */
     onAuthorClick: () -> Unit = {},
@@ -106,6 +108,7 @@ fun MessageRow(
             .combinedClickable(
                 onClick = {},
                 onLongClick = onLongPress,
+                onDoubleClick = onDoubleTap,
             )
             // Same author continuing stays tight; a speaker change gets 18dp (iOS).
             .padding(start = 16.dp, end = 16.dp, top = if (grouped) 1.dp else 18.dp)
@@ -494,7 +497,7 @@ private fun VideoCard(
         Box(
             Modifier
                 .size(52.dp)
-                .clip(CircleShape)
+                .clip(Squircle)
                 .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)),
             contentAlignment = Alignment.Center,
         ) {

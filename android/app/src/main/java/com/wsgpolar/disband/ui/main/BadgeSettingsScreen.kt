@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.ui.components.Switch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items

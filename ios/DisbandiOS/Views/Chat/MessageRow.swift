@@ -11,18 +11,8 @@ struct MessageRow: View {
     /// Tapping an @mention. The row does not resolve the name itself — the
     /// chat view owns the lookup and the card it opens.
     var onTapMention: (String) -> Void = { _ in }
-    /// Lets the owner (or a role with manage_messages) remove someone else's
-    /// message. The database has always permitted this; only the menu was
-    /// limited to your own messages.
-    var canModerate: Bool = false
     var onTapAuthor: (Profile) -> Void = { _ in }
-    var onReply: () -> Void = {}
-    var onSpeak: () -> Void = {}
-    var onDelete: () -> Void = {}
     var onToggleReaction: (String) -> Void = { _ in }
-    /// The hold completed: the row reports its own frame, in the `chatScroll`
-    /// coordinate space, so the tray can be anchored above it.
-    var onHoldReactStarted: (CGRect) -> Void = { _ in }
     /// Lit for a moment after jumping here from a reply.
     var highlighted: Bool = false
     /// Tapping the reply line jumps to the message it answers.
@@ -31,17 +21,6 @@ struct MessageRow: View {
     /// chat names (`getMemberColor`). A personal name colour still wins.
     var authorRoleColor: Color? = nil
 
-    @State private var dragOffset: CGFloat = 0
-    /// Whether the drag in progress is a reply swipe (nil until it has moved).
-    @State private var swipeIsReply: Bool?
-    /// The row's frame in `chatScroll` space, so the hold-to-react tray has
-    /// a live anchor when the gesture begins.
-    ///
-    /// Kept in a reference box rather than `@State`: the frame changes on
-    /// every scroll frame, and writing it to state re-rendered every visible
-    /// row continuously while scrolling, which was the main source of jank in
-    /// long conversations. Nothing draws from it; it is only read on a hold.
-    @State private var frameBox = FrameBox()
     /// The image or video opened full-screen from this row, if any.
     @State private var viewingMedia: ViewedMedia?
     /// The reaction whose reactor list is open, if any.
@@ -91,82 +70,24 @@ struct MessageRow: View {
     }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            // Reply affordance revealed while swiping left.
-            Image(systemName: "arrowshape.turn.up.left.fill")
-                .foregroundStyle(Brand.accent)
-                .opacity(min(1, Double(-dragOffset) / 55))
-                .padding(.trailing, 24)
-
-            content
-                // A reply to your message is a ping — addressed at you as
-                // directly as an @mention — and read exactly like ordinary
-                // traffic until it was marked.
-                .background(highlighted ? Brand.accent.opacity(0.2)
-                            : pingedYou ? Brand.idle.opacity(0.12) : Brand.surfaceRaised)
-                // Only a message that has just been sent or has just come
-                // in eases up into place; history never animates.
-                .modifier(ArrivalPop(animate: message.pending || (!isOwn && arrivedJustNow)))
-                // Discord's gold edge, so a ping stands out at a glance.
-                .overlay(alignment: .leading) {
-                    if pingedYou { Rectangle().fill(Brand.idle).frame(width: 2) }
-                }
-                .offset(x: dragOffset)
-                // Simultaneous, and only for sideways drags (see below): as
-                // an exclusive gesture it could take a fast vertical flick
-                // away from the list, and the chat then didn't scroll.
-                .simultaneousGesture(swipeToReply)
-                /*
-                 Hold still on a message and the tray appears. That is the
-                 whole gesture.
-
-                 It used to be a long press sequenced into a drag, so the
-                 finger could slide straight onto an emoji. That is a nicer
-                 gesture when it works, but it owns the touch from the moment
-                 the press succeeds, and SwiftUI does not always deliver
-                 `onEnded` when the enclosing ScrollView takes the touch back
-                 — which left the tray up, and with it a `scrollDisabled` that
-                 never turned off. A chat you cannot scroll is a far worse
-                 failure than a tray you have to tap.
-
-                 A plain long press has no such tail: it either fires once
-                 or it does not fire at all, and there is no state left behind
-                 either way. Picking an emoji is a separate tap on the tray.
-
-                 `maximumDistance` keeps it honest — move more than 10pt and
-                 the press fails, so a scroll or a reply swipe can never raise
-                 it.
-
-                 Simultaneous, so it never takes the touch from the controls
-                 inside the message: as an exclusive long press it swallowed
-                 every Button in the row — the avatar, photos, Join Space,
-                 Authorize — and only plain tap gestures got through.
-                 */
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.45, maximumDistance: 10).onEnded { _ in
-                        onHoldReactStarted(frameBox.frame)
-                    }
-                )
-                .onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .named("chatScroll"))
-                } action: { frame in
-                    frameBox.frame = frame
-                }
-        }
+        content
+            // A reply to your message is a ping, addressed at you as directly
+            // as an @mention, so it is marked like one.
+            .background(highlighted ? Brand.accent.opacity(0.22)
+                        : pingedYou ? Brand.idle.opacity(0.12) : Color.clear)
+            .background(Brand.surfaceRaised)
+            .animation(.easeOut(duration: 0.35), value: highlighted)
+            // The gold edge, so a ping stands out at a glance.
+            .overlay(alignment: .leading) {
+                if pingedYou { Rectangle().fill(Brand.idle).frame(width: 2) }
+            }
         .fullScreenCover(item: $viewingMedia) { media in
             MediaViewer(url: media.url, kind: media.kind, fileName: message.attachmentName, isGif: media.kind == .gif || media.url.pathExtension.lowercased() == "gif")
         }
         .sheet(item: $showingReactorsFor) { picked in
             ReactionDetailSheet(reactions: reactions, selected: picked.id)
-                .presentationDetents([.medium, .large])
+                .sheetDetents([.medium, .large])
         }
-    }
-
-    /// Created within the last couple of seconds, so it is arriving live
-    /// rather than being read back from history.
-    private var arrivedJustNow: Bool {
-        guard let date = RelativeTime.date(from: message.createdAt) else { return false }
-        return abs(Date().timeIntervalSince(date)) < 2.5
     }
 
     private var content: some View {
@@ -177,6 +98,8 @@ struct MessageRow: View {
         HStack(alignment: .top, spacing: 12) {
             if grouped {
                 Color.clear.frame(width: 40)
+            } else if isOfficial {
+                OfficialAvatar()
             } else {
                 // A tap gesture, not a Button: the row's hold-to-react
                 // gesture swallowed Button taps, so the avatar never opened
@@ -195,7 +118,20 @@ struct MessageRow: View {
                     InteractionHeader(interaction: interaction)
                 }
 
-                if !grouped {
+                if !grouped && isOfficial {
+                    HStack(spacing: 4) {
+                        Text("Disband")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(Brand.textPrimary)
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Brand.accentText)
+                            .accessibilityLabel("Official")
+                        Text(RelativeTime.short(message.createdAt))
+                            .font(.system(size: 12)).foregroundStyle(Brand.textMuted)
+                            .padding(.leading, 3)
+                    }
+                } else if !grouped {
                     HStack(spacing: 6) {
                         Group {
                             // Webhooks post under their own name, with no style.
@@ -218,32 +154,15 @@ struct MessageRow: View {
                     }
                 }
 
-                if !message.content.isEmpty {
+                if isOfficial && !message.content.isEmpty {
+                    officialCard
+                } else if !message.content.isEmpty {
                     // Discord-style jumbo emoji: a message that is nothing
                     // but a handful of emoji renders large, because at body
                     // size a lone reaction emoji is nearly illegible.
                     let jumbo: CGFloat? = EmojiText.jumboSize(for: message.content)
                         ?? CustomEmojiText.jumboSize(for: message.content)
-                    let size = jumbo ?? UIFont.systemFontSize
-                    let baseFont = UIFont.systemFont(ofSize: size)
-                    let color = UIColor(message.pending ? Brand.textMuted : Brand.textPrimary)
-                    let accent = UIColor(Brand.accent)
-                    CustomEmojiText.text(message.content, store: expressions, font: baseFont) { part in
-                        ChatMarkdown.render(part, baseFont: baseFont, baseColor: color,
-                                            mentionColor: accent, revealSpoilers: spoilersOpen)
-                    }
-                        .fixedSize(horizontal: false, vertical: true)
-                        // Links take the tint, whatever colour the run asks for.
-                        .tint(Color(ChatMarkdown.mentionText(tint: accent, text: color)))
-                        .modifier(SpoilerToggle(active: ChatMarkdown.hasSpoiler(message.content),
-                                                open: $spoilersOpen))
-                        .environment(\.openURL, OpenURLAction { url in
-                            guard let name = ChatMarkdown.mentionedUsername(from: url) else {
-                                return .systemAction
-                            }
-                            onTapMention(name)
-                            return .handled
-                        })
+                    words(message.content, size: jumbo ?? UIFont.systemFontSize)
                     if message.editedAt != nil {
                         Text("(edited)")
                             .font(.caption2)
@@ -269,14 +188,6 @@ struct MessageRow: View {
 
                 attachment
 
-                // No "Sending…" label: the text itself is already greyed
-                // while pending and turns white the moment it lands, which
-                // says the same thing without a second line appearing and
-                // disappearing under every message.
-                if message.editedAt != nil {
-                    Text("(edited)").font(.caption2).foregroundStyle(Brand.textMuted)
-                }
-
                 if !reactions.isEmpty { reactionChips }
             }
             Spacer(minLength: 0)
@@ -290,6 +201,65 @@ struct MessageRow: View {
         // conversation is easier to scan. iOS only; web/desktop is unchanged.
         .padding(.top, grouped ? 1 : 18)
         .contentShape(Rectangle())
+    }
+
+    /// Message text, with its markdown, mentions, custom emoji and spoilers.
+    private func words(_ text: String, size: CGFloat) -> some View {
+        let baseFont = UIFont.systemFont(ofSize: size)
+        let color = UIColor(message.pending ? Brand.textMuted : Brand.textPrimary)
+        let accent = UIColor(Brand.accent)
+        return CustomEmojiText.text(text, store: expressions, font: baseFont) { part in
+            ChatMarkdown.render(part, baseFont: baseFont, baseColor: color,
+                                mentionColor: accent, revealSpoilers: spoilersOpen)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        // Links take the tint, whatever colour the run asks for.
+        .tint(Color(ChatMarkdown.mentionText(tint: accent, text: color)))
+        .modifier(SpoilerToggle(active: ChatMarkdown.hasSpoiler(text), open: $spoilersOpen))
+        .environment(\.openURL, OpenURLAction { url in
+            guard let name = ChatMarkdown.mentionedUsername(from: url) else {
+                return .systemAction
+            }
+            onTapMention(name)
+            return .handled
+        })
+    }
+
+    // MARK: - Messages from Disband
+
+    /// The reserved @disband bot, whose name no person can take.
+    private var isOfficial: Bool {
+        message.webhook == nil && author?.username == "disband" && author?.isBot == true
+    }
+
+    /// A notice from Disband, as on the web: the first paragraph is its title.
+    private var officialCard: some View {
+        let parts = message.content.components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let text = parts.dropFirst().joined(separator: "\n\n")
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = parts.first {
+                    Text(title)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Brand.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !text.isEmpty { words(text, size: 15).lineSpacing(3) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            BrandMark(size: 50)
+                .foregroundStyle(Brand.accentText)
+                .opacity(0.3)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 15)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.07)).allowsHitTesting(false))
+        .padding(.top, 5)
     }
 
     // MARK: - Reply preview
@@ -343,11 +313,12 @@ struct MessageRow: View {
                 .animation(Motion.quick, value: r.reacted)
                 // No hover on a phone, so "who reacted" is a press and hold.
                 // Not a Button: a Button's own tap swallowed the hold, and
-                // the message's hold-to-react (0.45 s) fired instead. This
-                // one is shorter and takes priority over it.
+                // the message's own hold fired instead. This one is shorter,
+                // and tells the list it has been dealt with.
                 .highPriorityGesture(
-                    LongPressGesture(minimumDuration: 0.3).onEnded { _ in
-                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    LongPressGesture(minimumDuration: 0.28).onEnded { _ in
+                        RowHold.handled()
+                        Haptics.soft()
                         showingReactorsFor = ReactedEmoji(id: r.emoji)
                     }
                 )
@@ -359,34 +330,6 @@ struct MessageRow: View {
             }
         }
         .padding(.top, 4)
-    }
-
-    // MARK: - Swipe
-
-    /// Swipe left on a message to reply.
-    ///
-    /// The drag decides what it is once, on its first movement: mostly
-    /// sideways and leftwards is a reply swipe; anything else is the reader
-    /// scrolling, and the row stays out of it for the rest of that touch.
-    private var swipeToReply: some Gesture {
-        DragGesture(minimumDistance: 18)
-            .onChanged { value in
-                if swipeIsReply == nil {
-                    let size = value.translation
-                    swipeIsReply = size.width < 0 && abs(size.width) > abs(size.height) * 1.4
-                }
-                guard swipeIsReply == true else { return }
-                let pulled = max(value.translation.width, -80)
-                if dragOffset > -55, pulled <= -55 { Haptics.tap() }
-                dragOffset = pulled
-            }
-            .onEnded { value in
-                let wasReply = swipeIsReply == true
-                swipeIsReply = nil
-                guard wasReply else { return }
-                if value.translation.width < -55 { onReply() }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragOffset = 0 }
-            }
     }
 
     // MARK: - Attachment
@@ -487,6 +430,17 @@ struct MessageRow: View {
     }
 }
 
+/// Disband's own avatar: the white mark on the accent colour.
+private struct OfficialAvatar: View {
+    var body: some View {
+        BrandMark(size: 27)
+            .foregroundStyle(.white)
+            .frame(width: 40, height: 40)
+            .background(Brand.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityLabel("Disband")
+    }
+}
+
 /// Tap a message with spoilers to show them, and again to hide them.
 private struct SpoilerToggle: ViewModifier {
     let active: Bool
@@ -516,11 +470,6 @@ struct ViewedMedia: Identifiable {
     var id: String { "\(kind.rawValue):\(url.absoluteString)" }
 }
 
-/// A mutable frame SwiftUI does not observe. See `MessageRow.frameBox`.
-final class FrameBox {
-    var frame: CGRect = .zero
-}
-
 /// The small blurple tag Discord shows beside bots and webhooks.
 struct AppTag: View {
     var body: some View {
@@ -546,23 +495,5 @@ private struct ReplyElbow: Shape {
                           control: CGPoint(x: rect.minX, y: rect.minY))
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
         return path
-    }
-}
-
-/// Eases a just-arrived message up into place. Whether to animate is decided
-/// once, when the row is first made, so scrolling history never replays it.
-private struct ArrivalPop: ViewModifier {
-    @State private var shown: Bool
-
-    init(animate: Bool) { _shown = State(initialValue: !animate) }
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 12)
-            .onAppear {
-                guard !shown else { return }
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.8)) { shown = true }
-            }
     }
 }

@@ -1,97 +1,5 @@
 import SwiftUI
 
-struct CreateServerSheet: View {
-    var onDone: () async -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Server name") {
-                    TextField("My awesome server", text: $name)
-                }
-                if let error { Text(error).foregroundStyle(Brand.dnd) }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-            .navigationTitle("Create Space")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create", action: create)
-                        .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-        .presentationDetents([.medium])
-    }
-
-    private func create() {
-        busy = true
-        Task {
-            do {
-                _ = try await DatabaseService.createServer(name: name.trimmingCharacters(in: .whitespaces))
-                await onDone()
-                dismiss()
-            } catch {
-                self.error = error.localizedDescription
-            }
-            busy = false
-        }
-    }
-}
-
-struct JoinServerSheet: View {
-    var onDone: () async -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var code = ""
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Invite code") {
-                    TextField("e.g. aB3xY9", text: $code)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                if let error { Text(error).foregroundStyle(Brand.dnd) }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-            .navigationTitle("Join Space")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Join", action: join)
-                        .disabled(busy || code.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-        .presentationDetents([.medium])
-    }
-
-    private func join() {
-        busy = true
-        Task {
-            do {
-                _ = try await DatabaseService.joinServer(invite: code.trimmingCharacters(in: .whitespaces))
-                await onDone()
-                dismiss()
-            } catch {
-                self.error = "Couldn't join — check the invite code."
-            }
-            busy = false
-        }
-    }
-}
-
 /// Browse public spaces. Spaces you're already in say Open and take you
 /// there; the rest can be joined in one tap.
 struct DiscoverServersSheet: View {
@@ -161,10 +69,7 @@ struct DiscoverServersSheet: View {
 
                     CapsuleSearchField(prompt: "Search spaces", text: $query)
 
-                    Picker("Sort", selection: $sort.animation(.snappy)) {
-                        ForEach(Sort.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    Segments(selection: $sort, options: Sort.allCases.map { ($0, $0.label) })
                     .padding(.horizontal, 20)
 
                     if !loading && error == nil && !visible.isEmpty {
@@ -183,11 +88,11 @@ struct DiscoverServersSheet: View {
             .scrollIndicators(.hidden)
             .background(Brand.background)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                BarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
             }
             .refreshable { await load() }
         }
-        .presentationDetents([.large])
+        .sheetDetents([.large])
         .presentationCornerRadius(28)
         .task { await load() }
     }
@@ -290,7 +195,7 @@ struct DiscoverServersSheet: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Brand.textPrimary)
                     .padding(.horizontal, 16).frame(height: 36)
-                    .background(Brand.elevated, in: Capsule())
+                    .background(Brand.elevated, in: Squircle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(server.name)")
@@ -303,7 +208,7 @@ struct DiscoverServersSheet: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 18).frame(height: 36)
-                .background(Brand.online.gradient, in: Capsule())
+                .background(Brand.online.gradient, in: Squircle())
             }
             .buttonStyle(.plain)
             .disabled(joiningId != nil)

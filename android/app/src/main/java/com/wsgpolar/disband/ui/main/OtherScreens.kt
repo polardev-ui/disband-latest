@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -49,15 +50,16 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import com.wsgpolar.disband.ui.components.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,6 +138,8 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
     var showAppearance by remember { mutableStateOf(false) }
     var showNotificationInbox by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
+    var showDoubleTap by remember { mutableStateOf(false) }
+    var doubleTap by remember { mutableStateOf(com.wsgpolar.disband.ui.chat.DoubleTapReaction.emoji(context)) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val spotifyConnected by app.music.connected.collectAsStateValue()
     val spotifyError by app.music.connectError.collectAsStateValue()
@@ -174,7 +178,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 132.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = com.wsgpolar.disband.core.dockClearance() + 16.dp),
         ) {
 
             Spacer(Modifier.height(16.dp))
@@ -283,6 +287,11 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
                         }
                         showNotificationSettings = true
                     },
+                    SettingsRow(
+                        Icons.Filled.TouchApp, "Double-tap reaction",
+                        tint = Color(0xFF3BA55C), palette = palette,
+                        trailing = doubleTap ?: "Off",
+                    ) { showDoubleTap = true },
                 ),
                 palette = palette,
             )
@@ -390,6 +399,13 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
             app = app,
             onOpenSource = onOpenNotification,
             onDismiss = { showNotificationInbox = false },
+        )
+    }
+    if (showDoubleTap) {
+        com.wsgpolar.disband.ui.chat.DoubleTapReactionSheet(
+            chosen = doubleTap,
+            onChange = { doubleTap = it; com.wsgpolar.disband.ui.chat.DoubleTapReaction.set(context, it) },
+            onDismiss = { showDoubleTap = false },
         )
     }
     if (showNotificationSettings) {
@@ -567,7 +583,7 @@ private fun ProfileHeroCard(
                 if (showBadgeList) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showBadgeList = false },
-                        confirmButton = { androidx.compose.material3.TextButton(onClick = { showBadgeList = false }) { Text("Done") } },
+                        confirmButton = { com.wsgpolar.disband.ui.components.TextButton(onClick = { showBadgeList = false }) { Text("Done") } },
                         title = { Text("Badges") },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -593,7 +609,7 @@ private fun ProfileHeroCard(
                     Modifier
                         .offset(y = if (shownBadges.isNotEmpty()) (-8).dp else (-16).dp)
                         .padding(top = 8.dp)
-                        .clip(CircleShape)
+                        .clip(Squircle)
                         .background(palette.elevated)
                         .clickable(role = Role.Button, onClickLabel = "Set status", onClick = onStatusTap)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -710,7 +726,7 @@ private fun PlanCard(app: AppState, palette: Palette) {
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(Squircle)
                         .background(Brand.gold.copy(alpha = 0.2f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )

@@ -17,6 +17,7 @@ struct SpaceSettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var permissions: [String: Bool] = [:]
+    @State private var catalysts = 0
     @State private var showInvite = false
     @State private var showCatalysts = false
     @State private var confirmDelete = false
@@ -33,119 +34,104 @@ struct SpaceSettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section { header }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+            AppForm {
+                header
 
-                Section("Space") {
-                    NavigationLink {
+                AppSection("Space") {
+                    page("Overview", "info.circle.fill", 0x5865F2) {
                         SpaceOverviewView(server: server, editable: isOwner, onSaved: onChanged)
-                    } label: {
-                        SpaceSettingsRow(title: "Overview", symbol: "info.circle")
-                    }
-                    Button { showInvite = true } label: {
-                        SpaceSettingsRow(title: "Invites", symbol: "link", chevron: true)
-                    }
-                    Button { showCatalysts = true } label: {
-                        SpaceSettingsRow(title: "Catalysts", symbol: "bolt", chevron: true)
                     }
                     if can("manage_server") {
-                        NavigationLink {
-                            SpaceGuildTagView(server: server)
-                        } label: {
-                            SpaceSettingsRow(title: "Guild tag", symbol: "tag")
-                        }
+                        page("Guild tag", "tag.fill", 0xEB459E) { SpaceGuildTagView(server: server) }
+                        page("Welcome messages", "hand.wave.fill", 0xF0A232) { WelcomeAdminView(server: server) }
+                    }
+                    Button { showInvite = true } label: {
+                        SpaceSettingsRow(title: "Invites", symbol: "link", tint: Color(hex: 0x23A55A), chevron: true)
+                    }
+                    if can("manage_webhooks") {
+                        page("Integrations", "point.3.connected.trianglepath.dotted", 0x00A8FC) { WebhooksAdminView(server: server) }
+                    }
+                    Button { showCatalysts = true } label: {
+                        SpaceSettingsRow(title: "Catalysts", symbol: "bolt.fill", tint: Color(hex: 0x9B59B6),
+                                         detail: catalysts > 0 ? "Level \(CatalystLevel.forCount(catalysts).level)" : nil, chevron: true)
+                    }
+                    if can("manage_server") {
+                        page("Insights", "chart.bar.fill", 0x1ABC9C) { InsightsView(server: server) }
                     }
                 }
-                .listRowBackground(Brand.surface)
 
                 if canSeeMembers || can("ban") {
-                    Section("People") {
+                    AppSection("People") {
                         if canSeeMembers {
-                            NavigationLink {
+                            page("Members", "person.2.fill", 0x5865F2) {
                                 SpaceMembersAdminView(server: server, permissions: permissions)
-                            } label: {
-                                SpaceSettingsRow(title: "Members", symbol: "person.2")
                             }
                         }
                         if can("manage_roles") {
-                            NavigationLink {
-                                RolesAdminView(serverId: server.id)
-                            } label: {
-                                SpaceSettingsRow(title: "Roles", symbol: "shield")
-                            }
+                            page("Roles", "shield.fill", 0xE67E22) { RolesAdminView(serverId: server.id) }
                         }
                         if can("ban") {
-                            NavigationLink {
-                                BansAdminView(serverId: server.id)
-                            } label: {
-                                SpaceSettingsRow(title: "Bans", symbol: "nosign")
-                            }
+                            page("Bans", "nosign", 0xED4245) { BansAdminView(serverId: server.id) }
                         }
                     }
-                    .listRowBackground(Brand.surface)
                 }
 
-                if can("manage_channels") {
-                    Section("Content") {
-                        NavigationLink {
-                            ChannelsAdminView(server: server, onChanged: onChanged)
-                        } label: {
-                            SpaceSettingsRow(title: "Channels", symbol: "number")
+                if can("manage_channels") || isOwner {
+                    AppSection("Content") {
+                        if can("manage_channels") {
+                            page("Channels", "number", 0x7A7D85) { ChannelsAdminView(server: server, onChanged: onChanged) }
+                        }
+                        if isOwner {
+                            page("Emoji", "face.smiling.fill", 0xF0B232) { EmojiAdminView(server: server, catalysts: catalysts) }
+                            page("Stickers", "seal.fill", 0xEB459E) { StickerAdminView(server: server) }
+                            page("Soundboard", "speaker.wave.2.fill", 0x00A8FC) { SoundboardAdminView(server: server) }
                         }
                     }
-                    .listRowBackground(Brand.surface)
+                }
+
+                if can("manage_server") {
+                    AppSection("Apps") {
+                        page("Apps", "cpu.fill", 0x23A55A) { AppsAdminView(server: server, canRemove: can("kick")) }
+                    }
                 }
 
                 if can("view_audit_log") {
-                    Section("Moderation") {
-                        NavigationLink {
-                            AuditLogView(serverId: server.id)
-                        } label: {
-                            SpaceSettingsRow(title: "Audit Log", symbol: "list.bullet.rectangle")
-                        }
+                    AppSection("Moderation") {
+                        page("Audit log", "list.bullet.rectangle.fill", 0x7A7D85) { AuditLogView(serverId: server.id) }
                     }
-                    .listRowBackground(Brand.surface)
                 }
 
                 if isOwner {
-                    Section {
+                    AppSection {
                         Button(role: .destructive) {
                             deleteName = ""
                             confirmDelete = true
                         } label: {
                             HStack {
-                                Text("Delete Space")
+                                Label("Delete Space", systemImage: "trash")
                                 Spacer()
                                 if deleting { ProgressView() }
                             }
                         }
                         .disabled(deleting)
                     } footer: {
-                        if let error {
-                            Text(error).foregroundStyle(Brand.dnd)
-                        } else {
-                            Text("Removes every channel and message for everyone. This can't be undone.")
-                        }
+                        Text("Removes every channel and message for everyone. This can't be undone.")
                     }
-                    .listRowBackground(Brand.surface)
+                    FormError(text: error)
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
             .navigationTitle("Space Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                BarItem(placement: .confirmationAction) { CloseButton { dismiss() } }
             }
             .task { permissions = await ServerAdmin.permissions(serverId: server.id) }
+            .task { catalysts = (try? await DatabaseService.catalystCount(serverId: server.id)) ?? 0 }
             .sheet(isPresented: $showInvite) { InviteSheet(server: server) }
             .sheet(isPresented: $showCatalysts) {
                 CatalystSheet(serverId: server.id, serverName: server.name)
             }
-            .alert("Delete \(server.name)?", isPresented: $confirmDelete) {
+            .dialog("Delete \(server.name)?", isPresented: $confirmDelete) {
                 TextField("Space name", text: $deleteName)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -158,28 +144,50 @@ struct SpaceSettingsView: View {
         .tint(Brand.accent)
     }
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            AvatarView(url: server.iconUrl, name: server.name, size: 52)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(server.name)
-                        .font(.headline)
-                        .foregroundStyle(Brand.textPrimary)
-                        .lineLimit(1)
-                    if server.verified == true {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(Brand.verified)
-                    }
-                }
-                Text(isOwner ? "You own this space" : "You can manage parts of this space")
-                    .font(.subheadline)
-                    .foregroundStyle(Brand.textMuted)
-            }
-            Spacer(minLength: 0)
+    private func page<Page: View>(_ title: String, _ symbol: String, _ tint: UInt32,
+                                  @ViewBuilder _ destination: @escaping () -> Page) -> some View {
+        RowLink(destination: destination) {
+            SpaceSettingsRow(title: title, symbol: symbol, tint: Color(hex: tint))
         }
-        .padding(.vertical, 6)
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            BannerImage(url: server.bannerUrl, height: 92) {
+                LinearGradient(colors: [Color(seed: server.id), Color(seed: server.id + "2")],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                SpaceIcon(url: server.iconUrl, name: server.name, seed: server.id, size: 64)
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Brand.surface).padding(-4))
+                    .padding(.top, -28)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(server.name)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Brand.textPrimary)
+                            .lineLimit(1)
+                        if server.verified == true {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(Brand.verified)
+                        }
+                    }
+                    Text(isOwner ? "You own this space" : "You can manage parts of this space")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Brand.textMuted)
+                        .lineLimit(1)
+                }
+                .padding(.bottom, 2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 14)
+        }
+        .background(Brand.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.06)))
     }
 
     private func deleteSpace() {
@@ -208,23 +216,33 @@ struct SpaceSettingsView: View {
 struct SpaceSettingsRow: View {
     let title: String
     let symbol: String
+    /// Draws the icon white on a tile of this colour.
+    var tint: Color? = nil
     var detail: String? = nil
     var chevron = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Brand.textSecondary)
-                .frame(width: 24)
+        HStack(spacing: 12) {
+            if let tint {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Brand.textSecondary)
+                    .frame(width: 24)
+            }
             Text(title).foregroundStyle(Brand.textPrimary)
-            Spacer(minLength: 8)
+            if detail != nil || chevron { Spacer(minLength: 8) }
             if let detail {
-                Text(detail).foregroundStyle(Brand.textMuted)
+                Text(detail).font(.system(size: 15)).foregroundStyle(Brand.textMuted)
             }
             if chevron {
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Brand.textMuted.opacity(0.7))
             }
         }
@@ -273,22 +291,21 @@ struct SpaceOverviewView: View {
     }
 
     var body: some View {
-        Form {
-            Section {
+        AppForm {
+            VStack(alignment: .leading, spacing: 8) {
                 identityCard
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            } footer: {
-                if editable { Text("Tap the banner or icon to change them.") }
+                if editable {
+                    Text("Tap the banner or icon to change them.")
+                        .font(.system(size: 13)).foregroundStyle(Brand.textMuted).padding(.horizontal, 4)
+                }
             }
 
-            Section("Name") {
+            AppSection("Name") {
                 TextField("Space name", text: $name)
                     .disabled(!editable)
             }
-            .listRowBackground(Brand.surface)
 
-            Section {
+            AppSection {
                 TextField("What's this space about?", text: $description, axis: .vertical)
                     .lineLimit(3...6)
                     .disabled(!editable)
@@ -297,9 +314,8 @@ struct SpaceOverviewView: View {
             } footer: {
                 Text("Shown to people who find this space through Discover.")
             }
-            .listRowBackground(Brand.surface)
 
-            Section {
+            AppSection {
                 Toggle("Show in Discover", isOn: Binding(
                     get: { discoverable },
                     set: { setDiscoverable($0) }
@@ -310,27 +326,16 @@ struct SpaceOverviewView: View {
                      ? "Anyone can find and join a space that's in Discover."
                      : "Only the owner can change these.")
             }
-            .listRowBackground(Brand.surface)
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Overview")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if editable {
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else {
-                        Button("Save", action: save).disabled(!canSave)
-                    }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Save", busy: busy, action: save).disabled(!canSave)
                 }
             }
         }
@@ -367,7 +372,7 @@ struct SpaceOverviewView: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if editable { pip(systemImage: "photo").padding(10) }
+                    if editable { EditPip(symbol: "photo").padding(10) }
                 }
             }
             .buttonStyle(.plain)
@@ -375,15 +380,16 @@ struct SpaceOverviewView: View {
 
             HStack(alignment: .bottom, spacing: 12) {
                 PhotosPicker(selection: $iconItem, matching: .images) {
-                    AvatarView(url: iconUrl, name: shownName, size: 72)
-                        .background(Circle().fill(Brand.surface).padding(-4))
+                    SpaceIcon(url: iconUrl, name: shownName, seed: server.id, size: 72)
+                        .background(RoundedRectangle(cornerRadius: 25, style: .continuous).fill(Brand.surface).padding(-4))
                         .overlay(alignment: .bottomTrailing) {
                             if uploadingIcon {
                                 ProgressView().controlSize(.small)
                             } else if editable {
-                                pip(systemImage: "camera.fill")
+                                EditPip(symbol: "camera.fill").offset(x: 6, y: 6)
                             }
                         }
+                        .padding(.top, -36)
                 }
                 .buttonStyle(.plain)
                 .disabled(!editable)
@@ -398,25 +404,16 @@ struct SpaceOverviewView: View {
                         .foregroundStyle(Brand.textMuted)
                         .lineLimit(2)
                 }
-                .padding(.bottom, 4)
+                .padding(.leading, 4)
 
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)
-            .padding(.top, -30)
+            .padding(.top, 10)
             .padding(.bottom, 14)
         }
         .background(Brand.surface)
-        .clipShape(.rect(cornerRadius: 16))
-        .padding(.vertical, 8)
-    }
-
-    private func pip(systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .font(.caption2)
-            .padding(6)
-            .background(Brand.accent, in: .circle)
-            .foregroundStyle(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func upload(_ item: PhotosPickerItem, banner: Bool) async {

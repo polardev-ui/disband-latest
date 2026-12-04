@@ -52,6 +52,7 @@ struct DisbandiOSApp: App {
                 .environment(music)
                 .preferredColorScheme(themeManager.palette.colorScheme)
                 .tint(themeManager.palette.accent)
+                .toggleStyle(AppToggleStyle())
                 .task(id: appState.currentUserId) {
                     await subscriptions.start(userId: appState.currentUserId)
                 }
@@ -154,7 +155,7 @@ struct DisbandiOSApp: App {
                 }
                 .sheet(isPresented: $showReviewPrompt) {
                     ReviewPromptSheet()
-                        .presentationDetents([.medium])
+                        .sheetDetents([.medium])
                 }
         }
     }

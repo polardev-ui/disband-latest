@@ -131,9 +131,129 @@ object ExpressionStore {
         }
     }
 
-    /** Spaces that have stickers, in your space list's order. */
+    // --- Sticker packs every build ships with (BUILT_IN_PACKS in src/lib/stickers.ts) ---
+
+    private fun pack(id: String, name: String, vararg stickers: Triple<String, String, String>): Pair<Space, List<SpaceSticker>> {
+        val list = stickers.map { (key, label, tags) ->
+            SpaceSticker(
+                id = "$id-$key", serverId = "builtin:$id", name = label, tags = tags,
+                url = "https://www.disband.dev/stickers/$id/$id-$key.webp", format = "image",
+            )
+        }
+        return Space(id = "builtin:$id", name = name, iconUrl = still(list.first())) to list
+    }
+
+    /** A small still picture for the picker, so opening it doesn't fetch 25 MB of animation. */
+    fun still(sticker: SpaceSticker): String =
+        if (sticker.serverId.startsWith("builtin:")) sticker.url.replace(".webp", "-still.webp") else sticker.url
+
+    private val builtInPacks: List<Pair<Space, List<SpaceSticker>>> = listOf(
+        pack(
+            "spectre", "Spectre",
+            Triple("hello", "Hello", "hello hi hey wave greetings 👋"),
+            Triple("lol", "LOL", "lol laugh haha funny lmao 😂"),
+            Triple("sad", "Sad", "sad cry crying tears upset 😢 😭"),
+            Triple("love", "Love", "love heart hearts crush adore 😍 ❤️"),
+            Triple("party", "Party", "party celebrate yay hype confetti jump 🎉"),
+            Triple("typing", "Typing", "typing type keyboard laptop mash busy working coding ⌨️ 💻"),
+            Triple("sleepy", "Sleepy", "sleepy sleep tired zzz night goodnight bed 😴 💤"),
+            Triple("thinking", "Hmm", "hmm think thinking wonder confused question 🤔"),
+            Triple("shocked", "Shocked", "shocked shock omg wow surprised scared what 😱 😮"),
+            Triple("angry", "Angry", "angry mad rage furious grr 😠 😡 💢"),
+            Triple("cool", "Cool", "cool sunglasses shades chill swag 😎"),
+            Triple("dance", "Dance", "dance dancing groove vibe music disco 🕺 💃 🎶"),
+            Triple("shrug", "Shrug", "shrug idk dunno whatever meh 🤷"),
+        ),
+        pack(
+            "wisp", "Wisp",
+            Triple("hi", "Hi", "hi hello hey wave 👋"),
+            Triple("yay", "Yay", "yay hooray celebrate excited jump 🎉 ✨"),
+            Triple("thanks", "Thanks", "thanks thank you ty grateful bow 🙏"),
+            Triple("shy", "Shy", "shy blush embarrassed cute flustered 😳 ☺️"),
+            Triple("sad", "Sad", "sad cry crying tears upset 😢 😭"),
+            Triple("love", "Love", "love heart hug adore crush ❤️ 🥰"),
+            Triple("please", "Please", "please pleading beg pretty please puppy eyes 🥺"),
+            Triple("pout", "Pout", "pout hmph angry mad sulk grumpy 😤 😠"),
+            Triple("sleepy", "Sleepy", "sleepy sleep tired zzz night goodnight 😴 💤"),
+            Triple("wink", "Wink", "wink flirt cheeky playful 😉"),
+        ),
+    )
+    private val builtInById = builtInPacks.flatMap { it.second }.associateBy { it.id }
+
+    // --- Favourite and recent stickers ---
+
+    /** Newest first. They follow the account; recents stay on this phone. */
+    val favourites = mutableStateListOf<String>()
+    val recent = mutableStateListOf<String>()
+    private var prefsUser: String? = null
+
+    @Serializable
+    private data class FavouritesRow(
+        @SerialName("user_id") val userId: String,
+        @SerialName("favourite_stickers") val favouriteStickers: List<String>? = null,
+    )
+
+    private fun prefs(context: android.content.Context) =
+        context.applicationContext.getSharedPreferences("disband_stickers", android.content.Context.MODE_PRIVATE)
+
+    private fun read(context: android.content.Context, key: String): List<String> =
+        prefs(context).getString("$key.$prefsUser", "").orEmpty().split(',').filter { it.isNotEmpty() }
+
+    private fun write(context: android.content.Context, key: String, ids: List<String>) {
+        prefs(context).edit().putString("$key.$prefsUser", ids.joinToString(",")).apply()
+    }
+
+    /** Shows what this phone remembers at once, then the account's own list. */
+    suspend fun loadStickerPrefs(context: android.content.Context) {
+        val uid = runCatching { DisbandSupabase.auth.currentUserOrNull()?.id }.getOrNull() ?: return
+        if (prefsUser != uid) {
+            prefsUser = uid
+            favourites.clear(); favourites.addAll(read(context, "favourites"))
+            recent.clear(); recent.addAll(read(context, "recent"))
+        }
+        val rows = runCatching {
+            client.from("user_appearance").select(columns("user_id, favourite_stickers")) {
+                filter { eq("user_id", uid) }
+            }.decodeList<FavouritesRow>()
+        }.getOrNull() ?: return
+        if (prefsUser != uid) return
+        val saved = rows.firstOrNull()?.favouriteStickers
+        if (saved != null) {
+            favourites.clear(); favourites.addAll(saved)
+            write(context, "favourites", saved)
+        } else if (favourites.isNotEmpty()) saveFavourites()
+    }
+
+    fun toggleFavourite(context: android.content.Context, id: String) {
+        if (!favourites.remove(id)) favourites.add(0, id)
+        while (favourites.size > 200) favourites.removeAt(favourites.lastIndex)
+        write(context, "favourites", favourites.toList())
+        scope.launch { saveFavourites() }
+    }
+
+    fun recordUse(context: android.content.Context, id: String) {
+        recent.remove(id)
+        recent.add(0, id)
+        while (recent.size > 12) recent.removeAt(recent.lastIndex)
+        write(context, "recent", recent.toList())
+    }
+
+    private suspend fun saveFavourites() {
+        val uid = prefsUser ?: return
+        // Not saved (offline, say): they're still on this phone.
+        runCatching {
+            client.from("user_appearance").upsert(
+                kotlinx.serialization.json.buildJsonObject {
+                    put("user_id", kotlinx.serialization.json.JsonPrimitive(uid))
+                    put("favourite_stickers", kotlinx.serialization.json.JsonArray(favourites.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                },
+            ) { onConflict = "user_id" }
+        }
+    }
+
+    /** The built-in packs, then spaces that have stickers, in your space list's order. */
     fun stickerSpaces(): List<Pair<Space, List<SpaceSticker>>> =
-        spaces.mapNotNull { space -> stickersBySpace[space.id]?.takeIf { it.isNotEmpty() }?.let { space to it } }
+        builtInPacks + spaces.mapNotNull { space -> stickersBySpace[space.id]?.takeIf { it.isNotEmpty() }?.let { space to it } }
 
     fun choices(): List<Choice> {
         val seen = HashMap<String, Int>()
@@ -157,7 +277,7 @@ object ExpressionStore {
 
     /** A space sticker by id, or null while it's looked up (see [isStickerMissing]). */
     fun sticker(id: String): SpaceSticker? {
-        stickerById[id]?.let { return it }
+        (builtInById[id] ?: stickerById[id])?.let { return it }
         if (missingStickers[id] != true) request(pendingStickers, id)
         return null
     }

@@ -73,10 +73,10 @@ struct FriendsTab: View {
                 VStack(spacing: 0) {
                     ScreenHeader("Friends", subtitle: subtitle) {
                         HStack(spacing: 8) {
-                            Menu {
-                                Picker("Sort", selection: $sort) {
-                                    ForEach(FriendSort.allCases) { option in
-                                        Label(option.label, systemImage: option.icon).tag(option)
+                            DrawerMenu {
+                                ForEach(FriendSort.allCases) { option in
+                                    Button { sort = option } label: {
+                                        Label(option.label, systemImage: option == sort ? "checkmark" : option.icon)
                                     }
                                 }
                             } label: {
@@ -89,7 +89,7 @@ struct FriendsTab: View {
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 14)
                                     .frame(height: 40)
-                                    .background(Brand.accent.gradient, in: Capsule())
+                                    .background(Brand.accent.gradient, in: Squircle())
                             }
                         }
                     }
@@ -117,6 +117,8 @@ struct FriendsTab: View {
             }
             .scrollIndicators(.hidden)
             .statusBarScrim()
+            .background(Brand.background)
+            .aboveDock()
             .background(Brand.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $openChat) { ChatView(source: $0) }
@@ -225,8 +227,7 @@ struct FriendsTab: View {
                 ForEach(Array(incoming.enumerated()), id: \.element.id) { index, f in
                     if index > 0 { SettingsDivider().padding(.leading, 8) }
                     HStack(spacing: 10) {
-                        FriendRow(profile: counterparty(f), status: liveStatus(counterparty(f)))
-                        Spacer(minLength: 4)
+                        pendingPerson(f)
                         roundAction("xmark", tint: Brand.dnd, label: "Decline") { respond(f, accept: false) }
                         roundAction("checkmark", tint: Brand.online, label: "Accept") { respond(f, accept: true) }
                     }
@@ -241,19 +242,28 @@ struct FriendsTab: View {
                 ForEach(Array(outgoing.enumerated()), id: \.element.id) { index, f in
                     if index > 0 { SettingsDivider().padding(.leading, 8) }
                     HStack {
-                        FriendRow(profile: counterparty(f), status: liveStatus(counterparty(f)))
-                        Spacer()
+                        pendingPerson(f)
                         Text("Waiting")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Brand.textMuted)
                             .padding(.horizontal, 10).frame(height: 26)
-                            .background(Brand.elevated, in: Capsule())
+                            .background(Brand.elevated, in: Squircle())
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                 }
             }
         }
+    }
+
+    /// Tapping someone opens their profile, so you can see who's asking.
+    private func pendingPerson(_ f: Friendship) -> some View {
+        Button { selectedProfile = counterparty(f) } label: {
+            FriendRow(profile: counterparty(f), status: liveStatus(counterparty(f)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func roundAction(_ symbol: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {

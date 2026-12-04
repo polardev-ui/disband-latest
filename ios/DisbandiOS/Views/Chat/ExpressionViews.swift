@@ -227,10 +227,24 @@ final class StickerPlayerView: UIImageView {
         showFrame()
     }
 
+    /// Frames are decoded away from the main thread, so a chat full of
+    /// stickers still scrolls; a frame that isn't ready in time is skipped.
+    private static let decoder = DispatchQueue(label: "dev.disband.stickers", qos: .userInitiated)
+    private var decoding = false
+
     private func showFrame() {
-        guard let source, let frame = CGImageSourceCreateImageAtIndex(
-            source, frameIndex, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return }
-        image = UIImage(cgImage: frame)
+        guard !decoding, let source else { return }
+        decoding = true
+        let (index, gen) = (frameIndex, generation)
+        Self.decoder.async { [weak self] in
+            let frame = CGImageSourceCreateImageAtIndex(
+                source, index, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.decoding = false
+                if let frame, self.generation == gen { self.image = UIImage(cgImage: frame) }
+            }
+        }
     }
 
     private static func delay(_ source: CGImageSource, _ index: Int) -> CFTimeInterval {
@@ -281,10 +295,7 @@ struct ExpressionPickerSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                Segments(selection: $tab, options: Tab.allCases.map { ($0, $0.rawValue) })
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
 
@@ -300,46 +311,86 @@ struct ExpressionPickerSheet: View {
             .background(Brand.background)
             .navigationTitle(tab.rawValue)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: tab == .stickers ? "Find the perfect sticker" : "Find the perfect emoji")
+            .searchBar($query, prompt: tab == .stickers ? "Find the perfect sticker" : "Find the perfect emoji")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                BarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
             }
             .task { await store.loadMySpaces() }
+            .task { await store.loadStickerPrefs() }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
     }
 
     private var q: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
+    /// Favourites and recents first, then each pack, as on the web.
+    private var stickerGroups: [(id: String, title: String, symbol: String?, space: ExpressionStore.Space?, stickers: [ExpressionStore.SpaceSticker])] {
+        let packs = store.stickerSpaces
+        if !q.isEmpty {
+            return packs.compactMap { pack in
+                let hits = pack.stickers.filter { $0.name.lowercased().contains(q) || ($0.tags ?? "").lowercased().contains(q) }
+                return hits.isEmpty ? nil : (pack.space.id, pack.space.name, nil, pack.space, hits)
+            }
+        }
+        let byId = Dictionary(packs.flatMap(\.stickers).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let favourites = store.favourites.compactMap { byId[$0] }
+        let recent = store.recent.compactMap { byId[$0] }
+        var groups: [(id: String, title: String, symbol: String?, space: ExpressionStore.Space?, stickers: [ExpressionStore.SpaceSticker])] = []
+        if !favourites.isEmpty { groups.append(("favourites", "Favourites", "star.fill", nil, favourites)) }
+        if !recent.isEmpty { groups.append(("recent", "Recently used", "clock.fill", nil, recent)) }
+        return groups + packs.map { ($0.space.id, $0.space.name, nil, $0.space, $0.stickers) }
+    }
+
     @ViewBuilder private var stickerSections: some View {
-        let groups = store.stickerSpaces.map { group in
-            (group.space, group.stickers.filter { s in
-                q.isEmpty || s.name.lowercased().contains(q) || (s.tags ?? "").lowercased().contains(q)
-            })
-        }.filter { !$0.1.isEmpty }
+        let groups = stickerGroups
         if groups.isEmpty {
             empty(q.isEmpty ? "No stickers yet. A space's owner can add them in its settings."
                             : "No stickers match “\(query)”.")
         }
-        ForEach(groups, id: \.0.id) { space, stickers in
+        ForEach(groups, id: \.id) { group in
             Section {
                 LazyVGrid(columns: stickerColumns, spacing: 8) {
-                    ForEach(stickers) { sticker in
-                        Button {
-                            Haptics.tap()
-                            onSticker(sticker)
-                            dismiss()
-                        } label: {
-                            StickerImage(url: sticker.url)
-                                .aspectRatio(1, contentMode: .fit)
-                                .padding(4)
-                        }
-                        .buttonStyle(PressScaleStyle(scale: 0.92))
-                        .accessibilityLabel(sticker.name)
+                    ForEach(group.stickers) { sticker in stickerCell(sticker) }
+                }
+            } header: {
+                if let space = group.space { header(space) } else { header(group.title, symbol: group.symbol ?? "star.fill") }
+            }
+        }
+    }
+
+    private func stickerCell(_ sticker: ExpressionStore.SpaceSticker) -> some View {
+        let favourite = store.favourites.contains(sticker.id)
+        return Button {
+            Haptics.tap()
+            store.recordUse(sticker.id)
+            onSticker(sticker)
+            dismiss()
+        } label: {
+            RemoteImage(url: ExpressionStore.still(sticker), contentMode: .fit, placeholder: {
+                Squircle().fill(Brand.elevated.opacity(0.5))
+            }, maxPixelSize: 220, maxFrames: 1)
+                .frame(maxWidth: .infinity)
+                .aspectRatio(1, contentMode: .fit)
+                .padding(4)
+                .overlay(alignment: .topTrailing) {
+                    if favourite {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color(red: 0.98, green: 0.75, blue: 0.2))
+                            .padding(4)
                     }
                 }
-            } header: { header(space) }
+                // The picture itself takes no touches, so the whole square does.
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel(sticker.name)
+        .holdMenu(sticker.name) {
+            Button {
+                store.toggleFavourite(sticker.id)
+            } label: {
+                Label(favourite ? "Remove from favourites" : "Add to favourites", systemImage: favourite ? "star.slash" : "star")
+            }
         }
     }
 
@@ -363,6 +414,7 @@ struct ExpressionPickerSheet: View {
                             RemoteImage(url: choice.emoji.url, contentMode: .fit) { Color.clear }
                                 .frame(width: 34, height: 34)
                                 .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.9))
                         .accessibilityLabel(":\(choice.label):")
@@ -388,6 +440,19 @@ struct ExpressionPickerSheet: View {
                 .foregroundStyle(Brand.textSecondary)
             Spacer()
         }
+        .padding(.vertical, 6)
+        .background(Brand.background)
+    }
+
+    private func header(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 22, height: 22)
+            Text(title).font(.system(size: 14, weight: .semibold))
+            Spacer()
+        }
+        .foregroundStyle(Brand.textSecondary)
         .padding(.vertical, 6)
         .background(Brand.background)
     }

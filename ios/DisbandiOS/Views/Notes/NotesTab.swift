@@ -66,6 +66,8 @@ struct NotesTab: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Brand.background)
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            .aboveDock()
+            .background(Brand.background)
             .toolbar(.hidden, for: .navigationBar)
             .task(id: app.currentUserId) {
                 await notesService.start(userId: app.currentUserId)
@@ -181,7 +183,7 @@ struct NotesTab: View {
             .padding(.vertical, 3)
             .background {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Brand.elevated)
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .fill(Brand.elevated.opacity(0.75)))
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -279,7 +281,7 @@ private struct NoteCard: View {
                     Text("· edited").font(.caption).foregroundStyle(Brand.textMuted)
                 }
                 Spacer()
-                Menu {
+                DrawerMenu {
                     Button(action: onTogglePin) {
                         Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
                     }
@@ -328,13 +330,13 @@ private struct NoteCard: View {
         .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(alignment: .leading) {
             if note.pinned {
-                Capsule().fill(Brand.idle).frame(width: 3).padding(.vertical, 14)
+                Squircle().fill(Brand.idle).frame(width: 3).padding(.vertical, 14)
             }
         }
         .fullScreenCover(item: $viewing) { media in
             MediaViewer(url: media.url, kind: media.kind, fileName: note.attachmentName)
         }
-        .contextMenu {
+        .holdMenu {
             Button(action: onTogglePin) {
                 Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
             }
@@ -367,11 +369,11 @@ private struct EditNoteSheet: View {
                 .navigationTitle("Edit note")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
+                    BarItem(placement: .cancellationAction) {
+                        CloseButton(label: "Cancel") { dismiss() }
                     }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                    BarItem(placement: .confirmationAction) {
+                        ConfirmButton("Save") {
                             onSave(text)
                             dismiss()
                         }
@@ -380,6 +382,6 @@ private struct EditNoteSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
     }
 }

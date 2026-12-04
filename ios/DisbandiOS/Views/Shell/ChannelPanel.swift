@@ -52,7 +52,13 @@ struct ChannelPanel: View {
 
     @Environment(AppState.self) private var app
     @Environment(VoiceSession.self) private var voice
+    @Environment(CallManager.self) private var call
+    @Environment(DmUnreadStore.self) private var unreadStore
+    @Environment(DirectMessagesViewModel.self) private var directMessages
+    @Environment(PresenceService.self) private var presence
 
+    /// Someone tapped in a voice channel's list.
+    @State private var openProfile: Profile?
     @State private var channels: [Channel] = []
     @State private var categories: [ChannelCategory] = []
     @State private var occupants: [String: [VoiceMember]] = [:]
@@ -138,9 +144,23 @@ struct ChannelPanel: View {
         .sheet(item: $lobby) { channel in
             VoiceLobbySheet(room: room(for: channel), initialMembers: occupants[channel.id] ?? [],
                             isStage: channel.isStage == true, stageTopic: stageTopics[channel.id])
-                .presentationDetents([.medium, .large])
+                .sheetDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(32)
+        }
+        .sheet(item: $openProfile) {
+            // Services re-injected at the sheet's root, as in ChatView.
+            ProfileDetailView(profile: $0, viewerId: app.currentUserId, presence: presence,
+                              onCall: call.phase == .idle ? { peer in Task { await call.startCall(peer: peer) } } : nil,
+                              serverId: server.id)
+                .environment(app)
+                .environment(call)
+                .environment(unreadStore)
+                .environment(voice)
+                .environment(directMessages)
+                .environment(presence)
+                .sheetDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showCatalysts) {
             CatalystSheet(serverId: server.id, serverName: server.name)
@@ -153,7 +173,7 @@ struct ChannelPanel: View {
         .sheet(isPresented: $showSettings) {
             SpaceSettingsView(server: server, onChanged: { await onChanged(); await load() }, onDeleted: onLeft)
         }
-        .confirmationDialog("Leave \(server.name)?", isPresented: $confirmLeave, titleVisibility: .visible) {
+        .dialog("Leave \(server.name)?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave Space", role: .destructive) { leave() }
         }
     }
@@ -243,7 +263,7 @@ struct ChannelPanel: View {
     }
 
     private var menu: some View {
-        Menu {
+        DrawerMenu {
             Button { showInvite = true } label: { Label("Invite People", systemImage: "person.badge.plus") }
             // Open to every member, not just owners: anyone can Catalyst a
             // space they are in, which is the whole point of the feature.
@@ -271,7 +291,7 @@ struct ChannelPanel: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Brand.textPrimary)
                 .frame(width: 34, height: 34)
-                .background(.ultraThinMaterial, in: Circle())
+                .background(Color.black.opacity(0.55), in: Circle())
         }
         .accessibilityLabel("Space options")
     }
@@ -286,7 +306,7 @@ struct ChannelPanel: View {
             .foregroundStyle(Brand.textPrimary)
             .padding(.horizontal, 14)
             .frame(height: 34)
-            .background(Brand.elevated, in: Capsule())
+            .background(Brand.elevated, in: Squircle())
     }
 
     // MARK: - Sections
@@ -395,7 +415,7 @@ struct ChannelPanel: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .frame(minWidth: 18, minHeight: 18)
-                        .background(Brand.dnd, in: Capsule())
+                        .background(Brand.dnd, in: Squircle())
                         .accessibilityLabel("\(pings) mention\(pings == 1 ? "" : "s")")
                 }
                 if locked != nil {
@@ -410,7 +430,7 @@ struct ChannelPanel: View {
             .contentShape(RoundedRectangle(cornerRadius: 12))
             .overlay(alignment: .leading) {
                 if unread {
-                    Capsule().fill(Color.white).frame(width: 4, height: 8).offset(x: -8)
+                    Squircle().fill(Color.white).frame(width: 4, height: 8).offset(x: -8)
                         .accessibilityLabel("Unread")
                 }
             }
@@ -454,7 +474,7 @@ struct ChannelPanel: View {
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(Brand.textMuted)
                             .padding(.horizontal, 8).frame(height: 22)
-                            .background(Brand.elevated, in: Capsule())
+                            .background(Brand.elevated, in: Squircle())
                     }
                 }
                 .padding(.horizontal, 10)
@@ -466,7 +486,7 @@ struct ChannelPanel: View {
             if !here.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(here) { member in
-                        HStack(spacing: 8) {
+                        Button { openProfile = member.profile } label: { HStack(spacing: 8) {
                             AvatarView(url: member.profile?.avatarUrl, name: member.name, size: 24)
                                 .overlay(Circle().stroke(Brand.online,
                                                          lineWidth: connected && voice.speaking.contains(member.userId) ? 2 : 0))
@@ -476,6 +496,15 @@ struct ChannelPanel: View {
                                 .lineLimit(1)
                             GuildTagView(userId: member.userId, size: .small)
                             Spacer()
+                            if member.sfuTracks.contains("screen") {
+                                Text("LIVE").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Brand.dnd, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            }
+                            if member.sfuTracks.contains("camera") {
+                                Image(systemName: "video.fill").font(.caption).foregroundStyle(Brand.textMuted)
+                                    .accessibilityLabel("Camera on")
+                            }
                             if member.deafened {
                                 Image(systemName: "headphones.slash")
                                     .font(.caption).foregroundStyle(Brand.dnd)
@@ -484,6 +513,11 @@ struct ChannelPanel: View {
                                     .font(.caption).foregroundStyle(Brand.textMuted)
                             }
                         }
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .disabled(member.profile == nil)
+                        .accessibilityHint("Opens their profile")
                     }
                 }
                 .padding(.leading, 42)

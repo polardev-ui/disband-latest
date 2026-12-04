@@ -68,4 +68,16 @@ private struct HidesDock: ViewModifier {
 extension View {
     /// Conversations take the full height; the dock steps aside for them.
     func hidesDock() -> some View { modifier(HidesDock()) }
+
+    /// Leaves room for the dock under a top-level screen. Goes on the screen
+    /// inside its navigation stack, so what it pushes isn't shortened too.
+    func aboveDock() -> some View { modifier(AboveDock()) }
+}
+
+private struct AboveDock: ViewModifier {
+    @Environment(ShellChrome.self) private var chrome
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, chrome.keyboardVisible ? 0 : FloatingDock.height)
+    }
 }

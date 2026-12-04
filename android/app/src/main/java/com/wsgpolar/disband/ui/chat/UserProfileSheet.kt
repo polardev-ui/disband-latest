@@ -222,12 +222,12 @@ private fun ProfileRelationshipActions(me: String, profile: Profile) {
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                com.wsgpolar.disband.ui.components.TextButton(onClick = {
                     confirm = null
                     if (kind == "block") act { Database.blockUser(profile.id) } else act { Database.removeFriend(me, profile.id) }
                 }) { Text(if (kind == "block") "Block" else "Remove", color = com.wsgpolar.disband.core.Brand.dnd) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+            dismissButton = { com.wsgpolar.disband.ui.components.TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 }

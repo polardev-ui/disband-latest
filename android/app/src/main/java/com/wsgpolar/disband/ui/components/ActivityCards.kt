@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.components
 
+import com.wsgpolar.disband.core.Squircle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -140,7 +141,7 @@ fun ListeningCard(listening: Listening, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { if (total > 0) elapsed.toFloat() / total else 0f },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(Squircle),
                 color = palette.textPrimary,
                 trackColor = palette.elevated,
                 drawStopIndicator = {},

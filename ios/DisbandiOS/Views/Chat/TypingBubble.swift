@@ -31,11 +31,11 @@ struct TypingBubble: View {
             .padding(.trailing, 10)
             .padding(.vertical, 5)
             .background(
-                Capsule()
+                Squircle()
                     .fill(Brand.elevated)
                     .shadow(color: .black.opacity(0.28), radius: 10, y: 3)
             )
-            .overlay(Capsule().stroke(Brand.divider.opacity(0.6), lineWidth: 0.5))
+            .overlay(Squircle().stroke(Brand.divider.opacity(0.6), lineWidth: 0.5))
             // Bottom right, clear of the avatars and names down the left,
             // which it used to sit on top of.
             .padding(.trailing, 16)

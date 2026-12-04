@@ -298,7 +298,7 @@ object ServerAdmin {
     suspend fun bans(serverId: String): List<Pair<Ban, Profile?>> {
         val rows = client.from("server_bans").select(Columns.raw("user_id, reason, created_at")) {
             filter { eq("server_id", serverId) }
-            order("created_at", Order.DESCENDING)
+            newestFirst()
         }.decodeList<Ban>()
         val profiles = runCatching { Database.profiles(rows.map { it.userId }) }.getOrDefault(emptyMap())
         return rows.map { it to profiles[it.userId] }
@@ -308,7 +308,7 @@ object ServerAdmin {
         client.from("audit_log")
             .select(Columns.raw("id, action, actor_id, target_type, target_id, details, created_at")) {
                 filter { eq("server_id", serverId) }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(100)
             }.decodeList()
 }

@@ -111,12 +111,6 @@ enum DatabaseService {
             .execute().value
     }
 
-    @discardableResult
-    static func createServer(name: String) async throws -> String {
-        try await client.rpc("create_server", params: ["p_name": name])
-            .execute().value
-    }
-
     /// Public preview of a server behind an invite code, for the join card.
     /// Readable without being a member, which is the whole point of an invite.
     static func serverByInvite(code: String) async throws -> InvitePreview? {
@@ -222,7 +216,7 @@ enum DatabaseService {
                 .select(authorEmbed)
                 .eq("channel_id", value: channelId)
                 .lt("created_at", value: before)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(limit)
                 .execute().value
         } else {
@@ -230,7 +224,7 @@ enum DatabaseService {
                 .from("messages")
                 .select(authorEmbed)
                 .eq("channel_id", value: channelId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(limit)
                 .execute().value
         }
@@ -367,7 +361,7 @@ enum DatabaseService {
             .from("dm_messages")
             .select("*")
             .in("thread_id", values: threadIds)
-            .order("created_at", ascending: false)
+            .newestFirst()
             .limit(400)
             .execute().value
 
@@ -444,7 +438,7 @@ enum DatabaseService {
                 .select(authorEmbed)
                 .eq("thread_id", value: threadId)
                 .lt("created_at", value: before)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(limit)
                 .execute().value
         } else {
@@ -452,7 +446,7 @@ enum DatabaseService {
                 .from("dm_messages")
                 .select(authorEmbed)
                 .eq("thread_id", value: threadId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(limit)
                 .execute().value
         }
@@ -519,7 +513,7 @@ enum DatabaseService {
                 .select(authorEmbed)
                 .eq("group_id", value: groupId)
                 .lt("created_at", value: before)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(limit)
                 .execute().value
         } else {
@@ -527,7 +521,7 @@ enum DatabaseService {
                 .from("group_messages")
                 .select(authorEmbed)
                 .eq("group_id", value: groupId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(limit)
                 .execute().value
         }
@@ -1038,7 +1032,7 @@ enum DatabaseService {
             .from("notifications")
             .select("*")
             .eq("user_id", value: currentUserId)
-            .order("created_at", ascending: false)
+            .newestFirst()
             .limit(50)
             .execute().value
     }

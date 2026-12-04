@@ -35,17 +35,17 @@ struct ChannelsAdminView: View {
     }
 
     var body: some View {
-        List {
+        AppForm {
             if loading && channels.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             }
             ForEach(groups) { group in
-                Section {
+                AppSection {
                     if group.channels.isEmpty {
                         Text("No channels in this category.").foregroundStyle(Brand.textMuted)
                     }
                     ForEach(group.channels) { channel in
-                        NavigationLink {
+                        RowLink {
                             ChannelEditView(channel: channel, categories: categories) { await reload() }
                         } label: {
                             Label {
@@ -58,31 +58,22 @@ struct ChannelsAdminView: View {
                 } header: {
                     if let category = group.category { categoryHeader(category) }
                 }
-                .listRowBackground(Brand.surface)
             }
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Channels")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+            BarItem(placement: .topBarTrailing) {
+                DrawerMenu {
                     Button { showNewChannel = true } label: { Label("New Channel", systemImage: "number") }
                     Button { categoryName = ""; showNewCategory = true } label: {
                         Label("New Category", systemImage: "folder.badge.plus")
                     }
                 } label: {
-                    Image(systemName: "plus")
+                    BarIcon(symbol: "plus", filled: true)
                 }
                 .accessibilityLabel("Add")
             }
@@ -92,7 +83,7 @@ struct ChannelsAdminView: View {
         .sheet(isPresented: $showNewChannel) {
             NewChannelSheet(serverId: server.id, categories: categories) { await reload() }
         }
-        .alert("New Category", isPresented: $showNewCategory) {
+        .dialog("New Category", isPresented: $showNewCategory) {
             TextField("Category name", text: $categoryName)
             Button("Create") {
                 let name = categoryName.trimmingCharacters(in: .whitespaces)
@@ -101,7 +92,7 @@ struct ChannelsAdminView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Rename Category", isPresented: Binding(
+        .dialog("Rename Category", isPresented: Binding(
             get: { renaming != nil }, set: { if !$0 { renaming = nil } }
         )) {
             TextField("Category name", text: $categoryName)
@@ -113,7 +104,7 @@ struct ChannelsAdminView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog(
+        .dialog(
             "Delete \(deletingCategory?.name ?? "category")?",
             isPresented: Binding(get: { deletingCategory != nil }, set: { if !$0 { deletingCategory = nil } }),
             titleVisibility: .visible
@@ -131,7 +122,7 @@ struct ChannelsAdminView: View {
         HStack {
             Text(category.name)
             Spacer()
-            Menu {
+            DrawerMenu {
                 Button { categoryName = category.name; renaming = category } label: {
                     Label("Rename", systemImage: "pencil")
                 }
@@ -207,19 +198,12 @@ struct NewChannelSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Channel type") {
-                    Picker("Type", selection: $type) {
-                        Label("Text", systemImage: "number").tag(ChannelType.text)
-                        Label("Voice", systemImage: "speaker.wave.2").tag(ChannelType.voice)
-                        Label("Forum", systemImage: "bubble.left.and.bubble.right").tag(ChannelType.forum)
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
+            AppForm {
+                AppSection("Channel type") {
+                    Segments(selection: $type, options: [(ChannelType.text, "Text"), (.voice, "Voice"), (.forum, "Forum")])
                 }
-                .listRowBackground(Brand.surface)
 
-                Section {
+                AppSection {
                     HStack(spacing: 6) {
                         Image(systemName: type == .voice ? "speaker.wave.2" : "number")
                             .foregroundStyle(Brand.textMuted)
@@ -237,43 +221,28 @@ struct NewChannelSheet: View {
                         Text("It'll be created as #\(clean).")
                     }
                 }
-                .listRowBackground(Brand.surface)
 
                 if !categories.isEmpty {
-                    Section("Category") {
-                        Picker("Category", selection: $categoryId) {
-                            Text("None").tag(String?.none)
-                            ForEach(categories.sorted { $0.position < $1.position }) { category in
-                                Text(category.name).tag(Optional(category.id))
-                            }
-                        }
+                    AppSection("Category") {
+                        ChoiceRow(title: "Category", selection: $categoryId,
+                                  options: [(String?.none, "None")]
+                                      + categories.sorted { $0.position < $1.position }.map { (Optional($0.id), $0.name) })
                     }
-                    .listRowBackground(Brand.surface)
                 }
 
-                if let error {
-                    Section {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote).foregroundStyle(Brand.dnd)
-                    }
-                    .listRowBackground(Brand.surface)
-                }
+                FormError(text: error)
             }
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
             .navigationTitle("New Channel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else {
-                        Button("Create", action: create).disabled(clean.isEmpty)
-                    }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Create", busy: busy, action: create).disabled(clean.isEmpty)
                 }
             }
             .onAppear { focused = true }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .tint(Brand.accent)
     }
 
@@ -315,8 +284,8 @@ struct ChannelEditView: View {
     private var renamed: Bool { !clean.isEmpty && clean != channel.name }
 
     var body: some View {
-        Form {
-            Section {
+        AppForm {
+            AppSection {
                 HStack(spacing: 6) {
                     Image(systemName: ChannelsAdminView.symbol(for: channel)).foregroundStyle(Brand.textMuted)
                     TextField("Channel name", text: $name)
@@ -330,10 +299,9 @@ struct ChannelEditView: View {
                     Text("It'll be saved as #\(clean).")
                 }
             }
-            .listRowBackground(Brand.surface)
 
             if channel.type == .text {
-                Section {
+                AppSection {
                     Toggle("Announcement channel", isOn: Binding(
                         get: { readOnly },
                         set: { setReadOnly($0) }
@@ -341,34 +309,23 @@ struct ChannelEditView: View {
                 } footer: {
                     Text("Only people who can manage channels can post. Everyone else can read and react.")
                 }
-                .listRowBackground(Brand.surface)
             }
 
-            Section {
+            AppSection {
                 Button("Delete Channel", role: .destructive) { confirmDelete = true }
             }
-            .listRowBackground(Brand.surface)
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle(channel.type == .voice ? channel.name : "#\(channel.name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                if busy { ProgressView() } else {
-                    Button("Save", action: rename).disabled(!renamed)
-                }
+            BarItem(placement: .confirmationAction) {
+                ConfirmButton("Save", busy: busy, action: rename).disabled(!renamed)
             }
         }
-        .confirmationDialog("Delete \(channel.type == .voice ? channel.name : "#" + channel.name)?",
+        .dialog("Delete \(channel.type == .voice ? channel.name : "#" + channel.name)?",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Channel", role: .destructive, action: delete)
         } message: {
@@ -441,44 +398,39 @@ struct AuditLogView: View {
         "webhook.delete": ("deleted", "link", true),
         "space.partner_set": ("updated the Partner badge on", "star", false),
         "space.verified_set": ("updated the Verified badge on", "checkmark.seal", false),
+        "space.owner_transfer": ("handed ownership of the space to", "crown", false),
+        "server.create": ("created the space", "plus", false),
+        "server.join": ("joined", "person.badge.plus", false),
+        "server.raid_suspected": ("joined during a possible raid", "exclamationmark.triangle", true),
+        "message.delete": ("deleted a message", "trash", false),
+        "member.role_add": ("gave a role to", "shield", false),
+        "member.role_remove": ("took a role from", "shield", false),
+        "role.create": ("created the role", "shield", false),
+        "role.delete": ("deleted the role", "shield", true),
+        "channel.create": ("created the channel", "number", false),
+        "channel.delete": ("deleted the channel", "number", true),
+        "channel.permissions": ("changed a channel's permissions", "number", false),
+        "bot.invite.approve": ("added the app", "cpu", false),
     ]
 
     var body: some View {
-        List {
+        AppForm {
             if loading && entries.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else if entries.isEmpty {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(systemName: "list.bullet.rectangle").font(.title2).foregroundStyle(Brand.textMuted)
-                        Text("Nothing logged yet").font(.headline).foregroundStyle(Brand.textSecondary)
-                        Text("Kicks, bans, timeouts and deleted messages will show up here.")
-                            .font(.subheadline)
-                            .foregroundStyle(Brand.textMuted)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                AppSection {
+                    FormEmptyState(symbol: "list.bullet.rectangle", title: "Nothing logged yet",
+                                   message: "Kicks, bans, timeouts and deleted messages will show up here.")
                 }
-                .listRowBackground(Brand.surface)
             } else {
-                Section {
+                AppSection {
                     ForEach(entries) { entry in row(entry) }
                 }
-                .listRowBackground(Brand.surface)
             }
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Audit Log")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
@@ -530,7 +482,12 @@ struct AuditLogView: View {
 
         var target = AttributedString()
         if entry.targetType == "user", let id = entry.targetId {
-            target = AttributedString(" " + (profiles[id]?.name ?? "a former member"))
+            // Someone who joined is both the actor and the target.
+            if id != entry.actorId { target = AttributedString(" " + (profiles[id]?.name ?? "a former member")) }
+            target.font = .subheadline.weight(.semibold)
+            target.foregroundColor = Brand.textPrimary
+        } else if ["role", "channel", "bot"].contains(entry.targetType), let name = entry.details?["name"]?.text {
+            target = AttributedString(" " + name)
             target.font = .subheadline.weight(.semibold)
             target.foregroundColor = Brand.textPrimary
         } else if entry.action.hasPrefix("webhook.") {

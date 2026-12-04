@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.components
 
+import com.wsgpolar.disband.ui.components.Button
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,33 +97,32 @@ fun PixelGuildIcon(icon: GuildTagIcon, color: Color, size: Dp) {
 }
 
 enum class GuildTagBadgeSize(val height: Dp, val icon: Dp, val fontSize: Int, val hPad: Dp) {
-    Small(16.dp, 11.dp, 10, 4.dp),
-    Medium(18.dp, 12.dp, 11, 5.dp),
+    Small(18.dp, 12.dp, 11, 5.dp),
+    Medium(20.dp, 12.dp, 12, 6.dp),
 }
 
+/**
+ * The web's look: a quiet grey tag in the text colour, with only the icon
+ * carrying the tag's colour. A near-black icon would vanish, so it takes the
+ * text colour too.
+ */
 @Composable
 fun GuildTagBadge(tag: GuildTag, size: GuildTagBadgeSize = GuildTagBadgeSize.Small, onClick: (() -> Unit)? = null) {
-    val fg = guildTagForeground(tag.color)
-    val bg = parseColor(tag.color)
-    val content = @Composable {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            PixelGuildIcon(icon = tag.iconEnum, color = fg, size = size.icon)
-            Text(tag.tag.uppercase(), fontSize = size.fontSize.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, maxLines = 1, color = fg)
-        }
-    }
-    val modifier = Modifier
-        .height(size.height)
-        .padding(horizontal = size.hPad)
-        .clip(RoundedCornerShape(4.dp))
-        .background(bg)
-        .border(0.5.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(4.dp))
-    if (onClick != null) {
-        Box(modifier.clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
-    } else {
-        Box(modifier, contentAlignment = Alignment.Center) { content() }
+    val ink = com.wsgpolar.disband.core.LocalPalette.current.textPrimary
+    val own = parseColor(tag.color)
+    val iconColor = if (own.red + own.green + own.blue < 120f / 255f) ink else own
+    Row(
+        Modifier
+            .height(size.height)
+            .clip(RoundedCornerShape(4.dp))
+            .background(ink.copy(alpha = 0.10f))
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "View this space", onClick = onClick) else Modifier)
+            .padding(horizontal = size.hPad),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PixelGuildIcon(icon = tag.iconEnum, color = iconColor, size = size.icon)
+        Text(tag.tag, fontSize = size.fontSize.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = ink)
     }
 }
 

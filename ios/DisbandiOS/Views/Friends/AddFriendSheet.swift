@@ -44,12 +44,12 @@ struct AddFriendSheet: View {
                                 Text("Sent").font(.caption).foregroundStyle(Brand.online)
                             } else {
                                 Button("Add") { sendRequest(to: profile) }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(Brand.accent)
+                                    .buttonStyle(AppButtonStyle())
                                     .controlSize(.small)
                             }
                         }
-                        .listRowBackground(Brand.surface)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
@@ -59,7 +59,7 @@ struct AddFriendSheet: View {
             .navigationTitle("Add Friend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                BarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
             }
         }
     }

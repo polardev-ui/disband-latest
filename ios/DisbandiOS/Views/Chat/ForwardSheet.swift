@@ -60,45 +60,41 @@ struct ForwardSheet: View {
                                 : "No matches.",
                               systemImage: "arrowshape.turn.up.right")
                 } else {
-                    List {
-                        if let error {
-                            Text(error).font(.footnote).foregroundStyle(Brand.dnd)
-                                .listRowBackground(Color.clear)
-                        }
-                        ForEach(shown, id: \.key) { target in
-                            Button { Task { await forward(to: target) } } label: {
-                                HStack(spacing: 12) {
-                                    AvatarView(url: target.avatarUrl, name: target.label, size: 36)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(target.label)
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundStyle(Brand.textPrimary)
-                                            .lineLimit(1)
-                                        Text(target.kind == .dm ? "Direct message" : "Group chat")
-                                            .font(.caption)
-                                            .foregroundStyle(Brand.textMuted)
+                    AppForm {
+                        FormError(text: error)
+                        AppSection {
+                            ForEach(shown, id: \.key) { target in
+                                Button { Task { await forward(to: target) } } label: {
+                                    HStack(spacing: 12) {
+                                        AvatarView(url: target.avatarUrl, name: target.label, size: 36)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(target.label)
+                                                .font(.system(size: 15, weight: .medium))
+                                                .foregroundStyle(Brand.textPrimary)
+                                                .lineLimit(1)
+                                            Text(target.kind == .dm ? "Direct message" : "Group chat")
+                                                .font(.caption)
+                                                .foregroundStyle(Brand.textMuted)
+                                        }
+                                        Spacer(minLength: 0)
+                                        if sendingTo == target.key { ProgressView().controlSize(.small) }
                                     }
-                                    Spacer(minLength: 0)
-                                    if sendingTo == target.key { ProgressView().controlSize(.small) }
                                 }
+                                .disabled(sendingTo != nil)
                             }
-                            .disabled(sendingTo != nil)
-                            .listRowBackground(Brand.surface)
                         }
                     }
-                    .listStyle(.insetGrouped)
-                    .scrollContentBackground(.hidden)
                 }
             }
             .background(Brand.background)
-            .searchable(text: $query, prompt: "Search friends and groups")
+            .searchBar($query, prompt: "Search friends and groups")
             .navigationTitle("Forward Message")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
             }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .task { await loadTargets() }
     }
 

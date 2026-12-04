@@ -54,9 +54,13 @@ struct InboxPanel: View {
                     SkeletonRows(count: 9)
                         .padding(.horizontal, 24)
                         .padding(.top, 6)
-                } else if items.isEmpty {
+                } else if items.isEmpty && requests.isEmpty {
                     emptyState
                 } else {
+                    if !requests.isEmpty {
+                        section("Message requests (\(requests.count))", requests.map(Item.dm))
+                        if !items.isEmpty { caption("Messages").padding(.top, 14) }
+                    }
                     LazyVStack(spacing: 2) {
                         ForEach(items) { item in row(item) }
                     }
@@ -95,7 +99,7 @@ struct InboxPanel: View {
                 }
             }
         }
-        .alert("Rename Group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .dialog("Rename Group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Group name", text: $renameText)
             Button("Save") {
                 guard let group = renaming else { return }
@@ -112,7 +116,7 @@ struct InboxPanel: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Group chat", isPresented: Binding(get: { iconError != nil }, set: { if !$0 { iconError = nil } })) {
+        .dialog("Group chat", isPresented: Binding(get: { iconError != nil }, set: { if !$0 { iconError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(iconError ?? "") }
     }
@@ -199,9 +203,9 @@ struct InboxPanel: View {
                         .background {
                             // One highlight that slides between the chips.
                             if filter == option {
-                                Capsule().fill(Brand.accent).matchedGeometryEffect(id: "pill", in: filterPill)
+                                Squircle().fill(Brand.accent).matchedGeometryEffect(id: "pill", in: filterPill)
                             } else {
-                                Capsule().fill(Brand.elevated)
+                                Squircle().fill(Brand.elevated)
                             }
                         }
                 }
@@ -218,7 +222,8 @@ struct InboxPanel: View {
     /// Friends you talk to who are online right now.
     private var onlineFriends: [DmThread] {
         vm.threads.filter { thread in
-            guard let friend = thread.friend, !closedDms.isClosed(friend.id), friend.isBot != true else { return false }
+            guard let friend = thread.friend, !closedDms.isClosed(friend.id), friend.isBot != true,
+                  !thread.isIncomingRequest(for: app.currentUserId) else { return false }
             return presence.status(for: friend.id) != .offline
         }
     }
@@ -230,11 +235,7 @@ struct InboxPanel: View {
     /// A strip of who's around, one tap from their DM.
     private var activeNow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ACTIVE NOW")
-                .font(.system(size: 11, weight: .bold))
-                .tracking(0.6)
-                .foregroundStyle(Brand.textMuted)
-                .padding(.horizontal, 16)
+            caption("Active now")
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
                     ForEach(onlineFriends.prefix(20)) { thread in
@@ -287,10 +288,42 @@ struct InboxPanel: View {
 
     // MARK: - Items
 
+    /// People you're not friends with who wrote to you. They stay apart from
+    /// your conversations until you reply or accept.
+    private var requests: [DmThread] {
+        guard filter != .groups else { return [] }
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return vm.messageRequests.filter { needle.isEmpty || matches($0, needle) }
+    }
+
+    private func matches(_ thread: DmThread, _ needle: String) -> Bool {
+        (thread.friend?.name.lowercased().contains(needle) ?? false)
+            || (thread.friend?.username?.lowercased().contains(needle) ?? false)
+    }
+
+    private func caption(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 11, weight: .bold))
+            .tracking(0.6)
+            .foregroundStyle(Brand.textMuted)
+            .padding(.horizontal, 16)
+    }
+
+    private func section(_ title: String, _ items: [Item]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            caption(title)
+            VStack(spacing: 2) {
+                ForEach(items) { item in row(item) }
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
     private var items: [Item] {
         var result: [(Item, Date, Bool)] = []
         if filter != .groups {
-            for thread in vm.threads where !closedDms.isClosed(thread.friend?.id) {
+            for thread in vm.threads
+            where !closedDms.isClosed(thread.friend?.id) && !thread.isIncomingRequest(for: app.currentUserId) {
                 result.append((.dm(thread), DirectMessagesViewModel.recency(thread),
                                unreadStore.count(for: thread.id) > 0))
             }
@@ -305,8 +338,7 @@ struct InboxPanel: View {
             result = result.filter { entry in
                 switch entry.0 {
                 case .dm(let thread):
-                    return (thread.friend?.name.lowercased().contains(needle) ?? false)
-                        || (thread.friend?.username?.lowercased().contains(needle) ?? false)
+                    return matches(thread, needle)
                 case .group(let group):
                     return group.name.lowercased().contains(needle)
                 }
@@ -355,7 +387,7 @@ struct InboxPanel: View {
                 .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(ChannelRowStyle())
-            .contextMenu {
+            .holdMenu {
                 pinButton(.dm, thread.id)
                 if let friendId = thread.friend?.id {
                     Button(role: .destructive) {
@@ -379,7 +411,7 @@ struct InboxPanel: View {
                 .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(ChannelRowStyle(highlighted: voice.isIn(group.id)))
-            .contextMenu {
+            .holdMenu {
                 pinButton(.group, group.id)
                 Button {
                     iconTarget = group

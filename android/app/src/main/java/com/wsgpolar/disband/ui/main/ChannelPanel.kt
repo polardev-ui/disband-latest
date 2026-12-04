@@ -1,5 +1,9 @@
 package com.wsgpolar.disband.ui.main
 
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.HeadsetOff
+import androidx.compose.material.icons.filled.Videocam
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,6 +83,11 @@ data class VoiceOccupant(
     val name: String,
     val avatarUrl: String? = null,
     val speaking: Boolean = false,
+    val muted: Boolean = false,
+    val deafened: Boolean = false,
+    val camera: Boolean = false,
+    val sharing: Boolean = false,
+    val profile: com.wsgpolar.disband.data.Profile? = null,
     /** False for a stage's audience, who are counted but not pictured. */
     val onStage: Boolean = true,
 )
@@ -238,9 +247,9 @@ private fun ServerHeader(
                 Box(
                     Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
+                        .clip(Squircle)
                         .background(palette.surface.copy(alpha = 0.55f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), Squircle)
                         .clickable(onClickLabel = "Space options", onClick = onOverflow),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -275,7 +284,7 @@ private fun PillButton(
     Row(
         modifier
             .heightIn(min = 40.dp)
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(palette.elevated)
             .clickable(
                 role = androidx.compose.ui.semantics.Role.Button,
@@ -361,8 +370,10 @@ private fun ChannelRow(
         else -> "Text channel"
     }
 
+    val inVoice = if (channel.type == ChannelType.Voice) occupants else emptyList()
+    Column(modifier.fillMaxWidth()) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(Radii.press))
@@ -405,11 +416,10 @@ private fun ChannelRow(
             }
         }
         Spacer(Modifier.weight(1f))
-        if (channel.type == ChannelType.Voice && occupants.isNotEmpty()) {
-            VoiceOccupants(occupants)
-        }
         // The web's red mention count on the channel row.
         if (mentions > 0) MentionBadge(mentions)
+    }
+    if (inVoice.isNotEmpty()) VoiceOccupants(inVoice)
     }
 }
 
@@ -418,7 +428,7 @@ private fun ChannelRow(
 fun MentionBadge(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clip(Squircle)
             .background(Brand.dnd)
             .padding(horizontal = 6.dp, vertical = 1.dp)
             .defaultMinSize(minWidth = 18.dp),
@@ -431,64 +441,43 @@ fun MentionBadge(count: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Live voice state on a row: an occupant-count capsule followed by the member
- * avatars (24dp, green ring when speaking), as on iOS.
- */
+/** Who is in a voice channel, listed under it as on the web. A name opens their profile. */
 @Composable
 private fun VoiceOccupants(occupants: List<VoiceOccupant>) {
     val palette = LocalPalette.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            Modifier
-                .clip(CircleShape)
-                .background(palette.elevated)
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                Icons.Filled.VolumeUp,
-                contentDescription = null,
-                tint = palette.textMuted,
-                modifier = Modifier.size(12.dp),
-            )
-            Text(
-                "${occupants.size}",
-                color = palette.textMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        val pictured = occupants.filter { it.onStage }
-        pictured.take(3).forEach { occupant ->
-            Box {
-                AvatarImage(
-                    url = occupant.avatarUrl,
-                    name = occupant.name,
-                    size = 24.dp,
-                )
-                if (occupant.speaking) {
-                    Box(
-                        Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, Brand.online, CircleShape),
-                    )
+    var viewing by remember { mutableStateOf<com.wsgpolar.disband.data.Profile?>(null) }
+    viewing?.let {
+        com.wsgpolar.disband.ui.chat.UserProfileSheet(initial = it, serverId = null, onDismiss = { viewing = null })
+    }
+    val listening = occupants.count { !it.onStage }
+    Column(Modifier.padding(start = 34.dp, bottom = 6.dp)) {
+        occupants.filter { it.onStage }.forEach { person ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radii.press))
+                    .clickable(enabled = person.profile != null, onClickLabel = "View profile") { viewing = person.profile }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box {
+                    AvatarImage(url = person.avatarUrl, name = person.name, size = 24.dp)
+                    if (person.speaking) Box(Modifier.size(24.dp).border(2.dp, Brand.online, CircleShape))
                 }
+                Text(person.name, color = palette.textSecondary, fontSize = 14.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (person.sharing) Text(
+                    "LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Brand.dnd).padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+                if (person.camera) Icon(Icons.Filled.Videocam, "Camera on", tint = palette.textMuted, modifier = Modifier.size(16.dp))
+                if (person.deafened) Icon(Icons.Filled.HeadsetOff, "Deafened", tint = palette.textMuted, modifier = Modifier.size(16.dp))
+                else if (person.muted) Icon(Icons.Filled.MicOff, "Muted", tint = palette.textMuted, modifier = Modifier.size(16.dp))
             }
         }
-        if (pictured.size > 3) {
-            Text(
-                "+${pictured.size - 3}",
-                color = palette.textMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        if (listening > 0) Text("$listening listening", color = palette.textMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
     }
 }
 

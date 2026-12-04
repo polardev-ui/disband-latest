@@ -1,5 +1,10 @@
 package com.wsgpolar.disband.ui.main
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -266,15 +270,15 @@ private fun NoteCard(
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.OutlinedButton(
+                com.wsgpolar.disband.ui.components.OutlinedButton(
                     onClick = { editing = false },
-                    shape = RoundedCornerShape(50),
+                    shape = Squircle,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) { Text("Cancel") }
-                androidx.compose.material3.Button(
+                com.wsgpolar.disband.ui.components.Button(
                     onClick = { editing = false; onEdit(editText.trim()) },
                     enabled = editText.trim().isNotEmpty() && editText.trim() != note.content,
-                    shape = RoundedCornerShape(50),
+                    shape = Squircle,
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = palette.accent,
                         contentColor = Color.White,
@@ -295,16 +299,16 @@ private fun Composer(text: String, onTextChange: (String) -> Unit, onSend: () ->
         Modifier
             .fillMaxWidth()
             .background(palette.background)
-            .imePadding()
-            // Sits above the floating dock rather than under it.
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+            // Above the dock, or above the keyboard once it's up: never both.
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = com.wsgpolar.disband.core.dockClearance())))
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextField(
             value = text,
             onValueChange = onTextChange,
             placeholder = { Text("Write a note…", color = palette.textMuted) },
-            modifier = Modifier.weight(1f).clip(CircleShape),
+            modifier = Modifier.weight(1f).clip(Squircle),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = palette.elevated,
                 unfocusedContainerColor = palette.elevated,
@@ -314,13 +318,13 @@ private fun Composer(text: String, onTextChange: (String) -> Unit, onSend: () ->
                 unfocusedTextColor = palette.textPrimary,
             ),
             maxLines = 4,
-            shape = CircleShape,
+            shape = Squircle,
         )
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(48.dp)
-                .clip(CircleShape)
+                .clip(Squircle)
                 .background(if (text.isBlank()) palette.elevated else palette.accent)
                 .clickable(
                     enabled = text.isNotBlank(),

@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,7 +58,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wsgpolar.disband.ui.components.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,10 +68,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.wsgpolar.disband.ui.components.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -501,7 +501,7 @@ private fun OverviewPage(app: AppState, server: Server, editable: Boolean, onBac
                         Box(
                             Modifier
                                 .size(80.dp)
-                                .clip(CircleShape)
+                                .clip(Squircle)
                                 .background(palette.surface)
                                 .padding(4.dp)
                                 .clickable(enabled = editable && uploading == null, onClickLabel = "Change icon") {
@@ -562,7 +562,7 @@ private fun OverviewPage(app: AppState, server: Server, editable: Boolean, onBac
 @Composable
 private fun Pip(modifier: Modifier) {
     val palette = LocalPalette.current
-    Box(modifier.size(24.dp).clip(CircleShape).background(palette.accent), contentAlignment = Alignment.Center) {
+    Box(modifier.size(24.dp).clip(Squircle).background(palette.accent), contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
     }
 }
@@ -641,7 +641,7 @@ private fun MemberRow(profile: Profile, role: MemberRole?, onClick: () -> Unit) 
             Text(
                 role.name,
                 color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(CircleShape).background(tint.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier.clip(Squircle).background(tint.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 3.dp),
             )
             Spacer(Modifier.width(6.dp))
         }
@@ -1230,7 +1230,7 @@ private fun ChannelsPage(server: Server, push: (Page) -> Unit, onChanged: () -> 
                                 label,
                                 color = if (on) Color.White else palette.textSecondary,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(CircleShape)
+                                modifier = Modifier.clip(Squircle)
                                     .background(if (on) palette.accent else palette.elevated)
                                     .clickable { newType = type }
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1412,6 +1412,19 @@ private val AuditActions = mapOf(
     "webhook.delete" to "deleted",
     "space.partner_set" to "updated the Partner badge on",
     "space.verified_set" to "updated the Verified badge on",
+    "space.owner_transfer" to "handed ownership of the space to",
+    "server.create" to "created the space",
+    "server.join" to "joined",
+    "server.raid_suspected" to "joined during a possible raid",
+    "message.delete" to "deleted a message",
+    "member.role_add" to "gave a role to",
+    "member.role_remove" to "took a role from",
+    "role.create" to "created the role",
+    "role.delete" to "deleted the role",
+    "channel.create" to "created the channel",
+    "channel.delete" to "deleted the channel",
+    "channel.permissions" to "changed a channel's permissions",
+    "bot.invite.approve" to "added the app",
 )
 
 @Composable
@@ -1446,6 +1459,9 @@ private fun AuditPage(serverId: String, onBack: () -> Unit) {
                         val actor = entry.actorId?.let { profiles[it] }
                         val verb = AuditActions[entry.action] ?: entry.action
                         val target = when {
+                            // Someone who joined is both the actor and the target.
+                            entry.targetType == "user" && entry.targetId == entry.actorId -> ""
+                            entry.targetType in setOf("role", "channel", "bot") -> entry.detail("name")?.let { " $it" } ?: ""
                             entry.targetType == "user" -> " " + (entry.targetId?.let { profiles[it]?.name } ?: "a former member")
                             entry.action.startsWith("webhook.") -> " " + (entry.detail("name") ?: "a webhook")
                             entry.action.startsWith("space.") -> " this space"
@@ -1573,7 +1589,6 @@ private fun ToggleRow(
             checked = checked,
             onCheckedChange = onChange,
             enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = palette.accent, checkedThumbColor = Color.White),
         )
     }
 }

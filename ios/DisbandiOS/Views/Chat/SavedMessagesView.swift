@@ -49,7 +49,7 @@ final class SavedMessages {
         self.userId = userId
         let rows: [Item]? = try? await SupabaseManager.client.from("saved_messages")
             .select(Self.columns).eq("user_id", value: userId)
-            .order("created_at", ascending: false).limit(500)
+            .newestFirst().limit(500)
             .execute().value
         guard self.userId == userId else { return }
         if let rows { items = rows }
@@ -139,28 +139,23 @@ struct SavedMessagesView: View {
                 StateView(kind: .empty, title: "Nothing saved yet. Hold a message and choose Save Message.",
                           systemImage: "bookmark")
             } else {
-                List {
-                    if let error {
-                        Text(error).font(.footnote).foregroundStyle(Brand.dnd).listRowBackground(Color.clear)
-                    }
-                    ForEach(saved.items) { item in
-                        NavigationLink {
-                            ChatView(source: source(for: item)).hidesDock()
-                        } label: {
-                            row(item)
-                        }
-                        .listRowBackground(Brand.surface)
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                Task { error = await saved.unsave(item) }
-                            } label: {
-                                Label("Remove", systemImage: "bookmark.slash")
+                AppForm {
+                    FormError(text: error)
+                    AppSection {
+                        ForEach(saved.items) { item in
+                            HStack(alignment: .top, spacing: 8) {
+                                NavigationLink {
+                                    ChatView(source: source(for: item)).hidesDock()
+                                } label: {
+                                    row(item)
+                                }
+                                RowIconButton(symbol: "bookmark.slash", label: "Remove") {
+                                    Task { error = await saved.unsave(item) }
+                                }
                             }
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
                 .refreshable { await reload() }
             }
         }
@@ -202,6 +197,7 @@ struct SavedMessagesView: View {
                             ExpressionStore.shared.decode(message.content))
                         .font(.system(size: 14))
                         .foregroundStyle(Brand.textSecondary)
+                        .multilineTextAlignment(.leading)
                         .lineLimit(4)
                 } else if !resolving {
                     Text("This message is no longer available.")

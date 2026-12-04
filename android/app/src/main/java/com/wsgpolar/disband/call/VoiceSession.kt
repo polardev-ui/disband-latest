@@ -109,6 +109,12 @@ data class VoiceMember(
     val stageSpeaker: Boolean = false,
     val stageInvited: Boolean = false,
     val handRaisedAt: String? = null,
+    /** Oldest first is the room's order everywhere (see `VoiceSession.ordered`). */
+    val joinedAt: String = "",
+    /** "sfu" when they're on the voice server, with what they send through it. */
+    val transport: String? = null,
+    val sfuSessionId: String? = null,
+    val sfuTracks: List<String> = emptyList(),
 ) {
     val name: String get() = profile?.name ?: "Someone"
     val handRaised: Boolean get() = handRaisedAt != null
@@ -165,7 +171,19 @@ private data class PresenceRow(
     @SerialName("stage_speaker") val stageSpeaker: Boolean? = null,
     @SerialName("stage_invited") val stageInvited: Boolean? = null,
     @SerialName("stage_hand_raised_at") val handRaisedAt: String? = null,
-)
+    @SerialName("joined_at") val joinedAt: String? = null,
+    val transport: String? = null,
+    @SerialName("sfu_session_id") val sfuSessionId: String? = null,
+    @SerialName("sfu_tracks") val sfuTracks: List<String>? = null,
+) {
+    fun member(profile: Profile?) = VoiceMember(
+        userId = userId, profile = profile,
+        muted = muted ?: false, deafened = deafened ?: false,
+        stageSpeaker = stageSpeaker ?: false, stageInvited = stageInvited ?: false,
+        handRaisedAt = handRaisedAt, joinedAt = joinedAt.orEmpty(),
+        transport = transport, sfuSessionId = sfuSessionId, sfuTracks = sfuTracks.orEmpty(),
+    )
+}
 
 @Serializable
 private data class PresenceWrite(
@@ -174,9 +192,8 @@ private data class PresenceWrite(
     val muted: Boolean,
     val deafened: Boolean,
     /**
-     * Always mesh: the web only opens a direct connection to people marked
-     * "mesh". Written every time, or a row left by your own web session
-     * ("sfu") would make browsers skip this phone entirely.
+     * "sfu" or "mesh": how others reach this phone. Written on every join, or
+     * a row left by another of your devices would say the wrong thing.
      */
     val transport: String,
     @SerialName("sfu_tracks") val sfuTracks: List<String>,
@@ -206,9 +223,13 @@ private data class StageRow(
 )
 
 /**
- * Server voice channels on Android: a full mesh of WebRTC connections (one
- * per other participant) signalled over Realtime, interoperating with the
- * web and iOS. The Android port of iOS `VoiceSession`, audio only.
+ * Server voice channels on Android; the port of iOS `VoiceSession`.
+ *
+ * **Server voice goes through the voice server** ([SfuSeat]), like the web:
+ * one connection carries the whole room, so everyone is audible as soon as
+ * this phone connects. Direct connections (one per person, signalled over
+ * Realtime) remain for group calls, for people on app versions without it,
+ * and as the fallback if it can't be reached.
  *
  * **Who offers.** Whoever joins offers to everyone already there; people
  * already in the room answer. The web also offers to newcomers, so offers
@@ -305,6 +326,9 @@ class VoiceSession(
     private var audioModule: JavaAudioDeviceModule? = null
     private var audioTrack: AudioTrack? = null
     private var iceServers: List<PeerConnection.IceServer> = emptyList()
+    /** Our seat on the voice server, when this room uses it. */
+    private var sfu: SfuSeat? = null
+    private var sfuWatch: Job? = null
     private val peers = mutableMapOf<String, MeshPeer>()
     private val remoteAudio = mutableMapOf<String, AudioTrack>()
     private val earlyCandidates = mutableMapOf<String, MutableList<IceCandidate>>()
@@ -394,6 +418,8 @@ class VoiceSession(
         audioTrack = mic
         iceServers = runCatching { turnService.iceServers() }.getOrElse { AppConfig.baseIceServers }
 
+        val useSfu = !room.isGroup && SfuSeat.available()
+
         try {
             // Subscribe before announcing presence: existing members offer as
             // soon as they see the new row, and an offer sent before we are
@@ -403,7 +429,8 @@ class VoiceSession(
                 client.from("group_call_presence").upsert(GroupPresenceRow(room.channelId, uid))
             } else {
                 client.from("voice_presence").upsert(
-                    PresenceWrite(room.channelId, uid, _micMuted.value, _deafened.value, transport = "mesh", sfuTracks = emptyList()),
+                    PresenceWrite(room.channelId, uid, _micMuted.value, _deafened.value,
+                        transport = if (useSfu) "sfu" else "mesh", sfuTracks = emptyList()),
                 )
             }
         } catch (e: Exception) {
@@ -416,6 +443,10 @@ class VoiceSession(
             return
         }
         if (_room.value != room) return
+        if (useSfu) openSfu(room)
+        if (_room.value != room) return
+        // The web re-reads the room on this instead of waiting for its feed.
+        broadcast(MeshSignal(type = "hello", from = uid, client = MeshSignal.NATIVE))
 
         _phase.value = VoicePhase.Connected
         _connectedAt.value = System.currentTimeMillis()
@@ -427,7 +458,7 @@ class VoiceSession(
         )
 
         reloadMembers()
-        for (member in _members.value) if (member.userId != uid) offer(member.userId)
+        for (member in _members.value) if (member.userId != uid && !viaSfu(member.userId)) offer(member.userId)
         startLoops(room)
     }
 
@@ -544,7 +575,11 @@ class VoiceSession(
         // clean-up afterwards can't hold it up.
         stopCamera()
         stopScreenShare(restoreService = false)
-        for (id in peers.keys.toList()) detachVideo(id)
+        for (id in (peers.keys + cameraTracks.keys + screenTracks.keys).toSet()) detachVideo(id)
+        sfuWatch?.cancel()
+        sfuWatch = null
+        sfu?.close()
+        sfu = null
         peers.values.forEach { it.close() }
         peers.clear()
         remoteAudio.clear()
@@ -735,7 +770,8 @@ class VoiceSession(
         if (signal.client == MeshSignal.NATIVE) peers[signal.from]?.remoteIsNative = true
 
         when (signal.type) {
-            "offer" -> signal.sdp?.let { handleOffer(signal.from, it, signal.client == MeshSignal.NATIVE) }
+            // Both on the voice server: no direct connection is needed.
+            "offer" -> signal.sdp?.takeUnless { viaSfu(signal.from) }?.let { handleOffer(signal.from, it, signal.client == MeshSignal.NATIVE) }
             "answer" -> {
                 val sdp = signal.sdp ?: return
                 val peer = peers[signal.from] ?: return
@@ -750,7 +786,12 @@ class VoiceSession(
                 else earlyCandidates.getOrPut(signal.from) { mutableListOf() }.add(candidate)
             }
             "soundboard" -> receiveSound(signal.from, signal.url)
-            "screen" -> if (signal.sharing == false) {
+            "hello" -> if (_members.value.none { it.userId == signal.from }) reloadMembers()
+            "screen" -> if (viaSfu(signal.from)) {
+                // What they send is in their presence row, which is also what
+                // we receive by.
+                reloadMembers()
+            } else if (signal.sharing == false) {
                 // Hide at once rather than waiting for the frames to stop.
                 frameWatchers["${signal.from}:screen"]?.reset()
                 _liveScreens.value -= signal.from
@@ -966,6 +1007,7 @@ class VoiceSession(
             cameraSource = source
             _localCamera.value = track
             for (peer in peers.values) peer.setTrack(track, MeshLane.Camera)
+            sendThroughSfu(SfuTrackName.Camera, track)
         } catch (_: Exception) {
             stopCamera()
             _error.value = "Couldn't start your camera."
@@ -974,6 +1016,11 @@ class VoiceSession(
 
     private fun stopCamera() {
         for (peer in peers.values) peer.setTrack(null, MeshLane.Camera)
+        // Off the sender before the track is disposed of below.
+        if (_localCamera.value != null) {
+            sfu?.silence(SfuTrackName.Camera)
+            sendThroughSfu(SfuTrackName.Camera, null)
+        }
         val track = _localCamera.value
         _localCamera.value = null
         runCatching { cameraCapturer?.stopCapture() }
@@ -1065,6 +1112,133 @@ class VoiceSession(
         runCatching { cameraCapturer?.switchCamera(null) }
     }
 
+    // MARK: - Voice server
+
+    /** Both of us are on the voice server, so we hear each other through it. */
+    private fun viaSfu(remoteId: String): Boolean =
+        sfu != null && _members.value.firstOrNull { it.userId == remoteId }?.transport == "sfu"
+
+    /**
+     * Take a seat on the voice server. If that can't be done quickly, the room
+     * carries on over direct connections.
+     */
+    private suspend fun openSfu(room: VoiceRoom) {
+        val mic = audioTrack ?: return
+        val seat = makeSeat(room) ?: return
+        val servers = iceServers
+        val opened = withTimeoutOrNull(8_000) { runCatching { seat.start(mic, servers) }.isSuccess } == true
+        if (_room.value != room) { seat.close(); return }
+        if (opened && seat.isSendingMic) {
+            sfu = seat
+            publishTracks(room, listOf("audio"))
+        } else {
+            seat.close()
+            updatePresence(room) { set("transport", "mesh") }
+        }
+    }
+
+    private fun makeSeat(room: VoiceRoom): SfuSeat? {
+        val factory = factory ?: return null
+        val seat = SfuSeat(room.channelId, factory, scope)
+        seat.onTrack = { remoteId, name, track ->
+            attach(remoteId, name.lane, track)
+            if (name == SfuTrackName.Audio) _connectedPeers.value += remoteId
+        }
+        seat.onTrackGone = { remoteId, name -> detach(remoteId, name.lane) }
+        seat.onState = { state -> if (sfu === seat) watchSfu(seat, state, room) }
+        return seat
+    }
+
+    private suspend fun updatePresence(room: VoiceRoom, values: io.github.jan.supabase.postgrest.query.PostgrestUpdate.() -> Unit) {
+        val uid = userId ?: return
+        runCatching {
+            client.from("voice_presence").update(values) {
+                filter {
+                    eq("channel_id", room.channelId)
+                    eq("user_id", uid)
+                }
+            }
+        }
+    }
+
+    /** Tell the room what I send, so they receive exactly that. */
+    private suspend fun publishTracks(room: VoiceRoom, tracks: List<String>) =
+        updatePresence(room) { set("sfu_tracks", tracks) }
+
+    private fun sendThroughSfu(name: SfuTrackName, track: MediaStreamTrack?) {
+        val seat = sfu ?: return
+        val room = _room.value ?: return
+        scope.launch {
+            val tracks = runCatching { seat.setTrack(name, track) }.getOrNull() ?: return@launch
+            if (sfu === seat) publishTracks(room, tracks)
+        }
+    }
+
+    /** Receive from everyone on the voice server. On a stage, only speakers. */
+    private fun syncSfu() {
+        val seat = sfu ?: return
+        val uid = userId ?: return
+        val stage = _stage.value != null
+        val remotes = _members.value.mapNotNull { m ->
+            val session = m.sfuSessionId
+            if (m.userId == uid || m.transport != "sfu" || session == null) null
+            else SfuRemote(m.userId, session, if (stage && !m.stageSpeaker) emptyList() else m.sfuTracks)
+        }
+        scope.launch { runCatching { seat.sync(remotes) } }
+    }
+
+    /**
+     * A lost link (a lift, wifi to mobile data) gets five seconds to recover
+     * by itself, then a fresh seat.
+     */
+    private fun watchSfu(seat: SfuSeat, state: PeerConnection.PeerConnectionState, room: VoiceRoom) {
+        sfuWatch?.cancel()
+        sfuWatch = null
+        if (state != PeerConnection.PeerConnectionState.FAILED && state != PeerConnection.PeerConnectionState.DISCONNECTED) return
+        sfuWatch = scope.launch {
+            if (state == PeerConnection.PeerConnectionState.DISCONNECTED) delay(5_000)
+            while (_room.value == room && sfu === seat && !seat.isConnected) {
+                val mic = audioTrack ?: return@launch
+                val fresh = makeSeat(room) ?: return@launch
+                val servers = runCatching { turnService.iceServers() }.getOrElse { iceServers }
+                val opened = withTimeoutOrNull(10_000) { runCatching { fresh.start(mic, servers) }.isSuccess } == true
+                if (_room.value != room || sfu !== seat) { fresh.close(); return@launch }
+                if (!opened || !fresh.isSendingMic) {
+                    fresh.close()
+                    delay(4_000)
+                    continue
+                }
+                seat.close()
+                sfu = fresh
+                val camera = _localCamera.value
+                val tracks = if (camera == null) null else runCatching { fresh.setTrack(SfuTrackName.Camera, camera) }.getOrNull()
+                publishTracks(room, tracks ?: listOf("audio"))
+                syncSfu()
+                return@launch
+            }
+        }
+    }
+
+    /** One thing someone was sending stopped arriving. */
+    private fun detach(remoteId: String, lane: MeshLane) {
+        when (lane) {
+            MeshLane.Audio -> { remoteAudio.remove(remoteId); _connectedPeers.value -= remoteId }
+            MeshLane.ScreenAudio -> screenAudio.remove(remoteId)
+            MeshLane.Camera -> {
+                val watcher = frameWatchers.remove("$remoteId:camera")
+                val track = cameraTracks.remove(remoteId)
+                if (watcher != null) runCatching { track?.removeSink(watcher) }
+                _liveCameras.value -= remoteId
+            }
+            MeshLane.Screen -> {
+                val watcher = frameWatchers.remove("$remoteId:screen")
+                val track = screenTracks.remove(remoteId)
+                if (watcher != null) runCatching { track?.removeSink(watcher) }
+                _liveScreens.value -= remoteId
+            }
+        }
+    }
+
     // MARK: - Presence
 
     private suspend fun syncMuteState() {
@@ -1103,6 +1277,7 @@ class VoiceSession(
 
         val wasSpeaker = canSpeak
         _members.value = loaded
+        syncSfu()
 
         val stage = _stage.value ?: return
         val uid = userId ?: return
@@ -1193,6 +1368,11 @@ class VoiceSession(
         val now = System.currentTimeMillis()
         for (member in _members.value) {
             if (member.userId == uid) continue
+            if (viaSfu(member.userId)) {
+                // Moved onto the voice server: the direct link is spare.
+                peers.remove(member.userId)?.close()
+                continue
+            }
             val peer = peers[member.userId]
             if (peer != null) {
                 val stuck = peer.connectionState != PeerConnection.PeerConnectionState.CONNECTED &&
@@ -1219,6 +1399,11 @@ class VoiceSession(
             val inbound = runCatching { peer.inboundAudioLevel() }.getOrDefault(0.0)
             if (inbound > 0.04 && heard(remoteId)) next += remoteId
             if (transmitting) mine = maxOf(mine, runCatching { peer.outboundAudioLevel() }.getOrDefault(0.0))
+        }
+        sfu?.let { seat ->
+            val (myLevel, others) = runCatching { seat.audioLevels() }.getOrDefault(0.0 to emptyMap())
+            for ((remoteId, level) in others) if (level > 0.04 && heard(remoteId)) next += remoteId
+            if (transmitting) mine = maxOf(mine, myLevel)
         }
         if (mine > 0.04) next += uid
         if (next != _speaking.value) _speaking.value = next
@@ -1260,7 +1445,18 @@ class VoiceSession(
 
     companion object {
         private const val PRESENCE_COLUMNS =
-            "channel_id,user_id,muted,deafened,stage_speaker,stage_invited,stage_hand_raised_at"
+            "channel_id,user_id,muted,deafened,stage_speaker,stage_invited,stage_hand_raised_at," +
+                "transport,sfu_session_id,sfu_tracks,joined_at"
+
+        /**
+         * The room's order: anyone sharing a screen or camera first, then by
+         * who has been here longest. Nobody moves unless someone joins, leaves
+         * or starts or stops a video.
+         */
+        fun ordered(members: List<VoiceMember>): List<VoiceMember> = members.sortedWith(
+            compareByDescending<VoiceMember> { m -> m.sfuTracks.any { it == "camera" || it == "screen" } }
+                .thenBy { it.joinedAt }.thenBy { it.userId },
+        )
 
         /** Who is in a voice channel, for the lobby and the channel list too. */
         suspend fun fetchMembers(channelId: String): List<VoiceMember> =
@@ -1285,14 +1481,7 @@ class VoiceSession(
                 }.decodeList<PresenceRow>()
             val profiles = runCatching { Database.profiles(rows.map { it.userId }.distinct()) }.getOrDefault(emptyMap())
             return rows.groupBy { it.channelId }.mapValues { (_, list) ->
-                list.map {
-                    VoiceMember(
-                        userId = it.userId, profile = profiles[it.userId],
-                        muted = it.muted ?: false, deafened = it.deafened ?: false,
-                        stageSpeaker = it.stageSpeaker ?: false, stageInvited = it.stageInvited ?: false,
-                        handRaisedAt = it.handRaisedAt,
-                    )
-                }
+                ordered(list.map { it.member(profiles[it.userId]) })
             }
         }
 

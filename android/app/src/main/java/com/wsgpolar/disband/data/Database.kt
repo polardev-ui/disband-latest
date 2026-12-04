@@ -188,7 +188,7 @@ object Database {
                     eq("channel_id", channelId)
                     before?.let { lt("created_at", it) }
                 }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(limit.toLong())
             }
             .decodeList<Message>()
@@ -437,7 +437,7 @@ object Database {
                     eq("thread_id", threadId)
                     before?.let { lt("created_at", it) }
                 }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(limit.toLong())
             }
             .decodeList<DmMessage>()
@@ -509,7 +509,7 @@ object Database {
                     eq("group_id", groupId)
                     before?.let { lt("created_at", it) }
                 }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(limit.toLong())
             }
             .decodeList<GroupMessage>()
@@ -926,7 +926,7 @@ object Database {
         return client.from("notifications")
             .select(Columns.ALL) {
                 filter { eq("user_id", currentUserId) }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(50)
             }
             .decodeList()
@@ -966,7 +966,7 @@ object Database {
                     eq("user_id", userId)
                     if (before != null) lt("created_at", before)
                 }
-                order("created_at", Order.DESCENDING)
+                newestFirst()
                 limit(limit.toLong())
             }
             .decodeList()

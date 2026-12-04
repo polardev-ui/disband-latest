@@ -5,7 +5,6 @@ import SwiftUI
 struct SpaceGuildTagView: View {
     let server: Server
 
-    @Environment(\.dismiss) private var dismiss
     @State private var existing: GuildTag?
     @State private var tag = ""
     @State private var icon: GuildTagIcon = .star
@@ -44,16 +43,15 @@ struct SpaceGuildTagView: View {
     }
 
     var body: some View {
-        Form {
+        AppForm {
             if !unlocked {
-                Section {
+                AppSection {
                     LevelLockView(count: catalystCount) { showCatalysts = true }
-                } header: { Text("Guild tag") }
-                .listRowBackground(Brand.surface)
+                }
             } else if loading {
-                Section { ProgressView() } .listRowBackground(Brand.surface)
+                AppSection { ProgressView() }
             } else {
-                Section("Tag design") {
+                AppSection("Tag design") {
                     HStack {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Tag").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted)
@@ -80,105 +78,96 @@ struct SpaceGuildTagView: View {
                         }
                     }
 
-                    Text("Icon").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted).padding(.top, 4)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                        ForEach(GuildTagIcon.allCases) { candidate in
-                            Button {
-                                icon = candidate
-                                notice = nil
-                                removeArmed = false
-                            } label: {
-                                PixelGuildIcon(icon: candidate, color: Color(hexString: normalizedColor) ?? Brand.accent, size: 24)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(candidate == icon ? Brand.accent.opacity(0.16) : Brand.elevated,
-                                                in: RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(candidate == icon ? Brand.accent : Color.clear, lineWidth: 2))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Icon").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                            ForEach(GuildTagIcon.allCases) { candidate in
+                                Button {
+                                    icon = candidate
+                                    notice = nil
+                                    removeArmed = false
+                                } label: {
+                                    PixelGuildIcon(icon: candidate, color: Color(hexString: normalizedColor) ?? Brand.accent, size: 24)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .background(candidate == icon ? Brand.accent.opacity(0.16) : Brand.elevated,
+                                                    in: RoundedRectangle(cornerRadius: 8))
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(candidate == icon ? Brand.accent : Color.clear, lineWidth: 2))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(candidate.label)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(candidate.label)
                         }
                     }
 
-                    Text("Colour").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted).padding(.top, 4)
-                    HStack(spacing: 8) {
-                        ForEach(presetColors, id: \.self) { choice in
-                            Button {
-                                color = choice
-                                notice = nil
-                                removeArmed = false
-                            } label: {
-                                Circle()
-                                    .fill(Color(hexString: choice) ?? Brand.accent)
-                                    .frame(width: 30, height: 30)
-                                    .overlay(Circle().stroke(.white, lineWidth: normalizedColor == choice ? 3 : 0))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Colour").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted)
+                        HStack(spacing: 8) {
+                            ForEach(presetColors, id: \.self) { choice in
+                                Button {
+                                    color = choice
+                                    notice = nil
+                                    removeArmed = false
+                                } label: {
+                                    Circle()
+                                        .fill(Color(hexString: choice) ?? Brand.accent)
+                                        .frame(width: 30, height: 30)
+                                        .overlay(Circle().stroke(.white, lineWidth: normalizedColor == choice ? 3 : 0))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                            ColorPicker("", selection: Binding(
+                                get: { Color(hexString: normalizedColor) ?? Brand.accent },
+                                set: { newColor in
+                                    if let hex = newColor.guildTagHex { color = hex }
+                                }
+                            ), supportsOpacity: false)
+                            .labelsHidden()
                         }
-                        ColorPicker("", selection: Binding(
-                            get: { Color(hexString: normalizedColor) ?? Brand.accent },
-                            set: { newColor in
-                                if let hex = newColor.guildTagHex { color = hex }
-                            }
-                        ), supportsOpacity: false)
-                        .labelsHidden()
                     }
 
-                    Toggle("Private tag", isOn: $isPrivate)
-                        .onChange(of: isPrivate) { _, _ in notice = nil; removeArmed = false }
-                    Text("People can still wear the tag, but tapping it says this space is private instead of showing the space's profile.")
-                        .font(.caption2).foregroundStyle(Brand.textMuted)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Private tag", isOn: $isPrivate)
+                            .onChange(of: isPrivate) { _, _ in notice = nil; removeArmed = false }
+                        Text("People can still wear the tag, but tapping it says this space is private instead of showing the space's profile.")
+                            .font(.caption).foregroundStyle(Brand.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .listRowBackground(Brand.surface)
 
-                if let error {
-                    Section {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote).foregroundStyle(Brand.dnd)
-                    }.listRowBackground(Brand.surface)
-                }
+                FormError(text: error)
                 if let notice {
-                    Section {
+                    AppSection {
                         Text(notice).font(.footnote).foregroundStyle(Brand.online)
-                    }.listRowBackground(Brand.surface)
-                }
-
-                Section {
-                    HStack {
-                        if existing != nil {
-                            Button(removeArmed ? "Click again to remove" : "Remove tag") {
-                                if removeArmed { Task { await remove() } }
-                                else { removeArmed = true; notice = nil }
-                            }
-                            .foregroundStyle(Brand.dnd)
-                            .disabled(saving)
-                        }
-                        Spacer()
-                        Button {
-                            Task { await save() }
-                        } label: {
-                            if saving { ProgressView() } else { Text(existing == nil ? "Create tag" : "Save changes") }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Brand.accent)
-                        .disabled(saving || !dirty || tagProblem != nil)
                     }
-                } footer: {
-                    if let problem = tagProblem { Text(problem).foregroundStyle(Brand.dnd) }
                 }
-                .listRowBackground(Brand.surface)
 
-                Section {
-                    Text("Anyone who is a member of \(server.name) can wear this tag. Only one tag can be worn at a time. If you change the tag, icon or colour later, everyone wearing it will need to put it on again.")
-                        .font(.footnote).foregroundStyle(Brand.textMuted)
-                } footer: { EmptyView() }
-                .listRowBackground(Brand.surface)
+                FormError(text: dirty ? tagProblem : nil)
+                if existing != nil {
+                    AppSection {
+                        Button(removeArmed ? "Tap again to remove" : "Remove tag", role: .destructive) {
+                            if removeArmed { Task { await remove() } }
+                            else { removeArmed = true; notice = nil }
+                        }
+                        .disabled(saving)
+                    }
+                }
+
+                Text("Anyone who is a member of \(server.name) can wear this tag. Only one tag can be worn at a time. If you change the tag, icon or colour later, everyone wearing it will need to put it on again.")
+                    .font(.footnote).foregroundStyle(Brand.textMuted)
+                    .padding(.horizontal, 4)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Guild tag")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        .toolbar {
+            BarItem(placement: .confirmationAction) {
+                if unlocked && !loading {
+                    ConfirmButton(existing == nil ? "Create tag" : "Save changes", busy: saving) { Task { await save() } }
+                        .disabled(!dirty || tagProblem != nil)
+                }
+            }
+        }
         .task { await load() }
         .sheet(isPresented: $showCatalysts) {
             CatalystSheet(serverId: server.id, serverName: server.name)
@@ -261,7 +250,7 @@ private struct LevelLockView: View {
                 }
             }
             Button("Boost this space") { onBoost() }
-                .buttonStyle(.borderedProminent).tint(Brand.accent)
+                .buttonStyle(AppButtonStyle())
             Text("Eight icons, any colour").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted).padding(.top, 4)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 8), spacing: 6) {
                 ForEach(GuildTagIcon.allCases) { icon in

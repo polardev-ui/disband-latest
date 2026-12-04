@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.chat
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -175,7 +176,7 @@ private fun OptionField(option: BotCommandOption, value: String, onChange: (Stri
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(Squircle)
                             .background(if (on) palette.accent.copy(alpha = 0.15f) else palette.surface)
                             .clickable { onChange(if (on) "" else v) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),

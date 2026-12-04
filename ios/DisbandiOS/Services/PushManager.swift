@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         print("APNs registration failed: \(error.localizedDescription)")
     }
 
-    /// Show banners in the foreground — except for the conversation already on
+    /// Show a banner in the foreground — except for the conversation already on
     /// screen. Being interrupted by a banner for the message you are watching
     /// arrive is pure noise; the badge still updates so nothing is lost.
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -54,7 +54,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let source = notification.request.content.userInfo["source"] as? String
         if ActiveChat.shared.isShowing(source) { return [] }
         if PushManager.shared.doNotDisturb { return [] }
-        return [.banner, .sound, .badge]
+        // Our own card instead of the system's banner.
+        let content = notification.request.content
+        let (title, body) = (content.title, content.body)
+        await MainActor.run { MessageBanner.shared.show(title: title, body: body, source: source) }
+        return [.sound, .badge, .list]
     }
 
     /// The notification was tapped. Without this the app simply came forward

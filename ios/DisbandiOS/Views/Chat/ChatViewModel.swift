@@ -39,15 +39,29 @@ final class ChatViewModel {
     var currentUserId: String?
     var currentUserProfile: Profile?
 
-    private var profileCache: [String: Profile] = [:]
-    private var channel: RealtimeChannelV2?
-    private var listenTask: Task<Void, Never>?
-    private var deleteChannel: RealtimeChannelV2?
-    private var deleteTask: Task<Void, Never>?
-    private var reactionChannel: RealtimeChannelV2?
-    private var reactionTask: Task<Void, Never>?
-    private var reactionDeleteChannel: RealtimeChannelV2?
-    private var reactionDeleteTask: Task<Void, Never>?
+    @ObservationIgnored private var profileCache: [String: Profile] = [:]
+    /*
+     Whether what's on screen runs unbroken to the newest message.
+
+     It doesn't while a saved copy waits to be brought up to date, or after the
+     app was in the background. Live messages still arrive then and go at the
+     bottom, so there can be a hole above them: until a page has loaded the list
+     isn't saved, and pages from before the hole aren't joined on to it.
+     */
+    @ObservationIgnored private var upToDate = false
+    /// The newest message in the unbroken part.
+    @ObservationIgnored private var unbrokenTo: String?
+    @ObservationIgnored private var refreshing = false
+    /// Deleted while a page that still had them was on its way.
+    @ObservationIgnored private var deletedIds: Set<String> = []
+    /// Everything the database reports about this conversation (new, edited
+    /// and deleted messages, reactions) over one channel. It used to be four,
+    /// each with its own join to wait for.
+    private var changes: RealtimeChannelV2?
+    private var changeTasks: [Task<Void, Never>] = []
+    /// Which message each loaded reaction belongs to: a deleted reaction
+    /// arrives as its id alone.
+    @ObservationIgnored private var reactionOwners: [String: String] = [:]
     /// The database trigger's broadcast of each new message (see
     /// `subscribeBroadcast`), and the catch-up check that backs both feeds up.
     private var broadcastChannel: RealtimeChannelV2?
@@ -82,9 +96,15 @@ final class ChatViewModel {
         // iOS drops the socket while the app is in the background, and the
         // channels joined before that never came back, so new messages
         // stopped arriving until the chat was reopened. Join again.
-        if listenTask != nil {
+        if changes != nil {
             stop()
-            await subscribeAll()
+            upToDate = false
+            // The page doesn't wait for the socket: it has what was missed.
+            async let live: Void = subscribeAll()
+            await load()
+            await loadReactions()
+            await live
+            return
         }
         await load()
         await loadReactions()
@@ -106,6 +126,8 @@ final class ChatViewModel {
             messages = saved
             loading = false
         }
+        upToDate = false
+        unbrokenTo = messages.last(where: { !$0.pending })?.createdAt
         // Subscribe while the first page loads. The five realtime channels
         // and the page don't depend on each other, and doing them one after
         // another was most of the time a conversation took to settle.
@@ -118,15 +140,13 @@ final class ChatViewModel {
     }
 
     private func subscribeAll() async {
-        async let inserts: Void = subscribe()
+        // The safety net runs from the start, not once every join has answered.
+        startCatchUp()
         async let broadcasts: Void = subscribeBroadcast()
-        async let deletes: Void = subscribeDeletes()
-        async let reacts: Void = subscribeReactions()
-        async let reactionDeletes: Void = subscribeReactionDeletes()
+        async let database: Void = subscribeChanges()
         async let selfDm: Void = detectSelfDm()
         async let typing: Void = subscribeTyping()
-        _ = await (inserts, broadcasts, deletes, reacts, reactionDeletes, selfDm, typing)
-        startCatchUp()
+        _ = await (broadcasts, database, selfDm, typing)
     }
 
     private var typingTopic: String? {
@@ -201,28 +221,24 @@ final class ChatViewModel {
     }
 
     private func cacheNow() {
+        guard upToDate else { return }
         ChatCache.shared.store(source.cacheKey, messages: messages, reactions: reactions)
     }
 
     func stop() {
-        listenTask?.cancel()
-        deleteTask?.cancel()
-        reactionTask?.cancel()
-        reactionDeleteTask?.cancel()
+        changeTasks.forEach { $0.cancel() }
+        changeTasks = []
         broadcastTask?.cancel()
         catchUpTask?.cancel()
         catchUpTask = nil
         typingTask?.cancel()
         for task in typingTimers.values { task.cancel() }
         typingTimers = [:]
-        let ch = channel, dc = deleteChannel, rc = reactionChannel, rdc = reactionDeleteChannel, tc = typingChannel
-        let bc = broadcastChannel
-        channel = nil; deleteChannel = nil; reactionChannel = nil; reactionDeleteChannel = nil; typingChannel = nil
+        let live = changes, tc = typingChannel, bc = broadcastChannel
+        changes = nil
+        typingChannel = nil
         broadcastChannel = nil
-        Task {
-            await ch?.unsubscribe(); await dc?.unsubscribe(); await rc?.unsubscribe()
-            await rdc?.unsubscribe()
-        }
+        Task { await live?.leave() }
         // These two reuse a topic per conversation, so reopening the chat
         // (or coming back to the foreground) must wait for them to go.
         RealtimeTopics.release(tc)
@@ -312,6 +328,8 @@ final class ChatViewModel {
     }
 
     func load() async {
+        refreshing = true
+        defer { refreshing = false }
         loading = messages.isEmpty   // only spin when there's nothing to show
         loadError = nil
         do {
@@ -336,7 +354,11 @@ final class ChatViewModel {
             let loadedIds = Set(loaded.map(\.id))
             let oldestFresh = loaded.first?.createdAt
             let olderPages: [DisplayMessage]
-            if let oldestFresh {
+            // More than a page may have been sent since: what's on screen then
+            // ends before this page begins, and joining the two would hide
+            // everything in between. Scrolling up loads it again in order.
+            let joins = loaded.count < Self.pageSize || (unbrokenTo ?? "") >= (oldestFresh ?? "")
+            if let oldestFresh, joins {
                 olderPages = messages.filter { old in
                     !old.pending && !loadedIds.contains(old.id) && old.createdAt < oldestFresh
                 }
@@ -345,20 +367,10 @@ final class ChatViewModel {
                 // not that the cache should keep showing deleted history.
                 olderPages = []
             }
-            /*
-             Bring in the newest pictures whose shape isn't known yet, so the
-             page arrives at its final height. Only when nothing is on screen
-             (a cached copy is already showing otherwise), only pictures never
-             measured, and for a short while: this used to download up to 40
-             full images and hold the first paint for 1.5 seconds on every
-             open of a conversation with photos.
-             */
+            // Pictures whose shape isn't known yet, in the background: the list
+            // keeps its place when one turns out taller than expected.
             let unmeasured = Self.imageUrls(in: loaded.suffix(30)).filter { MediaSize.shared.aspect(for: $0) == nil }
-            if messages.isEmpty, !unmeasured.isEmpty {
-                await MediaSize.prefetch(unmeasured, timeout: .milliseconds(350))
-            } else if !unmeasured.isEmpty {
-                Task { await MediaSize.prefetch(unmeasured) }
-            }
+            if !unmeasured.isEmpty { Task { await MediaSize.prefetch(unmeasured) } }
             /*
              Messages that arrived after this page was read. A reload that
              starts just before your send is saved and finishes just after
@@ -374,7 +386,16 @@ final class ChatViewModel {
                       let when = RelativeTime.date(from: m.createdAt) else { return false }
                 return when >= cutoff
             }
-            messages = olderPages + loaded + arrivedSince + stillPending
+            let localIds = Dictionary(messages.compactMap { m in m.localId.map { (m.id, $0) } },
+                                      uniquingKeysWith: { _, new in new })
+            let page = localIds.isEmpty ? loaded : loaded.map { m in
+                var m = m
+                m.localId = localIds[m.id]
+                return m
+            }
+            messages = olderPages + page.filter { !deletedIds.contains($0.id) } + arrivedSince + stillPending
+            upToDate = true
+            unbrokenTo = messages.last(where: { !$0.pending })?.createdAt
             // If the newest page was full there is probably another one
             // above it. A cached older page also means more may exist above
             // that, so keep the sentinel available until a short page proves
@@ -423,16 +444,30 @@ final class ChatViewModel {
         await dispatch(content: trimmed, attachment: nil, replyToId: replyToId, authorId: authorId)
     }
 
-    /// Send a space sticker. It lives only in the `attachments` array, as on the web.
+    /// Send a sticker. It lives only in the `attachments` array, as on the web.
     func sendSticker(id: String, name: String, replyToId: String? = nil, authorId: String) async {
+        let sticker = StoredAttachment(url: id, key: nil, type: .sticker, name: name, size: nil)
+        let waiting = DisplayMessage(
+            id: "optimistic-\(UUID().uuidString)", authorId: authorId, author: currentUserProfile,
+            content: "", attachmentUrl: nil, attachmentType: nil, attachments: [sticker],
+            replyToId: replyToId, createdAt: ISO8601DateFormatter().string(from: Date()),
+            editedAt: nil, pending: true)
+        messages.append(waiting)
         do {
-            _ = try await DatabaseService.sendMessageWithAttachments(
+            let saved = try await DatabaseService.sendMessageWithAttachments(
                 source: source, authorId: authorId, content: "",
-                attachments: [StoredAttachment(url: id, key: nil, type: .sticker, name: name, size: nil)],
-                replyToId: replyToId)
-            await load()
+                attachments: [sticker], replyToId: replyToId)
+            if messages.contains(where: { $0.id == saved }) {
+                messages.removeAll { $0.id == waiting.id }
+            } else if let i = messages.firstIndex(where: { $0.id == waiting.id }) {
+                messages[i].localId = waiting.id
+                messages[i].id = saved
+                messages[i].pending = false
+            }
+            cacheNow()
         } catch {
-            loadError = error.localizedDescription
+            messages.removeAll { $0.id == waiting.id }
+            sendError = Self.friendlySendError(error)
         }
     }
 
@@ -490,7 +525,7 @@ final class ChatViewModel {
             )
         } catch {
             messages.removeAll { $0.id == placeholderId }
-            loadError = error.localizedDescription
+            sendError = Self.friendlySendError(error)
         }
     }
 
@@ -566,7 +601,7 @@ final class ChatViewModel {
         messages.removeAll { $0.id == placeholderId }
 
         guard !uploaded.isEmpty else {
-            loadError = failure?.localizedDescription ?? "Couldn't upload those images."
+            sendError = failure?.localizedDescription ?? "Couldn't upload those images."
             return
         }
 
@@ -577,10 +612,10 @@ final class ChatViewModel {
                 attachments: uploaded, replyToId: replyToId)
             await load()
             if failure != nil {
-                loadError = "Sent \(uploaded.count) of \(items.count) — the rest didn't upload."
+                sendError = "Sent \(uploaded.count) of \(items.count). The rest didn't upload."
             }
         } catch {
-            loadError = error.localizedDescription
+            sendError = Self.friendlySendError(error)
         }
     }
 
@@ -625,7 +660,7 @@ final class ChatViewModel {
             )
         } catch {
             messages.removeAll { $0.id == placeholderId }
-            loadError = error.localizedDescription
+            sendError = Self.friendlySendError(error)
         }
     }
 
@@ -699,6 +734,7 @@ final class ChatViewModel {
                 messages.removeAll { $0.id == optimistic.id }
                 cacheNow()
             } else if let index = messages.firstIndex(where: { $0.id == optimistic.id }) {
+                messages[index].localId = messages[index].listId
                 messages[index].id = messageId
                 messages[index].pending = false
                 cacheNow()
@@ -753,6 +789,8 @@ final class ChatViewModel {
             return rows
         }
 
+        if replacing { reactionOwners = [:] }
+        for r in all { reactionOwners[r.id] = r.messageId }
         let grouped = summarizeAll(all)
         if replacing {
             reactions = grouped
@@ -789,7 +827,7 @@ final class ChatViewModel {
                 messages[i].content = message.content
                 messages[i].editedAt = message.editedAt
             }
-            loadError = error.localizedDescription
+            sendError = Self.friendlySendError(error)
         }
     }
 
@@ -800,10 +838,11 @@ final class ChatViewModel {
             case .dm: try await DatabaseService.deleteDmMessage(id: message.id)
             case .group: try await DatabaseService.deleteGroupMessage(id: message.id)
             }
+            deletedIds.insert(message.id)
             messages.removeAll { $0.id == message.id }
             cacheNow()
         } catch {
-            loadError = error.localizedDescription
+            sendError = Self.friendlySendError(error)
         }
     }
 
@@ -857,58 +896,77 @@ final class ChatViewModel {
         }
     }
 
-    private func subscribeDeletes() async {
-        // No filter: see RealtimeService.observeDeletes. A filtered delete
-        // subscription silently misses every event because the old row only
-        // carries its primary key.
-        let (ch, stream) = await RealtimeService.observeDeletes(
-            table: source.realtimeTable, filter: nil
-        )
-        deleteChannel = ch
-        deleteTask = Task { [weak self] in
-            for await id in stream {
-                await self?.handleDelete(id)
-            }
-        }
+    /// New, edited and deleted messages, and reactions, from the database.
+    private func subscribeChanges() async {
+        let ch = SupabaseManager.client.channel("chat:\(source.contextType):\(UUID().uuidString.prefix(8))")
+        let table = source.realtimeTable
+        let inserts = ch.postgresChange(InsertAction.self, schema: "public", table: table, filter: source.realtimeFilter)
+        let edits = ch.postgresChange(UpdateAction.self, schema: "public", table: table, filter: source.realtimeFilter)
+        // No filter on deletes: the old row only carries its primary key, so
+        // a filtered subscription silently misses every one.
+        let deletes = ch.postgresChange(DeleteAction.self, schema: "public", table: table)
+        let reacted = ch.postgresChange(InsertAction.self, schema: "public", table: "message_reactions",
+                                        filter: "context_type=eq.\(source.contextType)")
+        let unreacted = ch.postgresChange(DeleteAction.self, schema: "public", table: "message_reactions")
+        changes = ch
+        changeTasks = [
+            Task { [weak self] in
+                let decoder = JSONDecoder()
+                for await change in inserts {
+                    if let row = try? change.decodeRecord(decoder: decoder) as RawMessageRow { self?.handleInsert(row) }
+                }
+            },
+            Task { [weak self] in
+                let decoder = JSONDecoder()
+                for await change in edits {
+                    if let row = try? change.decodeRecord(decoder: decoder) as RawMessageRow { self?.handleEdit(row) }
+                }
+            },
+            Task { [weak self] in
+                for await change in deletes {
+                    if case let .string(id) = change.oldRecord["id"] { self?.handleDelete(id) }
+                }
+            },
+            Task { [weak self] in
+                let decoder = JSONDecoder()
+                for await change in reacted {
+                    guard let self, let r = try? change.decodeRecord(decoder: decoder) as MessageReaction else { continue }
+                    self.reactionOwners[r.id] = r.messageId
+                    // Only the message that changed.
+                    if self.messages.contains(where: { $0.id == r.messageId }) {
+                        await self.loadReactions(for: [r.messageId], replacing: false)
+                    }
+                }
+            },
+            Task { [weak self] in
+                for await change in unreacted {
+                    // Every removed reaction on Disband arrives here. This
+                    // used to reload the whole conversation's for each one.
+                    guard let self, case let .string(id) = change.oldRecord["id"],
+                          let messageId = self.reactionOwners.removeValue(forKey: id) else { continue }
+                    await self.loadReactions(for: [messageId], replacing: false)
+                }
+            },
+        ]
+        await ch.subscribe()
+    }
+
+    /// Someone edited a message (or a bot changed its own).
+    private func handleEdit(_ row: RawMessageRow) {
+        guard let index = messages.firstIndex(where: { $0.id == row.id }) else { return }
+        var next = DisplayMessage(row, author: messages[index].author)
+        next.localId = messages[index].localId
+        guard next != messages[index] else { return }
+        messages[index] = next
+        cacheNow()
     }
 
     private func handleDelete(_ id: String) {
+        deletedIds.insert(id)
         guard messages.contains(where: { $0.id == id }) else { return }
         messages.removeAll { $0.id == id }
         reactions.removeValue(forKey: id)
         cacheNow()
-    }
-
-    private func subscribeReactions() async {
-        let (ch, stream) = await RealtimeService.observeInserts(
-            table: "message_reactions",
-            filter: "context_type=eq.\(source.contextType)",
-            as: MessageReaction.self)
-        reactionChannel = ch
-        reactionTask = Task { [weak self] in
-            for await r in stream {
-                guard let self else { continue }
-                // Only the message that changed.
-                if self.messages.contains(where: { $0.id == r.messageId }) {
-                    await self.loadReactions(for: [r.messageId], replacing: false)
-                }
-            }
-        }
-    }
-
-    private func subscribeReactionDeletes() async {
-        // RLS only exposes a deleted reaction's primary key, not its message,
-        // so a filtered subscription would silently miss every event. Reload
-        // the visible reactions instead; removals are rare.
-        let (ch, stream) = await RealtimeService.observeDeletes(
-            table: "message_reactions", filter: nil)
-        reactionDeleteChannel = ch
-        reactionDeleteTask = Task { [weak self] in
-            for await _ in stream {
-                guard let self else { continue }
-                await self.loadReactions()
-            }
-        }
     }
 
     // MARK: - Realtime
@@ -956,7 +1014,7 @@ final class ChatViewModel {
                    self.profileCache[profile.id] == nil {
                     self.profileCache[profile.id] = profile
                 }
-                await self.handleInsert(row)
+                self.handleInsert(row)
             }
         }
     }
@@ -967,7 +1025,10 @@ final class ChatViewModel {
         catchUpTask?.cancel()
         catchUpTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(4))
+                // Often while the live feed is down or still connecting, seldom
+                // once it is up.
+                let connected = self?.broadcastChannel?.status == .subscribed
+                try? await Task.sleep(for: .seconds(connected ? 10 : 3))
                 guard let self, !Task.isCancelled else { return }
                 guard UIApplication.shared.applicationState == .active, !self.loading else { continue }
                 await self.catchUp()
@@ -976,16 +1037,41 @@ final class ChatViewModel {
     }
 
     private func catchUp() async {
+        guard !refreshing else { return }
+        // The first page failed, or the list was left behind: load it properly.
+        guard upToDate else {
+            await load()
+            if upToDate { await loadReactions() }
+            return
+        }
         guard let fetched = try? await fetchMessages(limit: 20), !fetched.isEmpty else { return }
+        // Edits the live feed missed.
+        for m in fetched {
+            guard let i = messages.firstIndex(where: { $0.id == m.id }),
+                  messages[i].content != m.content || messages[i].editedAt != m.editedAt else { continue }
+            var next = m
+            next.localId = messages[i].localId
+            messages[i] = next
+        }
         let known = Set(messages.map(\.id))
-        let newestShown = messages.last(where: { !$0.pending })?.createdAt ?? ""
-        let missing = fetched.filter { !known.contains($0.id) && $0.createdAt >= newestShown }
+        // Anything in this stretch that isn't on screen, wherever it belongs: a
+        // message the feeds dropped can be older than ones they delivered.
+        let missing = fetched.filter { !known.contains($0.id) && !deletedIds.contains($0.id) }
         guard !missing.isEmpty else { return }
+        // Nothing in common: more was missed than this short check brings back.
+        if missing.count == fetched.count, fetched.count >= 20 {
+            upToDate = false
+            await load()
+            await loadReactions()
+            return
+        }
         for m in missing {
             if let a = m.author { profileCache[a.id] = a }
             // An optimistic row the server has now saved: confirm it in place.
             if let idx = messages.firstIndex(where: { $0.pending && matches($0, m) }) {
-                messages[idx] = m
+                var saved = m
+                saved.localId = messages[idx].listId
+                messages[idx] = saved
                 continue
             }
             if m.authorId != currentUserId, case .channel(let channelId, _) = source {
@@ -1004,21 +1090,7 @@ final class ChatViewModel {
         await loadReactions(for: missing.map(\.id), replacing: false)
     }
 
-    private func subscribe() async {
-        let (ch, stream) = await RealtimeService.observeInserts(
-            table: source.realtimeTable,
-            filter: source.realtimeFilter,
-            as: RawMessageRow.self
-        )
-        channel = ch
-        listenTask = Task { [weak self] in
-            for await row in stream {
-                await self?.handleInsert(row)
-            }
-        }
-    }
-
-    private func handleInsert(_ row: RawMessageRow) async {
+    private func handleInsert(_ row: RawMessageRow) {
         guard !messages.contains(where: { $0.id == row.id }) else { return }
 
         // Keep the server's read cursor level with what is on screen. It was
@@ -1044,50 +1116,44 @@ final class ChatViewModel {
             }
         }
 
-        let author = await resolveProfile(row.authorId)
-        // The send may have promoted its own row while the profile loaded.
-        if row.authorId == currentUserId, messages.contains(where: { $0.id == row.id }) == false,
-           let idx = messages.firstIndex(where: {
-               $0.pending && $0.authorId == row.authorId
-                   && $0.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                       == (row.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-           }) {
-            messages[idx].id = row.id
-            messages[idx].pending = false
-        }
-        var message = DisplayMessage(
-            id: row.id, authorId: row.authorId, author: author,
-            content: row.content ?? "", attachmentUrl: row.attachmentUrl,
-            attachmentType: row.attachmentType, replyToId: row.replyToId,
-            createdAt: row.createdAt, editedAt: row.editedAt,
-            mentions: row.mentions
-        )
-        message.mentionEveryone = row.mentionEveryone ?? false
-        message.embeds = row.embeds ?? []
-        message.webhook = row.webhook
-        message.components = row.components?.items ?? []
-        message.interaction = row.interaction?.value
-        // Already here under its real id — the send promoted it before the
-        // echo arrived, which is the normal order. Refresh it rather than
-        // appending a duplicate.
-        if let idx = messages.firstIndex(where: { $0.id == message.id }) {
-            messages[idx] = message
-            cacheNow()
-            return
-        }
-        // Echo beat the insert's reply: still an optimistic row to confirm.
+        // Shown at once. Waiting for the author's profile or the picture's
+        // size held up every message behind this one, so a busy channel fell
+        // further and further behind.
+        let author = profileCache[row.authorId] ?? ProfileLive.shared.latest[row.authorId]
+        var message = DisplayMessage(row, author: author)
+
+        // My own message's echo, ahead of the insert's answer: confirm the
+        // waiting row in place. The server trims and tidies the text.
         if let idx = messages.firstIndex(where: {
-            $0.pending && $0.authorId == message.authorId && $0.content == message.content
+            $0.pending && $0.uploadProgress == nil && $0.authorId == row.authorId
+                && $0.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    == message.content.trimmingCharacters(in: .whitespacesAndNewlines)
                 && ($0.attachmentUrl ?? "") == (message.attachmentUrl ?? "")
+                && ($0.attachments.isEmpty || $0.attachments.first?.url == message.attachments.first?.url)
         }) {
+            message.localId = messages[idx].listId
             messages[idx] = message
             cacheNow()
             return
         }
-        await MediaSize.prefetch(Self.imageUrls(in: [message]), timeout: .milliseconds(1200))
-        guard !messages.contains(where: { $0.id == message.id }) else { return }
-        messages.append(message)
+        // The two feeds can deliver neighbours in either order.
+        let at = messages.lastIndex { !$0.pending && $0.createdAt <= message.createdAt }.map { $0 + 1 }
+            ?? (messages.allSatisfy(\.pending) ? 0 : messages.count)
+        messages.insert(message, at: at)
+        if upToDate { unbrokenTo = messages.last(where: { !$0.pending })?.createdAt }
         cacheNow()
+
+        let pictures = Self.imageUrls(in: [message])
+        if !pictures.isEmpty { Task { await MediaSize.prefetch(pictures) } }
+        if author == nil {
+            Task {
+                guard let found = await resolveProfile(row.authorId) else { return }
+                for i in messages.indices where messages[i].authorId == row.authorId && messages[i].author == nil {
+                    messages[i].author = found
+                }
+                cacheNow()
+            }
+        }
     }
 
     /// Image and GIF addresses in these messages, for `MediaSize.prefetch`.

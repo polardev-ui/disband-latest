@@ -26,6 +26,8 @@ struct MessageComposer: View {
 
     @State private var focused = false
     @State private var emojiRequest = 0
+    /// The message is taller than the box, so dragging in it scrolls.
+    @State private var scrolls = false
 
     private var canSend: Bool {
         hasAttachments || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -41,7 +43,7 @@ struct MessageComposer: View {
             // pasted. One line sits on the buttons' centre; more lines grow
             // upward past them.
             ComposerTextView(text: $text, focused: $focused, onPasteImages: onPasteImages,
-                             emojiRequest: emojiRequest)
+                             emojiRequest: emojiRequest, scrolls: $scrolls)
                 .frame(minHeight: ComposerTextView.minHeight)
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
@@ -69,7 +71,7 @@ struct MessageComposer: View {
                     }
                     gifButton.transition(.opacity)
                     if let onExpressions {
-                        iconButton("square.on.square", label: "Stickers and custom emoji", action: onExpressions)
+                        iconButton("sparkles.rectangle.stack", label: "Stickers and custom emoji", action: onExpressions)
                             .transition(.opacity)
                     }
                     emojiButton
@@ -88,12 +90,12 @@ struct MessageComposer: View {
         .padding(.horizontal, 12)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        // Swiping down on the composer dismisses the keyboard (the iOS
-        // "keyboard grab" gesture). Only when it's actually up.
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 12)
+        // Swiping down on a short message puts the keyboard away. A long one
+        // scrolls instead: this used to take the drag, so it never did.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 14)
                 .onEnded { value in
-                    if value.translation.height > 30 { focused = false }
+                    if !scrolls, value.translation.height > 30 { focused = false }
                 }
         )
     }
@@ -103,14 +105,10 @@ struct MessageComposer: View {
     /// A plain +, as on Discord. 44pt wide and the bar's full height, so
     /// it's easy to hit.
     private var attachButton: some View {
-        Menu {
+        DrawerMenu {
             Button { onPhoto() } label: { Label("Photos", systemImage: "photo.on.rectangle") }
-            Button { onGif() } label: { Label("GIF", systemImage: "sparkles") }
             if let onPoll {
                 Button { onPoll() } label: { Label("Poll", systemImage: "chart.bar.xaxis") }
-            }
-            if let onGift {
-                Button { onGift() } label: { Label("Gift", systemImage: "gift") }
             }
         } label: {
             ZStack {

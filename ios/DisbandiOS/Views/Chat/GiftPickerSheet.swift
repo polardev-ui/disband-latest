@@ -63,13 +63,13 @@ struct GiftPickerSheet: View {
             }
             .background(Brand.background)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                BarItem(placement: .topBarTrailing) {
+                    CloseButton { dismiss() }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task { await load() }
     }
@@ -141,7 +141,7 @@ struct GiftPickerSheet: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .frame(height: 32)
-                            .background(Brand.accent, in: Capsule())
+                            .background(Brand.accent, in: Squircle())
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)

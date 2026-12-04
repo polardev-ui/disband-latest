@@ -66,15 +66,17 @@ struct ForumView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
         }
-        .background(Brand.surfaceRaised)
+        .background(Brand.background)
         .refreshable { await load() }
+        .solidNavigationBar()
         .navigationTitle(forum.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            BarItem(placement: .topBarTrailing) {
                 Button { composing = true } label: {
-                    Label("New post", systemImage: "square.and.pencil")
+                    BarIcon(symbol: "square.and.pencil")
                 }
+                .accessibilityLabel("New post")
             }
         }
         .sheet(isPresented: $composing) {
@@ -82,7 +84,7 @@ struct ForumView: View {
                 composing = false
                 Task { await load() }
             }
-            .presentationDetents([.large])
+            .sheetDetents([.large])
         }
         .task { await load() }
     }
@@ -112,7 +114,7 @@ struct ForumView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Brand.textSecondary)
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Brand.surfaceRaised, in: Capsule())
+                            .background(Brand.surfaceRaised, in: Squircle())
                     }
                 }
             }
@@ -165,30 +167,22 @@ struct NewForumPostSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Title") {
+            AppForm {
+                AppSection("Title") {
                     TextField("What's it about?", text: $title)
                 }
-                Section("Message") {
+                AppSection("Message") {
                     TextField("Say more…", text: $content, axis: .vertical)
                         .lineLimit(4...12)
                 }
-                if let error {
-                    Section { Text(error).foregroundStyle(Brand.dnd) }
-                }
+                FormError(text: error)
             }
-            .scrollContentBackground(.hidden)
-            .background(Brand.surfaceRaised)
             .navigationTitle("New post")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if posting {
-                        ProgressView()
-                    } else {
-                        Button("Post") { Task { await post() } }.disabled(!ready)
-                    }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Post", busy: posting) { Task { await post() } }.disabled(!ready)
                 }
             }
         }

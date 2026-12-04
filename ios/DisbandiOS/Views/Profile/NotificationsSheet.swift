@@ -32,29 +32,27 @@ struct NotificationsSheet: View {
                         systemImage: "bell"
                     )
                 } else {
-                    List {
-                        ForEach(items) { item in
-                            Button { open(item) } label: { row(item) }
-                                .listRowBackground(Brand.surface)
+                    AppForm {
+                        AppSection {
+                            ForEach(items) { item in
+                                Button { open(item) } label: { row(item) }
+                            }
                         }
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
                 }
             }
-            .background(Brand.surface)
+            .background(Brand.background)
             .navigationTitle("Notifications")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                BarItem(placement: .cancellationAction) {
+                    CloseButton { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                BarItem(placement: .confirmationAction) {
                     // Only offered when there is something to clear, so the
                     // button is never a no-op that looks broken.
                     if items.contains(where: { !$0.read }) {
-                        Button(clearing ? "Clearing…" : "Clear") { clearAll() }
-                            .disabled(clearing)
+                        ConfirmButton("Mark all as read", busy: clearing) { clearAll() }
                     }
                 }
             }
@@ -77,10 +75,12 @@ struct NotificationsSheet: View {
                 Text(item.title)
                     .font(.subheadline.weight(item.read ? .regular : .semibold))
                     .foregroundStyle(Brand.textPrimary)
+                    .multilineTextAlignment(.leading)
                 if let body = item.body, !body.isEmpty {
                     Text(body)
                         .font(.footnote)
                         .foregroundStyle(Brand.textSecondary)
+                        .multilineTextAlignment(.leading)
                         .lineLimit(3)
                 }
                 if let created = item.createdAt {
@@ -91,8 +91,6 @@ struct NotificationsSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
     }
 
     private func load() async {

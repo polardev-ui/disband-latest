@@ -7,15 +7,16 @@ import SwiftUI
 /// avatar with its status dot rather than a generic person glyph. Unread
 /// counts sit on the icons as red badges.
 ///
-/// It looks like it floats, but it takes its own space below the content
-/// (the shell stacks it under the screens), so nothing ever scrolls behind
-/// it — that is what the old glass capsule got wrong. A short fade above it
+/// It has a solid base, so nothing shows through it, and a short fade above
 /// lets lists run into it softly instead of stopping at a hard edge.
 struct FloatingDock: View {
     @Binding var selection: ShellDestination
     var badges: [ShellDestination: Int] = [:]
     /// The tab you're already on was tapped again: go back to its start.
     var onReselect: (ShellDestination) -> Void = { _ in }
+
+    /// What it covers above the home indicator.
+    static let height: CGFloat = 54
 
     @Environment(AppState.self) private var app
     @Environment(PresenceService.self) private var presence
@@ -36,11 +37,11 @@ struct FloatingDock: View {
         .background {
             // Lifted with the raised colour: on AMOLED the plain surface is
             // a hair off the black background and the pill disappeared.
-            Capsule(style: .continuous)
+            Squircle()
                 .fill(Brand.surface)
-                .overlay(Capsule(style: .continuous).fill(Brand.elevated.opacity(0.55)))
+                .overlay(Squircle().fill(Brand.elevated.opacity(0.55)))
                 .overlay(
-                    Capsule(style: .continuous)
+                    Squircle()
                         .strokeBorder(
                             LinearGradient(colors: [Color.white.opacity(0.14), Color.white.opacity(0.03)],
                                            startPoint: .top, endPoint: .bottom),
@@ -104,15 +105,15 @@ struct FloatingDock: View {
             .frame(maxWidth: active ? nil : .infinity)
             .background {
                 if active {
-                    Capsule(style: .continuous)
+                    Squircle()
                         .fill(LinearGradient(colors: [Brand.accent, Brand.accentSoft],
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                        .overlay(Squircle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
                         .shadow(color: Brand.accent.opacity(0.45), radius: 10, y: 3)
                         .matchedGeometryEffect(id: "pill", in: pill)
                 }
             }
-            .contentShape(Capsule())
+            .contentShape(Squircle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
         .layoutPriority(active ? 1 : 0)
@@ -142,8 +143,8 @@ struct FloatingDock: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
                 .frame(minWidth: 17, minHeight: 17)
-                .background(Brand.dnd, in: Capsule())
-                .overlay(Capsule().strokeBorder(Brand.surface, lineWidth: 2))
+                .background(Brand.dnd, in: Squircle())
+                .overlay(Squircle().strokeBorder(Brand.surface, lineWidth: 2))
                 .offset(x: 10, y: -7)
                 .transition(.scale.combined(with: .opacity))
         }

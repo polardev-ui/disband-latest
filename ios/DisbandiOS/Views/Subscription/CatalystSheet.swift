@@ -84,15 +84,15 @@ struct CatalystSheet: View {
             .navigationTitle("Catalysts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                BarItem(placement: .cancellationAction) {
+                    CloseButton { dismiss() }
                 }
             }
             .task {
                 await store.loadProducts()
                 await reloadCount()
             }
-            .alert(
+            .dialog(
                 "Purchase",
                 isPresented: Binding(
                     get: { store.errorMessage != nil },
@@ -131,8 +131,8 @@ struct CatalystSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.2))
-                            Capsule().fill(.white).frame(width: max(8, geo.size.width * progress))
+                            Squircle().fill(.white.opacity(0.2))
+                            Squircle().fill(.white).frame(width: max(8, geo.size.width * progress))
                         }
                     }
                     .frame(height: 8)
@@ -205,7 +205,7 @@ struct CatalystSheet: View {
                         .disabled(quantity >= 10)
                     }
                     .foregroundStyle(Brand.textPrimary)
-                    .background(Brand.elevated, in: Capsule())
+                    .background(Brand.elevated, in: Squircle())
                     .animation(Motion.quick, value: quantity)
                 }
 

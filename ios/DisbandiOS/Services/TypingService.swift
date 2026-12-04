@@ -49,7 +49,9 @@ enum TypingService {
     /// after typing once, you stopped seeing anyone else type.
     static func send(topic: String, userId: String, name: String, via: RealtimeChannelV2? = nil) async {
         let payload = Payload(userId: userId, name: name)
-        if let via, via.status == .subscribed {
+        // A watch still joining sends over HTTP instead. Opening the topic
+        // again here would return that same channel and then remove it.
+        if let via {
             try? await via.broadcast(event: "typing", message: payload)
             return
         }

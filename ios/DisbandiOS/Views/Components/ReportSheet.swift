@@ -87,7 +87,7 @@ struct ReportSheet: View {
                         Text("Our safety team will take a look. You won't be told who reviewed it.")
                             .font(.subheadline).foregroundStyle(Brand.textMuted)
                             .multilineTextAlignment(.center)
-                        Button("Done") { dismiss() }.buttonStyle(.borderedProminent).padding(.top, 6)
+                        Button("Done") { dismiss() }.buttonStyle(AppButtonStyle()).padding(.top, 6)
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -100,27 +100,24 @@ struct ReportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !sent {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        if sending { ProgressView() } else {
-                            Button("Send") { Task { await submit() } }.disabled(reason == nil)
-                        }
+                    BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                    BarItem(placement: .confirmationAction) {
+                        ConfirmButton("Send", busy: sending) { Task { await submit() } }.disabled(reason == nil)
                     }
                 }
             }
         }
-        .presentationDetents([.large])
+        .sheetDetents([.large])
     }
 
     private var form: some View {
-        List {
+        AppForm {
             if case .message(_, _, let preview) = target, !preview.isEmpty {
-                Section("Message") {
+                AppSection("Message") {
                     Text(preview).font(.subheadline).foregroundStyle(Brand.textSecondary).lineLimit(4)
-                        .listRowBackground(Brand.surface)
                 }
             }
-            Section("What's wrong?") {
+            AppSection("What's wrong?") {
                 ForEach(reasons) { option in
                     Button { reason = option.id } label: {
                         HStack(alignment: .top, spacing: 10) {
@@ -132,25 +129,19 @@ struct ReportSheet: View {
                             }
                         }
                     }
-                    .listRowBackground(Brand.surface)
                 }
             }
-            Section {
+            AppSection {
                 TextField("Anything else we should know? (optional)", text: $details, axis: .vertical)
                     .lineLimit(3...6)
                     .onChange(of: details) { _, value in
                         if value.count > Self.maxDetails { details = String(value.prefix(Self.maxDetails)) }
                     }
-                    .listRowBackground(Brand.surface)
             } footer: {
                 Text("Reports are private. The person you report isn't told who sent it.")
             }
-            if let error {
-                Text(error).font(.footnote).foregroundStyle(Brand.dnd).listRowBackground(Color.clear)
-            }
+            FormError(text: error)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
     }
 
     private func submit() async {

@@ -352,7 +352,7 @@ fun MembersSheet(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = {
                         kicking = true
                         kickError = null
@@ -376,7 +376,7 @@ fun MembersSheet(
                 ) { Text(if (kicking) "Removing…" else "Remove", color = Brand.dnd) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = { kickTarget = null },
                     enabled = !kicking,
                 ) { Text("Cancel") }
@@ -475,7 +475,7 @@ fun ServerOverflowSheet(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = {
                         leaving = true
                         leaveError = null
@@ -502,7 +502,7 @@ fun ServerOverflowSheet(
                 ) { Text(if (leaving) "Leaving…" else "Leave", color = Brand.dnd) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = { confirmLeave = false },
                     enabled = !leaving,
                 ) { Text("Cancel") }

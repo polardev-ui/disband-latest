@@ -20,6 +20,7 @@ struct ReactionDetailSheet: View {
     @Environment(AppState.self) private var app: AppState?
     @Environment(PresenceService.self) private var presence: PresenceService?
     @State private var profiles: [String: Profile] = [:]
+    @State private var openProfile: Profile?
 
     private var current: ReactionSummary? {
         reactions.first { $0.emoji == selected } ?? reactions.first
@@ -43,7 +44,7 @@ struct ReactionDetailSheet: View {
                                     .background(
                                         reaction.emoji == selected
                                             ? Brand.accent.opacity(0.25) : Brand.elevated,
-                                        in: .capsule,
+                                        in: Squircle(),
                                     )
                                     .foregroundStyle(Brand.textPrimary)
                                 }
@@ -60,11 +61,7 @@ struct ReactionDetailSheet: View {
                     HStack(spacing: 10) {
                         if let profile = profiles[userId] {
                             // Tap through to their profile.
-                            NavigationLink {
-                                ProfileDetailView(profile: profile,
-                                                  viewerId: app?.currentUserId,
-                                                  presence: presence ?? app?.presence)
-                            } label: {
+                            Button { openProfile = profile } label: {
                                 HStack(spacing: 10) {
                                     AvatarView(url: profile.avatarUrl, name: profile.name, size: 32)
                                     VStack(alignment: .leading, spacing: 1) {
@@ -75,14 +72,18 @@ struct ReactionDetailSheet: View {
                                             .font(.caption)
                                             .foregroundStyle(Brand.textMuted)
                                     }
+                                    Spacer(minLength: 0)
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         } else {
                             Circle().fill(Brand.elevated).frame(width: 32, height: 32)
                             Text("Loading…").font(.subheadline).foregroundStyle(Brand.textMuted)
                         }
                     }
-                    .listRowBackground(Brand.surface)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -91,8 +92,11 @@ struct ReactionDetailSheet: View {
             .navigationTitle(current.map { "\($0.count) \($0.count == 1 ? "reaction" : "reactions")" } ?? "Reactions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                BarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
             }
+        }
+        .sheet(item: $openProfile) {
+            ProfileDetailView(profile: $0, viewerId: app?.currentUserId, presence: presence ?? app?.presence)
         }
         .task(id: selected) {
             // One batched lookup, not one per row.

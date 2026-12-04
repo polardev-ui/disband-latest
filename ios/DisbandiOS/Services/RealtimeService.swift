@@ -5,7 +5,7 @@ import Realtime
 /// Live Postgres-change subscriptions over Supabase Realtime v2.
 ///
 /// Usage: hold the returned `RealtimeChannelV2` and iterate the stream; cancel
-/// the iterating task and call `await channel.unsubscribe()` when done.
+/// the iterating task and call `await channel.leave()` when done.
 enum RealtimeService {
     private static var client: SupabaseClient { SupabaseManager.client }
 
@@ -94,6 +94,24 @@ enum RealtimeService {
             continuation.onTermination = { _ in task.cancel() }
         }
         return (channel, stream)
+    }
+}
+
+extension RealtimeChannelV2 {
+    /**
+     Leaves the channel for good.
+
+     `unsubscribe()` alone isn't enough. The client forgets a channel only when
+     the server confirms it has closed, which never comes if the socket is
+     already down (every return from the background) or the join was still in
+     flight (a chat opened and closed quickly). Those channels stayed listed
+     and were all joined again on the next reconnect, a few more each time,
+     until the server refused every join ("Too many channels") and nothing
+     arrived live any more.
+     */
+    func leave() async {
+        await unsubscribe()
+        await SupabaseManager.client.removeChannel(self)
     }
 }
 

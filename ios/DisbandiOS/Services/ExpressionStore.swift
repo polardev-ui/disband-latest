@@ -58,6 +58,11 @@ final class ExpressionStore: ObservableObject {
     /// Decoded emoji images, for drawing inline in message text.
     @Published private(set) var images: [String: UIImage] = [:]
 
+    /// Favourite stickers (newest first) follow the account; recents stay on this phone.
+    @Published private(set) var favourites: [String] = []
+    @Published private(set) var recent: [String] = []
+    private var prefsUser: String?
+
     private var missingEmoji = Set<String>()
     private var missingStickers = Set<String>()
     private var pendingEmoji = Set<String>()
@@ -101,6 +106,58 @@ final class ExpressionStore: ObservableObject {
         } catch {
             // Offline or signed out: try again next time.
         }
+    }
+
+    // MARK: - Favourite and recent stickers
+
+    private struct FavouritesRow: Codable {
+        let userId: String
+        let favouriteStickers: [String]?
+        enum CodingKeys: String, CodingKey { case userId = "user_id"; case favouriteStickers = "favourite_stickers" }
+    }
+
+    /// Shows what this phone remembers at once, then the account's own list.
+    func loadStickerPrefs() async {
+        guard let uid = client.auth.currentUser?.id.uuidString.lowercased() else { return }
+        if prefsUser != uid {
+            prefsUser = uid
+            favourites = UserDefaults.standard.stringArray(forKey: "stickers.favourites.\(uid)") ?? []
+            recent = UserDefaults.standard.stringArray(forKey: "stickers.recent.\(uid)") ?? []
+        }
+        let rows: [FavouritesRow]? = try? await client.from("user_appearance")
+            .select("user_id, favourite_stickers").eq("user_id", value: uid).execute().value
+        guard let rows, prefsUser == uid else { return }
+        if let saved = rows.first?.favouriteStickers {
+            favourites = saved
+            UserDefaults.standard.set(saved, forKey: "stickers.favourites.\(uid)")
+        } else if !favourites.isEmpty {
+            await saveFavourites()
+        }
+    }
+
+    func toggleFavourite(_ id: String) {
+        if let i = favourites.firstIndex(of: id) { favourites.remove(at: i) } else { favourites.insert(id, at: 0) }
+        favourites = Array(favourites.prefix(200))
+        if let uid = prefsUser { UserDefaults.standard.set(favourites, forKey: "stickers.favourites.\(uid)") }
+        Task { await saveFavourites() }
+    }
+
+    func recordUse(_ id: String) {
+        recent = Array(([id] + recent.filter { $0 != id }).prefix(12))
+        if let uid = prefsUser { UserDefaults.standard.set(recent, forKey: "stickers.recent.\(uid)") }
+    }
+
+    private func saveFavourites() async {
+        guard let uid = prefsUser else { return }
+        // Not saved (offline, say): they're still on this phone.
+        _ = try? await client.from("user_appearance")
+            .upsert(FavouritesRow(userId: uid, favouriteStickers: favourites), onConflict: "user_id").execute()
+    }
+
+    /// A small still picture for the picker. Drawing twenty animations at
+    /// once kept the phone too busy to notice a tap.
+    static func still(_ sticker: SpaceSticker) -> String {
+        sticker.serverId.hasPrefix("builtin:") ? sticker.url.replacingOccurrences(of: ".webp", with: "-still.webp") : sticker.url
     }
 
     /// Sticker packs every build ships with, as on the web (`BUILT_IN_PACKS` in

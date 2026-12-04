@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.chat
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +73,7 @@ fun ConversationToolsButton(ctx: ChatContext) {
     var sheet by remember { mutableStateOf<String?>(null) }
     Box {
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(palette.elevated)
+            Modifier.size(48.dp).clip(Squircle).background(palette.elevated)
                 .clickable(role = Role.Button, onClickLabel = "More") { menu = true },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = palette.textPrimary, modifier = Modifier.size(20.dp)) }

@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.components
 
+import com.wsgpolar.disband.core.Squircle
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,9 +75,9 @@ fun ProfileBadges(userId: String, modifier: Modifier = Modifier) {
                 } else {
                     Box(
                         tap
-                            .clip(CircleShape)
+                            .clip(Squircle)
                             .background(tint.copy(alpha = 0.18f))
-                            .border(1.dp, tint.copy(alpha = 0.45f), CircleShape)
+                            .border(1.dp, tint.copy(alpha = 0.45f), Squircle)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(badge.def.name, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)

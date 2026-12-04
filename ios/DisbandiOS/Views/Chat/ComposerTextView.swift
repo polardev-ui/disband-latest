@@ -15,6 +15,7 @@ struct ComposerTextView: UIViewRepresentable {
     /// Bumped by the composer's emoji button: opens the keyboard on its
     /// emoji page.
     var emojiRequest: Int = 0
+    @Binding var scrolls: Bool
     /// Insets that put one line on the composer's centre.
     static let verticalInset: CGFloat = 15
     static let minHeight: CGFloat = 52
@@ -64,9 +65,13 @@ struct ComposerTextView: UIViewRepresentable {
         let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         let lineHeight = uiView.font?.lineHeight ?? 20
         let cap = lineHeight * CGFloat(maxLines) + uiView.textContainerInset.top + uiView.textContainerInset.bottom
-        let scrolls = fit.height > cap
-        if uiView.isScrollEnabled != scrolls {
-            DispatchQueue.main.async { uiView.isScrollEnabled = scrolls }
+        let tall = fit.height > cap
+        if uiView.isScrollEnabled != tall || scrolls != tall {
+            DispatchQueue.main.async {
+                uiView.isScrollEnabled = tall
+                if scrolls != tall { scrolls = tall }
+                if tall { uiView.scrollRangeToVisible(uiView.selectedRange) }
+            }
         }
         return CGSize(width: width, height: max(Self.minHeight, min(fit.height, cap)))
     }

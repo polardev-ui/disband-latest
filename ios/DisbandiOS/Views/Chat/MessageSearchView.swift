@@ -129,50 +129,38 @@ struct MessageSearchView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            AppForm {
+                AppSection {
                     if case .channel = source, serverId != nil {
                         Toggle("This channel only", isOn: $channelOnly)
-                            .listRowBackground(Brand.surface)
                     }
-                    Picker("Sort", selection: $sort) {
-                        Text("Newest").tag("newest")
-                        Text("Oldest").tag("oldest")
-                        Text("Most relevant").tag("relevance")
-                    }
-                    .listRowBackground(Brand.surface)
+                    ChoiceRow(title: "Sort", selection: $sort,
+                              options: [("newest", "Newest"), ("oldest", "Oldest"), ("relevance", "Most relevant")])
                 } footer: {
                     Text("Combine filters with words, like from:alex has:image cats. Also mentions:, before:, after: and during: (YYYY-MM-DD).")
                 }
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(Brand.dnd).listRowBackground(Color.clear)
-                }
+                FormError(text: error)
                 if loading && results.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                    ProgressView().frame(maxWidth: .infinity)
                 } else if searched && results.isEmpty {
-                    Text("No results.").foregroundStyle(Brand.textMuted).listRowBackground(Color.clear)
+                    Text("No results.").foregroundStyle(Brand.textMuted)
                 }
                 if !results.isEmpty {
-                    Section("\(total) result\(total == 1 ? "" : "s")") {
+                    AppSection("\(total) result\(total == 1 ? "" : "s")") {
                         ForEach(results) { hit in
                             Button {
                                 onOpen(hit, channelNames[hit.containerId])
                                 dismiss()
                             } label: { row(hit) }
-                            .listRowBackground(Brand.surface)
                         }
                         if results.count < total {
                             Button(loading ? "Loading…" : "Show more") { Task { await run(page: page + 1) } }
                                 .disabled(loading)
-                                .listRowBackground(Brand.surface)
                         }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search messages")
+            .searchBar($query, prompt: "Search messages")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .onSubmit(of: .search) { Task { await run(page: 1) } }
@@ -180,7 +168,7 @@ struct MessageSearchView: View {
             .onChange(of: channelOnly) { if searched { Task { await run(page: 1) } } }
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { BarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
         }
     }
 

@@ -61,6 +61,12 @@ struct VoiceMember: Identifiable, Hashable {
     var stageSpeaker = false
     var stageInvited = false
     var handRaisedAt: String?
+    /// Oldest first is the room's order everywhere (see `VoiceSession.ordered`).
+    var joinedAt = ""
+    /// "sfu" when they're on the voice server, with what they send through it.
+    var transport: String?
+    var sfuSessionId: String?
+    var sfuTracks: [String] = []
     var id: String { userId }
     var handRaised: Bool { handRaisedAt != nil }
     var name: String { profile?.name ?? "Someone" }
@@ -92,9 +98,12 @@ enum VoicePhase: Equatable {
     case connected
 }
 
-/// Server voice channels and group calls on iOS, interoperating with the web's
-/// full-mesh WebRTC (one peer connection per other participant, signaled over
-/// Supabase Realtime broadcasts).
+/// Server voice channels and group calls on iOS.
+///
+/// **Server voice goes through the voice server** (`SfuSeat`), like the web:
+/// one connection carries the whole room, so everyone is audible as soon as
+/// this phone connects. Direct peer connections remain for group calls, for
+/// people on app versions without it, and as the fallback if it's unreachable.
 ///
 /// **Who offers.** Whoever joins sends an offer to everyone already there;
 /// people already in the room only answer. That is exactly the group-call
@@ -176,6 +185,9 @@ final class VoiceSession {
     @ObservationIgnored private var capturer: RTCCameraVideoCapturer?
     @ObservationIgnored private var iceServers: [RTCIceServer] = []
 
+    /// Our seat on the voice server, when this room uses it.
+    @ObservationIgnored private var sfu: SfuSeat?
+    @ObservationIgnored private var sfuWatch: Task<Void, Never>?
     @ObservationIgnored private var peers: [String: MeshPeer] = [:]
     @ObservationIgnored private var remoteAudio: [String: RTCAudioTrack] = [:]
     /// Each sharer's screen sound (the web's fourth lane), apart from their mic.
@@ -265,19 +277,25 @@ final class VoiceSession {
         let mic = factory.audioTrack(withTrackId: "mic-\(UUID().uuidString.prefix(8))")
         mic.isEnabled = transmitting
         audioTrack = mic
-        iceServers = await TurnService.shared.iceServers()
+        async let servers = TurnService.shared.iceServers()
+        async let relay = room.isGroup ? false : SfuSeat.available()
+        iceServers = await servers
+        let useSfu = await relay
 
         do {
             // Subscribe before announcing presence: existing members offer as
             // soon as they see the new row, and an offer sent before we are
             // listening is lost.
             try await subscribeSignals(for: room)
-            try await writePresence(joining: true)
+            try await writePresence(joining: true, sfu: useSfu)
         } catch {
             self.error = "Couldn't join \(room.title). Check your connection and try again."
             await leave()
             return
         }
+        guard self.room == room else { return }
+        if useSfu { await openSfu(in: room) }
+        guard self.room == room else { return }
 
         // Announce ourselves: the web re-reads the room on "hello" instead
         // of waiting for its change feed, so negotiation starts at once.
@@ -289,7 +307,7 @@ final class VoiceSession {
         if stage == nil { CallSounds.shared.playConnected() }
 
         await reloadMembers()
-        for member in members where member.userId != userId {
+        for member in members where member.userId != userId && !viaSfu(member.userId) {
             await offer(to: member.userId)
         }
         startLoops()
@@ -344,6 +362,10 @@ final class VoiceSession {
         // clean-up below used to come first, and when it stalled (a dropped
         // connection, a channel removal that never got its reply) the pill
         // stayed up and hanging up did nothing.
+        sfuWatch?.cancel()
+        sfuWatch = nil
+        sfu?.close()
+        sfu = nil
         for peer in peers.values { peer.close() }
         peers = [:]
         remoteAudio = [:]
@@ -433,6 +455,7 @@ final class VoiceSession {
         if cameraOn {
             stopCamera()
             for peer in peers.values { peer.setTrack(nil, on: .camera) }
+            sendThroughSfu(.camera, nil)
         } else if canSpeak {
             startCamera()
         }
@@ -466,7 +489,8 @@ final class VoiceSession {
 
         switch signal.type {
         case "offer":
-            guard let sdp = signal.sdp else { return }
+            // Both on the voice server: no direct connection is needed.
+            guard let sdp = signal.sdp, !viaSfu(signal.from) else { return }
             await handleOffer(from: signal.from, sdp: sdp, remoteIsNative: signal.client == MeshSignal.nativeClient)
         case "answer":
             guard let sdp = signal.sdp, let peer = peers[signal.from],
@@ -490,7 +514,11 @@ final class VoiceSession {
         case "screen":
             // Frames decide what is shown (see `sampleVideo`); the flag only
             // hides a stopped share at once and checks a started one arrives.
-            if signal.sharing == true {
+            if viaSfu(signal.from) {
+                // What they send is in their presence row, which is also
+                // what we receive by.
+                await reloadMembers()
+            } else if signal.sharing == true {
                 screenStarted(by: signal.from)
             } else {
                 screenHeals.removeValue(forKey: signal.from)?.cancel()
@@ -687,6 +715,134 @@ final class VoiceSession {
         }
     }
 
+    // MARK: - Voice server
+
+    /// Both of us are on the voice server, so we hear each other through it.
+    private func viaSfu(_ remoteId: String) -> Bool {
+        sfu != nil && members.first { $0.userId == remoteId }?.transport == "sfu"
+    }
+
+    /// Take a seat on the voice server. If that can't be done quickly, the
+    /// room carries on over direct connections.
+    private func openSfu(in room: VoiceRoom) async {
+        guard let seat = makeSeat(in: room), let audioTrack else { return }
+        let servers = iceServers
+        let opened = await withDeadline(seconds: 8) { try? await seat.start(mic: audioTrack, iceServers: servers) }
+        guard self.room == room else { seat.close(); return }
+        if opened, seat.connectionState != .closed, seat.isSendingMic {
+            sfu = seat
+            await publishTracks(["audio"], in: room)
+        } else {
+            seat.close()
+            struct Transport: Encodable { let transport: String }
+            _ = try? await client.from("voice_presence").update(Transport(transport: "mesh"))
+                .eq("channel_id", value: room.id).eq("user_id", value: userId ?? "").execute()
+        }
+    }
+
+    private func makeSeat(in room: VoiceRoom) -> SfuSeat? {
+        guard let factory else { return nil }
+        let seat = SfuSeat(channelId: room.id, factory: factory)
+        seat.onTrack = { [weak self] remoteId, name, track in
+            guard let self else { return }
+            self.attach(track, lane: name.lane, from: remoteId)
+            if name == .audio { self.connectedPeerIds.insert(remoteId) }
+        }
+        seat.onTrackGone = { [weak self] remoteId, name in self?.detach(name.lane, from: remoteId) }
+        seat.onState = { [weak self, weak seat] state in
+            guard let self, let seat, self.sfu === seat else { return }
+            self.watchSfu(seat, state, in: room)
+        }
+        return seat
+    }
+
+    /// Tell the room what I send, so they receive exactly that.
+    private func publishTracks(_ tracks: [String], in room: VoiceRoom) async {
+        struct Tracks: Encodable { let sfu_tracks: [String] }
+        _ = try? await client.from("voice_presence").update(Tracks(sfu_tracks: tracks))
+            .eq("channel_id", value: room.id).eq("user_id", value: userId ?? "").execute()
+    }
+
+    private func sendThroughSfu(_ name: SfuTrackName, _ track: RTCMediaStreamTrack?) {
+        guard let sfu, let room else { return }
+        Task {
+            guard let tracks = try? await sfu.setTrack(name, track), self.sfu === sfu else { return }
+            await publishTracks(tracks, in: room)
+        }
+    }
+
+    /// Receive from everyone on the voice server. On a stage, only speakers.
+    private func syncSfu() {
+        guard let sfu, let userId else { return }
+        let remotes = members.compactMap { member -> SfuRemote? in
+            guard member.userId != userId, member.transport == "sfu", let session = member.sfuSessionId else { return nil }
+            return SfuRemote(userId: member.userId, sessionId: session,
+                             tracks: stage != nil && !member.stageSpeaker ? [] : member.sfuTracks)
+        }
+        Task { try? await sfu.sync(remotes) }
+    }
+
+    /// A lost link (a lift, wifi to mobile data) gets five seconds to recover
+    /// by itself, then a fresh seat.
+    private func watchSfu(_ seat: SfuSeat, _ state: RTCPeerConnectionState, in room: VoiceRoom) {
+        sfuWatch?.cancel()
+        sfuWatch = nil
+        guard state == .failed || state == .disconnected else { return }
+        sfuWatch = Task { [weak self, weak seat] in
+            if state == .disconnected { try? await Task.sleep(for: .seconds(5)) }
+            while let self, let seat, !Task.isCancelled, self.room == room, self.sfu === seat,
+                  seat.connectionState != .connected {
+                guard let fresh = self.makeSeat(in: room), let audioTrack = self.audioTrack else { return }
+                let servers = await TurnService.shared.iceServers()
+                let opened = await self.withDeadline(seconds: 10) { try? await fresh.start(mic: audioTrack, iceServers: servers) }
+                guard !Task.isCancelled, self.room == room, self.sfu === seat else { fresh.close(); return }
+                guard opened, fresh.isSendingMic else {
+                    fresh.close()
+                    try? await Task.sleep(for: .seconds(4))
+                    continue
+                }
+                seat.close()
+                self.sfu = fresh
+                var tracks = ["audio"]
+                if let camera = self.localCameraTrack { tracks = (try? await fresh.setTrack(.camera, camera)) ?? tracks }
+                await self.publishTracks(tracks, in: room)
+                self.syncSfu()
+                return
+            }
+        }
+    }
+
+    /// One thing someone was sending stopped arriving.
+    private func detach(_ lane: MeshLane, from remoteId: String) {
+        switch lane {
+        case .audio:
+            remoteAudio[remoteId] = nil
+            connectedPeerIds.remove(remoteId)
+        case .screenAudio:
+            remoteScreenAudio[remoteId] = nil
+        case .camera:
+            cameraTracks[remoteId] = nil
+            frameWatchers["\(remoteId):camera"] = nil
+            liveCameras.remove(remoteId)
+        case .screen:
+            screenTracks[remoteId] = nil
+            frameWatchers["\(remoteId):screen"] = nil
+            liveScreens.remove(remoteId)
+        }
+    }
+
+    /// The room's order: anyone sharing a screen or camera first, then by who
+    /// has been here longest. Nobody moves unless someone joins, leaves or
+    /// starts or stops a video.
+    static func ordered(_ members: [VoiceMember]) -> [VoiceMember] {
+        members.sorted { a, b in
+            let va = a.sfuTracks.contains { $0 == "camera" || $0 == "screen" }
+            let vb = b.sfuTracks.contains { $0 == "camera" || $0 == "screen" }
+            if va != vb { return va }
+            return a.joinedAt == b.joinedAt ? a.userId < b.userId : a.joinedAt < b.joinedAt
+        }
+    }
+
     // MARK: - Presence
 
     private struct VoicePresenceRow: Codable {
@@ -699,23 +855,25 @@ final class VoiceSession {
         var stage_speaker: Bool? = nil
         var stage_invited: Bool? = nil
         var stage_hand_raised_at: String? = nil
-        /// Always "mesh" from this app (Cloudflare SFU is web-only). Sent
-        /// explicitly: the row is upserted, so a seat last used from the web
-        /// kept "sfu" and the web then tried to reach this phone through the
-        /// SFU, where it never is.
+        /// "sfu" or "mesh": how others reach this phone. Always sent on
+        /// joining, since the row is upserted and would otherwise keep
+        /// whatever the last device left there.
         var transport: String? = nil
+        var sfu_session_id: String? = nil
         var sfu_tracks: [String]? = nil
+        var joined_at: String? = nil
 
         func member(_ profile: Profile?) -> VoiceMember {
             VoiceMember(userId: user_id, profile: profile,
                         muted: muted ?? false, deafened: deafened ?? false,
                         stageSpeaker: stage_speaker ?? false, stageInvited: stage_invited ?? false,
-                        handRaisedAt: stage_hand_raised_at)
+                        handRaisedAt: stage_hand_raised_at, joinedAt: joined_at ?? "",
+                        transport: transport, sfuSessionId: sfu_session_id, sfuTracks: sfu_tracks ?? [])
         }
     }
 
     private static let presenceColumns =
-        "channel_id,user_id,muted,deafened,stage_speaker,stage_invited,stage_hand_raised_at"
+        "channel_id,user_id,muted,deafened,stage_speaker,stage_invited,stage_hand_raised_at,transport,sfu_session_id,sfu_tracks,joined_at"
 
     private struct GroupPresenceRow: Codable {
         let group_id: String
@@ -735,7 +893,7 @@ final class VoiceSession {
         }
     }
 
-    private func writePresence(joining: Bool) async throws {
+    private func writePresence(joining: Bool, sfu: Bool = false) async throws {
         guard let userId, let room else { return }
         switch room {
         case .channel(let id, _, _, _, _):
@@ -743,7 +901,7 @@ final class VoiceSession {
                 try await client.from("voice_presence")
                     .upsert(VoicePresenceRow(channel_id: id, user_id: userId,
                                              muted: micMuted, deafened: deafened,
-                                             transport: "mesh", sfu_tracks: []))
+                                             transport: sfu ? "sfu" : "mesh", sfu_tracks: []))
                     .execute()
             } else {
                 try await client.from("voice_presence").delete()
@@ -793,6 +951,7 @@ final class VoiceSession {
         ringingIds.subtract(now)
         let wasSpeaker = canSpeak
         members = loaded
+        syncSfu()
 
         if stage != nil, case .channel(let id, _, _, _, _) = room, let userId {
             if let fresh = await Self.fetchStage(channelId: id, userId: userId, moderator: stage?.isModerator),
@@ -918,9 +1077,9 @@ final class VoiceSession {
         case .channel(let id, _, _, _, _):
             let rows: [VoicePresenceRow] = try await client.from("voice_presence_live")
                 .select(presenceColumns)
-                .eq("channel_id", value: id).execute().value
+                .eq("channel_id", value: id).order("joined_at").execute().value
             let profiles = try await fetchProfiles(rows.map(\.user_id))
-            return rows.map { $0.member(profiles[$0.user_id]) }
+            return ordered(rows.map { $0.member(profiles[$0.user_id]) })
         case .group(let id, _, _):
             let rows: [GroupPresenceRow] = try await client.from("group_call_presence")
                 .select("group_id,user_id").eq("group_id", value: id).execute().value
@@ -936,13 +1095,13 @@ final class VoiceSession {
         let client = SupabaseManager.client
         guard let rows: [VoicePresenceRow] = try? await client.from("voice_presence_live")
             .select(presenceColumns)
-            .in("channel_id", values: channelIds).execute().value else { return [:] }
+            .in("channel_id", values: channelIds).order("joined_at").execute().value else { return [:] }
         let profiles = (try? await fetchProfiles(rows.map(\.user_id))) ?? [:]
         var byChannel: [String: [VoiceMember]] = [:]
         for row in rows {
             byChannel[row.channel_id, default: []].append(row.member(profiles[row.user_id]))
         }
-        return byChannel
+        return byChannel.mapValues(ordered)
     }
 
     private static func fetchProfiles(_ ids: [String]) async throws -> [String: Profile] {
@@ -1013,6 +1172,11 @@ final class VoiceSession {
     private func reconcile() async {
         guard let userId, phase == .connected else { return }
         for member in members where member.userId != userId {
+            if viaSfu(member.userId) {
+                // Moved onto the voice server: the direct link is spare.
+                peers.removeValue(forKey: member.userId)?.close()
+                continue
+            }
             if let peer = peers[member.userId] {
                 let stuck = peer.connectionState != .connected
                     && Date().timeIntervalSince(peer.createdAt) > 20
@@ -1041,6 +1205,11 @@ final class VoiceSession {
         for (remoteId, peer) in peers {
             if await peer.inboundAudioLevel() > 0.04 { next.insert(remoteId) }
             if !micMuted { mine = max(mine, await peer.outboundAudioLevel()) }
+        }
+        if let sfu {
+            let levels = await sfu.audioLevels()
+            for (remoteId, level) in levels.others where level > 0.04 { next.insert(remoteId) }
+            if !micMuted { mine = max(mine, levels.mine) }
         }
         if mine > 0.04 { next.insert(userId) }
         if next != speaking { speaking = next }
@@ -1163,6 +1332,7 @@ final class VoiceSession {
             DispatchQueue.main.async { self?.stopCamera() }
         }
         for peer in peers.values { peer.setTrack(track, on: .camera) }
+        sendThroughSfu(.camera, track)
     }
 
     private func stopCamera() {

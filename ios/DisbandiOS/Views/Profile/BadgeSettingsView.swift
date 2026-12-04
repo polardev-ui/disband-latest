@@ -17,51 +17,45 @@ struct BadgeSettingsView: View {
     @State private var error: String?
 
     var body: some View {
-        List {
+        AppForm {
             if loading {
-                HStack { Spacer(); ProgressView(); Spacer() }
-                    .listRowBackground(Color.clear)
-            } else if badges.isEmpty {
-                Section {
-                    Text("You don't have any badges yet.")
-                        .foregroundStyle(Brand.textMuted)
-                } footer: {
-                    Link("See every badge and how to get it", destination: AppConfig.webAppURL.appendingPathComponent("badges"))
-                }
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else {
-                Section {
+                AppSection {
+                    if badges.isEmpty {
+                        FormEmptyState(symbol: "rosette", title: "No badges yet")
+                    }
                     ForEach(badges, id: \.badge.id) { entry in
                         Toggle(isOn: binding(for: entry.badge.def.key)) {
                             HStack(spacing: 12) {
-                                BadgeIcon(key: entry.badge.def.key, color: entry.badge.def.color, size: 28)
+                                BadgeIcon(key: entry.badge.def.key, color: entry.badge.def.color, size: 24)
+                                    .frame(width: 42, height: 42)
+                                    .background(Brand.elevated, in: Squircle())
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.badge.def.name)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.system(size: 16, weight: .semibold))
                                         .foregroundStyle(Brand.textPrimary)
                                     Text(entry.badge.def.description)
-                                        .font(.caption)
+                                        .font(.system(size: 13))
                                         .foregroundStyle(Brand.textMuted)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
                         .disabled(busyKey == entry.badge.def.key)
-                        .listRowBackground(Brand.surface)
                     }
                 } footer: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Hidden badges stay yours. Turn them back on whenever you like.")
-                        Link("See every badge and how to get it", destination: AppConfig.webAppURL.appendingPathComponent("badges"))
+                    if !badges.isEmpty { Text("Hidden badges stay yours. Turn them back on whenever you like.") }
+                }
+                AppSection {
+                    Link(destination: AppConfig.webAppURL.appendingPathComponent("badges")) {
+                        Label("Every badge and how to get it", systemImage: "arrow.up.right")
                     }
                 }
             }
-            if let error {
-                Text(error).font(.footnote).foregroundStyle(Brand.dnd)
-                    .listRowBackground(Color.clear)
-            }
+            FormError(text: error)
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Badges")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }

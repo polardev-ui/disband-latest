@@ -116,7 +116,7 @@ struct StateView: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 18)
                         .frame(height: 40)
-                        .background(Brand.elevated, in: .capsule)
+                        .background(Brand.elevated, in: Squircle())
                         .foregroundStyle(Brand.textPrimary)
                     }
                     .buttonStyle(.plain)

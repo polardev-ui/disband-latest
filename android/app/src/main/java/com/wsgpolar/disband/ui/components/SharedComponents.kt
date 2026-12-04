@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.components
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -145,7 +146,7 @@ fun <T> CapsuleFilterBar(
             Box(
                 modifier = Modifier
                     .heightIn(min = 36.dp)
-                    .clip(CircleShape)
+                    .clip(Squircle)
                     .background(
                         if (isSelected) palette.accent
                         else palette.surface
@@ -153,7 +154,7 @@ fun <T> CapsuleFilterBar(
                     .border(
                         1.dp,
                         if (isSelected) Color.Transparent else palette.divider.copy(alpha = 0.4f),
-                        CircleShape,
+                        Squircle,
                     )
                     .clickable(role = Role.Tab, onClick = { onSelect(option) })
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -170,7 +171,7 @@ fun <T> CapsuleFilterBar(
                         Spacer(Modifier.width(6.dp))
                         Box(
                             Modifier
-                                .clip(CircleShape)
+                                .clip(Squircle)
                                 .background(
                                     if (isSelected) Color.White.copy(alpha = 0.25f)
                                     else Brand.dnd.copy(alpha = 0.15f)
@@ -233,7 +234,7 @@ fun CapsuleSearchField(
             unfocusedTextColor = palette.textPrimary,
             cursorColor = palette.accent,
         ),
-        shape = CircleShape,
+        shape = Squircle,
     )
 }
 
@@ -359,7 +360,7 @@ fun MessageComposer(
             onValueChange = onValueChange,
             placeholder = { Text(placeholder, color = palette.textMuted) },
             singleLine = true,
-            shape = CircleShape,
+            shape = Squircle,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
@@ -393,7 +394,7 @@ fun ReactionBar(
         reactions.forEach { reaction ->
             Box(
                 Modifier
-                    .clip(CircleShape)
+                    .clip(Squircle)
                     .background(
                         if (reaction.isPressed) palette.accent.copy(alpha = 0.2f)
                         else palette.elevated
@@ -401,7 +402,7 @@ fun ReactionBar(
                     .border(
                         1.dp,
                         if (reaction.isPressed) palette.accent else Color.Transparent,
-                        CircleShape,
+                        Squircle,
                     )
                     .clickable(role = Role.Button, onClick = { onToggle(reaction.emoji) })
                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -452,7 +453,7 @@ fun SpeakingPulse(
     Box(
         modifier
             .size(10.dp)
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(dotColor.copy(alpha = 0.35f * scale)),
         contentAlignment = Alignment.Center,
     ) {
@@ -504,7 +505,7 @@ fun EmptyState(
             Spacer(Modifier.height(8.dp))
             Box(
                 Modifier
-                    .clip(CircleShape)
+                    .clip(Squircle)
                     .background(palette.accent)
                     .clickable(role = Role.Button, onClick = onAction)
                     .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -532,8 +533,8 @@ fun ErrorState(
         Text(message, color = palette.textMuted, fontSize = 13.sp)
         Box(
             Modifier
-                .clip(CircleShape)
-                .border(1.dp, palette.divider, CircleShape)
+                .clip(Squircle)
+                .border(1.dp, palette.divider, Squircle)
                 .clickable(role = Role.Button, onClick = onRetry)
                 .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
