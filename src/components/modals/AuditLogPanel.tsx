@@ -6,7 +6,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchProfilesByIds } from "@/lib/fetch-profiles";
 import { displayName } from "@/lib/utils";
 import { Avatar } from "@/components/ui/Avatar";
-import { IconCrown, IconLeave, IconLink, IconLock, IconNotes, IconStar, IconTimer, IconTrash, IconVerified } from "@/components/icons";
+import { IconAlert, IconBot, IconCrown, IconHash, IconLeave, IconLink, IconLock, IconNotes, IconPlus, IconShield, IconStar, IconTimer, IconTrash, IconUserPlus, IconVerified } from "@/components/icons";
 import { EmptyState, enterStyle } from "@/components/modals/server-settings/ui";
 import type { Profile } from "@/lib/supabase/types";
 import { useI18n } from "@/contexts/I18nContext";
@@ -37,6 +37,18 @@ const ACTIONS: Record<string, { label: string; icon: ComponentType<{ size?: numb
   "space.partner_set": { label: "updated the Partner badge on", icon: IconStar, tone: "muted" },
   "space.verified_set": { label: "updated the Verified badge on", icon: IconVerified, tone: "muted" },
   "space.owner_transfer": { label: "handed ownership of the space to", icon: IconCrown, tone: "muted" },
+  "server.create": { label: "created the space", icon: IconPlus, tone: "muted" },
+  "server.join": { label: "joined", icon: IconUserPlus, tone: "muted" },
+  "server.raid_suspected": { label: "joined during a possible raid", icon: IconAlert, tone: "danger" },
+  "message.delete": { label: "deleted a message", icon: IconTrash, tone: "muted" },
+  "member.role_add": { label: "gave a role to", icon: IconShield, tone: "muted" },
+  "member.role_remove": { label: "took a role from", icon: IconShield, tone: "muted" },
+  "role.create": { label: "created the role", icon: IconShield, tone: "muted" },
+  "role.delete": { label: "deleted the role", icon: IconShield, tone: "danger" },
+  "channel.create": { label: "created the channel", icon: IconHash, tone: "muted" },
+  "channel.delete": { label: "deleted the channel", icon: IconHash, tone: "danger" },
+  "channel.permissions": { label: "changed a channel's permissions", icon: IconHash, tone: "muted" },
+  "bot.invite.approve": { label: "added the app", icon: IconBot, tone: "muted" },
 };
 
 function timeAgo(iso: string): string {
@@ -161,7 +173,7 @@ export function AuditLogPanel({ serverId }: { serverId: string }) {
               <p className="text-[14px] leading-snug text-text-muted">
                 <span className="font-medium text-text-normal">{actor ? displayName(actor) : row.actor_id ? t("Someone") : "Disband"}</span>{" "}
                 {badgeLabel}
-                {row.target_type === "user" && (
+                {row.target_type === "user" && row.target_id !== row.actor_id && (
                   <>
                     {" "}
                     <span className="font-medium text-text-normal">{target ? displayName(target) : "a former member"}</span>
@@ -173,7 +185,7 @@ export function AuditLogPanel({ serverId }: { serverId: string }) {
                     <span className="font-medium text-text-normal">{webhookName}</span>
                   </>
                 )}
-                {row.target_type === "space" && targetName && (
+                {["space", "role", "channel", "bot"].includes(row.target_type ?? "") && targetName && (
                   <>
                     {" "}
                     <span className="font-medium text-text-normal">{targetName}</span>

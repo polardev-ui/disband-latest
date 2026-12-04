@@ -26,6 +26,7 @@ import { summarizeReactions, toReplyAuthor, type ReactionSummary } from "@/lib/m
 import { useProfiles } from "@/lib/profile-store";
 import { Avatar } from "@/components/ui/Avatar";
 import { IconVerified } from "@/components/icons";
+import { DisbandMark } from "@/components/ui/Logo";
 import { BotTag } from "@/components/ui/BotTag";
 import { GuildTag } from "@/components/ui/GuildTag";
 import { PlatformBadge } from "@/components/ui/PlatformBadge";
@@ -853,7 +854,7 @@ function ChatMessageImpl({
         {!compact && (
           <>
             <span aria-hidden className="absolute left-4 top-1 flex h-10 w-10 items-center justify-center rounded-xl bg-brand">
-              <span className="official-mark h-7 w-7 bg-white" />
+              <DisbandMark className="h-7 w-7 text-white" />
             </span>
             <h3 className="flex min-h-[22px] items-center gap-x-1 leading-[22px]">
               <span className="text-[16px] font-medium text-header-primary">Disband</span>
@@ -875,7 +876,7 @@ function ChatMessageImpl({
               )}
             </div>
             {/* Sized from the card, so it is whole at any width; a phone's narrow card leaves the room to the words. */}
-            <span aria-hidden className="official-mark pointer-events-none aspect-square w-[clamp(44px,15cqw,76px)] shrink-0 bg-brand opacity-25 @max-[300px]:hidden" />
+            <DisbandMark className="pointer-events-none aspect-square w-[clamp(44px,15cqw,76px)] shrink-0 text-brand opacity-25 @max-[300px]:hidden" />
           </div>
         </div>
         {attachment}
