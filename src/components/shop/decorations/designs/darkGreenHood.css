@@ -1,0 +1,113 @@
+/* The dark green hood. See darkGreenHood.tsx. scaleX and skewY leave the centre
+   seam where it is, so the two sides can move on their own and still meet. */
+
+.dgh-sway { animation: dgh-sway-l calc(4.6s * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+.dgh-sway.dgh-r { animation: dgh-sway-r calc(5.7s * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+@keyframes dgh-sway-l { from { transform: none; } to { transform: skewX(-1.5deg) scaleY(.99); } }
+@keyframes dgh-sway-r { from { transform: none; } to { transform: skewX(1.4deg) scaleY(.991); } }
+
+/* The gust. The brow lifts, and the sides fill: left, then right. */
+.dgh-play .dgh-lift { animation: dgh-lift calc(3200ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(60ms * var(--deco-slow, 1)) both; }
+@keyframes dgh-lift {
+  0%, 100% { transform: scaleY(1); }
+  9% { transform: scaleY(1.008); }
+  30% { transform: scaleY(.955); }
+  43% { transform: scaleY(.975); }
+  56% { transform: scaleY(.962); }
+  77% { transform: scaleY(1.006); }
+  90% { transform: scaleY(.998); }
+}
+.dgh-play .dgh-hood.dgh-l { animation: dgh-gust-l calc(3200ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) both; }
+.dgh-play .dgh-hood.dgh-r { animation: dgh-gust-r calc(3250ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(170ms * var(--deco-slow, 1)) both; }
+@keyframes dgh-gust-l {
+  0%, 100% { transform: scaleX(1) skewY(0deg); }
+  9% { transform: scaleX(0.986) skewY(-0.50deg); }
+  29% { transform: scaleX(1.070) skewY(3.00deg); }
+  41% { transform: scaleX(1.042) skewY(1.50deg); }
+  54% { transform: scaleX(1.060) skewY(2.50deg); }
+  75% { transform: scaleX(0.996) skewY(-0.40deg); }
+  89% { transform: scaleX(1.006) skewY(0.20deg); }
+}
+@keyframes dgh-gust-r {
+  0%, 100% { transform: scaleX(1) skewY(0deg); }
+  9% { transform: scaleX(0.984) skewY(0.57deg); }
+  29% { transform: scaleX(1.081) skewY(-3.45deg); }
+  41% { transform: scaleX(1.048) skewY(-1.72deg); }
+  54% { transform: scaleX(1.069) skewY(-2.88deg); }
+  75% { transform: scaleX(0.995) skewY(0.46deg); }
+  89% { transform: scaleX(1.007) skewY(-0.23deg); }
+}
+
+/* The loose ends by the cheeks: left behind as the side fills, then thrown out past it. */
+.dgh-play .dgh-flap.dgh-l { animation: dgh-flap-l calc(3350ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(70ms * var(--deco-slow, 1)) both; }
+.dgh-play .dgh-flap.dgh-r { animation: dgh-flap-r calc(3300ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(250ms * var(--deco-slow, 1)) both; }
+@keyframes dgh-flap-l {
+  0%, 100% { transform: skewX(0deg) scaleY(1); }
+  14% { transform: skewX(3.0deg) scaleY(1.010); }
+  32% { transform: skewX(-8.0deg) scaleY(0.950); }
+  44% { transform: skewX(-1.0deg) scaleY(0.990); }
+  57% { transform: skewX(-6.0deg) scaleY(0.960); }
+  72% { transform: skewX(2.6deg) scaleY(1.010); }
+  86% { transform: skewX(-1.1deg) scaleY(1.000); }
+}
+@keyframes dgh-flap-r {
+  0%, 100% { transform: skewX(0deg) scaleY(1); }
+  14% { transform: skewX(-3.4deg) scaleY(1.012); }
+  32% { transform: skewX(9.2deg) scaleY(0.943); }
+  44% { transform: skewX(1.1deg) scaleY(0.989); }
+  57% { transform: skewX(6.9deg) scaleY(0.954); }
+  72% { transform: skewX(-3.0deg) scaleY(1.012); }
+  86% { transform: skewX(1.3deg) scaleY(1.000); }
+}
+
+/* The ends of the cloak, out of sight behind until they're thrown clear. */
+.dgh-play .dgh-cloak.dgh-l { animation: dgh-cloak-l calc(3300ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(120ms * var(--deco-slow, 1)) both; }
+.dgh-play .dgh-cloak.dgh-r { animation: dgh-cloak-r calc(3250ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(310ms * var(--deco-slow, 1)) both; }
+@keyframes dgh-cloak-l {
+  0%, 100% { transform: rotate(0deg) skewX(0deg) scale(1.000); }
+  8% { transform: rotate(-2.0deg) skewX(0deg) scale(1.000); }
+  28% { transform: rotate(38.0deg) skewX(8.0deg) scale(1.240); }
+  39% { transform: rotate(25.0deg) skewX(-7.0deg) scale(1.180); }
+  50% { transform: rotate(40.0deg) skewX(7.0deg) scale(1.250); }
+  61% { transform: rotate(22.0deg) skewX(-6.0deg) scale(1.140); }
+  77% { transform: rotate(4.0deg) skewX(2.0deg) scale(1.030); }
+  90% { transform: rotate(0deg) skewX(0deg) scale(1.000); }
+}
+@keyframes dgh-cloak-r {
+  0%, 100% { transform: rotate(0deg) skewX(0deg) scale(1.000); }
+  8% { transform: rotate(2.2deg) skewX(0deg) scale(1.000); }
+  28% { transform: rotate(-41.8deg) skewX(-8.8deg) scale(1.264); }
+  39% { transform: rotate(-27.5deg) skewX(7.7deg) scale(1.198); }
+  50% { transform: rotate(-44.0deg) skewX(-7.7deg) scale(1.275); }
+  61% { transform: rotate(-24.2deg) skewX(6.6deg) scale(1.154); }
+  77% { transform: rotate(-4.4deg) skewX(-2.2deg) scale(1.033); }
+  90% { transform: rotate(0deg) skewX(0deg) scale(1.000); }
+}
+
+/* The inside gives a little, and the medallion with it. */
+.dgh-play .dgh-collar.dgh-l { animation: dgh-collar calc(3200ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(40ms * var(--deco-slow, 1)) both; }
+.dgh-play .dgh-collar.dgh-r { animation: dgh-collar calc(3250ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(210ms * var(--deco-slow, 1)) both; }
+@keyframes dgh-collar {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.035, 1.02); }
+  43% { transform: scale(1.018, 1.01); }
+  56% { transform: scale(1.03, 1.016); }
+  78% { transform: scale(.998, 1); }
+}
+.dgh-play .dgh-medal { animation: dgh-medal calc(3300ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(160ms * var(--deco-slow, 1)) both; }
+@keyframes dgh-medal {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  14% { transform: translateY(.2px) rotate(2.5deg); }
+  30% { transform: translateY(-.5px) rotate(-5deg); }
+  44% { transform: translateY(0) rotate(3.6deg); }
+  58% { transform: translateY(-.3px) rotate(-3.4deg); }
+  72% { transform: translateY(0) rotate(2deg); }
+  86% { transform: translateY(0) rotate(-.8deg); }
+}
+.dgh-lit { opacity: 0; animation: dgh-lit calc(2500ms * var(--deco-slow, 1)) calc(350ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) both; }
+@keyframes dgh-lit { 0%, 100% { opacity: 0; } 30% { opacity: 1; } 48% { opacity: .6; } 64% { opacity: .95; } }
+
+/* The folds pull smooth as it fills, and fall back as it empties. */
+.dgh-fill { opacity: 0; animation: dgh-fill calc(2300ms * var(--deco-slow, 1)) calc(260ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) both; }
+.dgh-fill.dgh-r { animation-delay: calc(430ms * var(--deco-slow, 1)); }
+@keyframes dgh-fill { 0%, 100% { opacity: 0; } 30% { opacity: .85; } 46% { opacity: .4; } 60% { opacity: .75; } }

@@ -240,6 +240,31 @@ const NIGHT_DECORATIONS: ShopItem[] = ([
   { id: "ring-magnetic-field", name: "Magnetic Field", description: "Three thin bands of dark metal turning round your picture, bending gently, with tiny fragments tumbling along them.", priceCents: 449, decoration: "magnetic-field" },
 ] satisfies Omit<ShopItem, "category" | "className">[]).map((item) => ({ ...item, category: "ring" as const, className: "fx-ring-art", overAvatar: true }));
 
+/*
+ December 2026's avatar decorations have no shop_items rows yet, so checkout
+ would refuse them. Until those exist they show in the shop in development
+ only; then drop the flag.
+*/
+const DECEMBER_WAITING = process.env.NODE_ENV === "production";
+const ringArt = { category: "ring", className: "fx-ring-art", overAvatar: true, unreleased: DECEMBER_WAITING } as const;
+
+const HOOD_DECORATIONS: ShopItem[] = [
+  { ...ringArt, id: "ring-dark-green-hood", name: "Doom", description: "A heavy green hood drawn low over your picture and pinned with a silver medallion. Hover and a cold wind gets into the cloth.", priceCents: 549, decoration: "dark-green-hood" },
+];
+
+// The Christmas collection. Each rests quietly and has one performance of its own on hover.
+const CHRISTMAS_DECORATIONS: ShopItem[] = ([
+  { id: "ring-north-star-express", name: "North Star Express", description: "A golden star on a railway of light. Hover and it sets off round your picture, dips behind you and pulls back in with a comet's tail.", priceCents: 549, decoration: "north-star-express" },
+  { id: "ring-the-big-present", name: "The Big Present", description: "The one at the front of the pile. The bow slackens, the lid lifts and out come gold light, stars and confetti. Then it ties itself back up.", priceCents: 549, decoration: "the-big-present" },
+  { id: "ring-santa-hat", name: "Santa Hat", description: "Red velvet, a thick fur brim and a pom-pom with a life of its own. Hover and the hat tips to you, then drops back on in a puff of snow.", priceCents: 499, decoration: "santa-hat" },
+  { id: "ring-cozy-christmas-fireplace", name: "Cozy Christmas Fireplace", description: "Stockings on the mantelpiece and a fire that's always lit. Hover to stoke it: embers fly and the lights come on one by one.", priceCents: 549, decoration: "cozy-christmas-fireplace" },
+  { id: "ring-gingerbread-workshop", name: "Gingerbread Workshop", description: "Your picture, baked into a gingerbread house. The windows warm up, the chimney puffs and the sweets on the roof start hopping.", priceCents: 499, decoration: "gingerbread-workshop" },
+  { id: "ring-frosted-winter-wreath", name: "Frosted Winter Wreath", description: "Fir, pine cones and red berries under fresh snow. A shimmer of frost runs round it while the bow catches the breeze.", priceCents: 499, decoration: "frosted-winter-wreath" },
+  { id: "ring-golden-ornament-halo", name: "Golden Ornament Halo", description: "Glass baubles on a twist of gold, each hung with its own weight. Set them swinging and watch the light slide across.", priceCents: 499, decoration: "golden-ornament-halo" },
+  { id: "ring-jingle-bell-ensemble", name: "Jingle Bell Ensemble", description: "Three brass bells on a red sleigh harness. They all ring, none of them quite together, and the ribbon flutters along.", priceCents: 449, decoration: "jingle-bell-ensemble" },
+  { id: "ring-candy-cane-carousel", name: "Candy Cane Carousel", description: "Two candy canes on a golden rail. Hover for a turn: one swings in front, the other slips behind, with a little sugar in the air.", priceCents: 449, decoration: "candy-cane-carousel" },
+] satisfies Omit<ShopItem, "category" | "className">[]).map((item) => ({ ...item, ...ringArt }));
+
 const DECORATION_UPGRADES = new Map<string, Partial<ShopItem>>([
   ["ring-graphite", { decoration: "graphite", description: "Pencil circles that won't sit still. Hover and they draw another." }],
 ]);
@@ -277,7 +302,7 @@ const NIGHT_SKINS: ShopItem[] = ([
 
 // Stable IDs preserve previous purchases. Older effects remain wearable but
 // are no longer offered to new buyers.
-export const SHOP_ITEMS: ShopItem[] = [...NIGHT_DECORATIONS, ...SKETCH_ITEMS, ...DECORATION_ITEMS, ...NIGHT_SKINS, ...SKIN_ITEMS, ...FLIGHT_ITEMS, ...NAME_EFFECTS, ...AVATAR_RINGS, ...PROFILE_EFFECTS]
+export const SHOP_ITEMS: ShopItem[] = [...HOOD_DECORATIONS, ...CHRISTMAS_DECORATIONS, ...NIGHT_DECORATIONS, ...SKETCH_ITEMS, ...DECORATION_ITEMS, ...NIGHT_SKINS, ...SKIN_ITEMS, ...FLIGHT_ITEMS, ...NAME_EFFECTS, ...AVATAR_RINGS, ...PROFILE_EFFECTS]
   .map((item) => (item.skin ? item : { ...item, ...ART_UPGRADES.get(item.id), ...DECORATION_UPGRADES.get(item.id) }));
 
 export function isShopItemAvailable(item: ShopItem): boolean {

@@ -1,0 +1,53 @@
+/* Cozy Christmas Fireplace. See cozyChristmasFireplace.tsx. */
+
+/* Every tongue stretches and leans on its own clock, from its own foot. Slow
+   enough to be a hearth, not a strobe. */
+.cf-tongue { animation: cf-tongue calc(var(--ms) * 1.7 * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(var(--i) * -410ms * var(--deco-slow, 1)) infinite alternate; }
+@keyframes cf-tongue {
+  0% { transform: scale(1, .9) skewX(-3deg); }
+  36% { transform: scale(.95, 1.05) skewX(2deg); }
+  68% { transform: scale(1.04, .95) skewX(-1deg); }
+  100% { transform: scale(.94, 1.1) skewX(4deg); }
+}
+.cf-hang { animation: cf-hang calc((3.3s + var(--i) * .8s) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(var(--i) * -1.4s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes cf-hang { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+
+/* A log goes on: the fire dips, catches, roars and settles. */
+.cf-play .cf-fire { animation: cf-fire calc(3300ms * var(--deco-slow, 1)) both; }
+@keyframes cf-fire {
+  0% { transform: scale(1, 1); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  7% { transform: scale(1.05, .82); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+  24% { transform: scale(1.06, 1.32); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  38% { transform: scale(1.08, 1.2); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  52% { transform: scale(1.04, 1.3); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  72% { transform: scale(1.02, 1.12); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  100% { transform: scale(1, 1); }
+}
+.cf-cast { opacity: .35; transition: opacity calc(900ms * var(--deco-slow, 1)) ease; }
+.deco-cozy-christmas-fireplace[data-hover="true"] .cf-cast { opacity: 1; }
+.cf-wall { opacity: .45; transition: opacity calc(1100ms * var(--deco-slow, 1)) ease; }
+.deco-cozy-christmas-fireplace[data-hover="true"] .cf-wall { opacity: 1; }
+
+.cf-play .cf-sock { animation: cf-sock calc(2900ms * var(--deco-slow, 1)) calc((200ms + var(--i) * 160ms) * var(--deco-slow, 1)) both; }
+@keyframes cf-sock {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  16% { transform: rotate(7deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  36% { transform: rotate(-5.4deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  56% { transform: rotate(3.6deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  76% { transform: rotate(-1.8deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  100% { transform: rotate(0deg); }
+}
+
+/* The lights come on in turn from the mantel up, stay a while, and go down
+   to their resting glow in the same order. */
+.cf-glow { opacity: .4; }
+.cf-play .cf-glow { animation: cf-glow calc(2150ms * var(--deco-slow, 1)) ease-in-out calc((150ms + var(--i) * 85ms) * var(--deco-slow, 1)) both; }
+@keyframes cf-glow { 0%, 100% { opacity: .4; transform: scale(1); } 18%, 70% { opacity: 1; transform: scale(1.18); } }
+
+.cf-ember { opacity: 0; animation: cf-ember calc(1900ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes cf-ember {
+  0% { transform: translate(0, 0) scale(.6); opacity: 0; animation-timing-function: cubic-bezier(.3, .5, .6, .9); }
+  12% { opacity: 1; }
+  45% { transform: translate(var(--x1), var(--y1)) scale(1.1); opacity: .95; animation-timing-function: cubic-bezier(.35, .2, .5, 1); }
+  100% { transform: translate(var(--x2), var(--y2)) scale(.2); opacity: 0; }
+}

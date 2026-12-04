@@ -1,0 +1,62 @@
+/* North Star Express. See northStarExpress.tsx. Everything flies the same
+   way round (anticlockwise) inside one squashed frame, so a lap is a true
+   ellipse. --a0 is where a rider lives, --r how far out. */
+
+.ns-ride { transform: rotate(var(--a0)) translateX(var(--r)) rotate(calc(var(--a0) * -1)); }
+.ns-sweep { transform: rotate(var(--a0)); }
+
+/* One lap: a short run-up, round, a little past, home. northStarExpress.tsx
+   times the stardust from these numbers (LEG); change both together. */
+.ns-play .ns-sweep { animation: ns-sweep calc(3300ms * var(--deco-slow, 1)) both; }
+.ns-play .ns-ride { animation: ns-lap calc((3300ms - var(--i) * 170ms) * var(--deco-slow, 1)) calc(var(--i) * 130ms * var(--deco-slow, 1)) both; }
+@keyframes ns-lap {
+  0% { transform: rotate(var(--a0)) translateX(var(--r)) rotate(calc(var(--a0) * -1)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  8% { transform: rotate(calc(var(--a0) + 8deg)) translateX(var(--r)) rotate(calc(var(--a0) * -1 - 8deg)); animation-timing-function: cubic-bezier(.4, 0, .55, 1); }
+  84% { transform: rotate(calc(var(--a0) - 364deg)) translateX(var(--r)) rotate(calc(364deg - var(--a0))); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  100% { transform: rotate(calc(var(--a0) - 360deg)) translateX(var(--r)) rotate(calc(360deg - var(--a0))); }
+}
+@keyframes ns-sweep {
+  0% { transform: rotate(var(--a0)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  8% { transform: rotate(calc(var(--a0) + 8deg)); animation-timing-function: cubic-bezier(.4, 0, .55, 1); }
+  84% { transform: rotate(calc(var(--a0) - 364deg)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  100% { transform: rotate(calc(var(--a0) - 360deg)); }
+}
+
+/* Smaller round the back (29.8%), larger across the front (52.4%). */
+.ns-play .ns-depth { animation: ns-depth calc(3300ms * var(--deco-slow, 1)) cubic-bezier(.45, 0, .55, 1) both; }
+@keyframes ns-depth { 0%, 8%, 100% { transform: scale(1); } 29.8% { transform: scale(.72); } 52.4% { transform: scale(1.16); } 84% { transform: scale(1); } }
+
+/* The tail at rest; on the lap a longer one draws out behind it and fades. */
+.ns-tail { opacity: .92; }
+.ns-long { opacity: 0; }
+.ns-play .ns-long { animation: ns-long calc(3300ms * var(--deco-slow, 1)) ease-in-out both; }
+@keyframes ns-long { 0%, 14% { opacity: 0; } 42%, 60% { opacity: .85; } 90%, 100% { opacity: 0; } }
+
+.ns-bloom { opacity: 0; }
+.ns-play .ns-bloom { animation: ns-bloom calc(3300ms * var(--deco-slow, 1)) ease-in-out both; }
+@keyframes ns-bloom { 0%, 36%, 72%, 100% { opacity: 0; } 52.4% { opacity: 1; } }
+.ns-flare { transform: scale(0); opacity: 0; }
+.ns-play .ns-flare { animation: ns-flare calc(3300ms * var(--deco-slow, 1)) ease-in-out both; }
+@keyframes ns-flare {
+  0%, 38% { transform: scale(0) rotate(0deg); opacity: 0; }
+  52.4% { transform: scale(34) rotate(12deg); opacity: .95; }
+  69%, 100% { transform: scale(0) rotate(24deg); opacity: 0; }
+}
+
+.ns-dust { transform: scale(0); animation: ns-dust calc(900ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes ns-dust {
+  0% { transform: translateY(0) scale(0); opacity: 1; animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  30% { transform: translateY(.4px) scale(1) rotate(20deg); opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .7, 1); }
+  100% { transform: translateY(3px) scale(0) rotate(70deg); opacity: 0; }
+}
+
+/* At rest the stars only breathe. */
+.ns-glow { opacity: .8; animation: ns-glow calc(3.1s * var(--deco-slow, 1)) ease-in-out infinite alternate; }
+@keyframes ns-glow { from { opacity: .8; transform: scale(.96); } to { opacity: 1; transform: scale(1.05); } }
+.ns-bob { animation: ns-bob calc((3.7s + var(--i) * .8s) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+@keyframes ns-bob { from { transform: rotate(0deg) translateY(0); } to { transform: rotate(4deg) translateY(-1.2px); } }
+.ns-twinkle { animation: ns-twinkle calc((1.7s + var(--i) * .4s) * var(--deco-slow, 1)) ease-in-out calc(var(--i) * -.9s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes ns-twinkle { from { transform: scale(.75) rotate(0deg); opacity: .6; } to { transform: scale(1.15) rotate(30deg); opacity: 1; } }
+
+.ns-rails { opacity: .62; transition: opacity calc(500ms * var(--deco-slow, 1)) ease; }
+.deco-north-star-express[data-hover="true"] .ns-rails { opacity: 1; }

@@ -1,0 +1,99 @@
+/* The Big Present. See theBigPresent.tsx. One 3.9s performance:
+     0–10%   the box crouches and the bow starts to slacken
+     10–30%  up it comes, the lid lifts (hinged on the photo's side)
+     30–66%  open: light, stars, confetti
+     66–80%  the lid comes down, softly
+     80–100% the bow pulls tight and everything settles */
+
+.bp-flake { animation: bp-flake calc((5.2s + var(--i) * 1.3s) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+@keyframes bp-flake { from { transform: rotate(0deg) translateY(0); } to { transform: rotate(24deg) translateY(1.6px); } }
+.bp-star { animation: bp-star calc((1.9s + var(--i) * .37s) * var(--deco-slow, 1)) ease-in-out calc(var(--i) * -.8s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes bp-star { from { transform: scale(.72); opacity: .6; } to { transform: scale(1.08); opacity: 1; } }
+
+.bp-play .bp-box { animation: bp-box calc(3900ms * var(--deco-slow, 1)) both; }
+@keyframes bp-box {
+  0% { transform: scale(1, 1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  10% { transform: scale(1.045, .93); animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+  19% { transform: scale(.972, 1.045); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  28% { transform: scale(1.012, .985); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  36%, 74% { transform: scale(1, 1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  80% { transform: scale(1.018, .972); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  90%, 100% { transform: scale(1, 1); }
+}
+.bp-play .bp-lid { animation: bp-lid calc(3900ms * var(--deco-slow, 1)) both; }
+@keyframes bp-lid {
+  0%, 11% { transform: translateY(0) rotate(0deg); animation-timing-function: cubic-bezier(.25, .6, .35, 1); }
+  24% { transform: translateY(-2px) rotate(21deg); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  33% { transform: translateY(-1px) rotate(15.5deg); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  42% { transform: translateY(-1.4px) rotate(17.4deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  60% { transform: translateY(-1.2px) rotate(16.6deg); animation-timing-function: cubic-bezier(.6, 0, .75, .7); }
+  76% { transform: translateY(0) rotate(0deg); animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+  80% { transform: translateY(-.3px) rotate(2deg); animation-timing-function: cubic-bezier(.6, 0, .7, .6); }
+  85%, 100% { transform: translateY(0) rotate(0deg); }
+}
+
+/* Slack while the lid's up, then a tug that overshoots a little. */
+.bp-play .bp-loop { animation: bp-loop calc(3900ms * var(--deco-slow, 1)) both; }
+.bp-play .bp-loop-l { animation-name: bp-loop-l; }
+@keyframes bp-loop {
+  0%, 2% { transform: rotate(0deg) scale(1, 1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  15% { transform: rotate(15deg) scale(1.1, .8); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  27% { transform: rotate(6deg) scale(1.02, .95); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  40%, 72% { transform: rotate(12deg) scale(1.06, .86); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  87% { transform: rotate(-5deg) scale(.95, 1.08); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  94% { transform: rotate(1.4deg) scale(1.01, .98); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  100% { transform: rotate(0deg) scale(1, 1); }
+}
+@keyframes bp-loop-l {
+  0%, 2% { transform: rotate(0deg) scale(1, 1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  15% { transform: rotate(-15deg) scale(1.1, .8); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  27% { transform: rotate(-6deg) scale(1.02, .95); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  40%, 72% { transform: rotate(-12deg) scale(1.06, .86); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  87% { transform: rotate(5deg) scale(.95, 1.08); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  94% { transform: rotate(-1.4deg) scale(1.01, .98); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  100% { transform: rotate(0deg) scale(1, 1); }
+}
+.bp-play .bp-end { animation: bp-end calc(3900ms * var(--deco-slow, 1)) both; }
+.bp-play .bp-end-l { animation-name: bp-end-l; }
+@keyframes bp-end {
+  0%, 4% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  18% { transform: rotate(-12deg) scale(1.1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  42%, 72% { transform: rotate(-7deg) scale(1.12); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  89% { transform: rotate(4deg) scale(.95); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+@keyframes bp-end-l {
+  0%, 4% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  18% { transform: rotate(12deg) scale(1.1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  42%, 72% { transform: rotate(7deg) scale(1.12); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  89% { transform: rotate(-4deg) scale(.95); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+.bp-play .bp-knot { animation: bp-knot calc(3900ms * var(--deco-slow, 1)) both; }
+@keyframes bp-knot {
+  0%, 2%, 100% { transform: scale(1); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  15%, 72% { transform: scale(1.14, 1.08); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  87% { transform: scale(.9); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+}
+
+.bp-inside, .bp-burst { opacity: 0; }
+.bp-play .bp-inside { animation: bp-light calc(3900ms * var(--deco-slow, 1)) ease-in-out both; }
+.bp-play .bp-burst { animation: bp-light calc(3900ms * var(--deco-slow, 1)) ease-in-out both; }
+@keyframes bp-light { 0%, 11% { opacity: 0; } 25% { opacity: 1; } 42% { opacity: .82; } 56% { opacity: 1; } 75%, 100% { opacity: 0; } }
+
+.bp-pop { opacity: 0; animation: bp-pop calc(1750ms * var(--deco-slow, 1)) calc((var(--d) - 360ms) * var(--deco-slow, 1)) both; }
+@keyframes bp-pop {
+  0% { transform: translate(0, 4px) rotate(0deg) scale(.4); opacity: 0; animation-timing-function: cubic-bezier(.1, .65, .35, 1); }
+  10% { opacity: 1; }
+  62% { transform: translate(var(--dx), var(--dy)) rotate(var(--t)) scale(1); opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .8, .6); }
+  100% { transform: translate(calc(var(--dx) * 1.25), calc(var(--dy) + 16px)) rotate(calc(var(--t) * 1.7)) scale(.7); opacity: 0; }
+}
+
+/* The neighbours jump when the big one lands, and the ribbon feels it. */
+.bp-play .bp-nudge { animation: bp-nudge calc(900ms * var(--deco-slow, 1)) calc((480ms + var(--i) * 90ms) * var(--deco-slow, 1)) both; }
+@keyframes bp-nudge {
+  0%, 100% { transform: translateY(0) scale(1, 1); animation-timing-function: cubic-bezier(.3, .5, .5, 1); }
+  24% { transform: translateY(-2.4px) scale(.98, 1.03); animation-timing-function: cubic-bezier(.6, 0, .8, .5); }
+  48% { transform: translateY(0) scale(1.04, .94); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  72% { transform: translateY(0) scale(.99, 1.015); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+}

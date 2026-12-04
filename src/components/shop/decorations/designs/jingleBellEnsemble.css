@@ -1,0 +1,70 @@
+/* Jingle Bell Ensemble. See jingleBellEnsemble.tsx. */
+
+.jb-sway { animation: jb-sway calc((2.7s + var(--i) * .45s) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(var(--i) * -1.1s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes jb-sway { from { transform: rotate(-1.7deg); } to { transform: rotate(1.7deg); } }
+
+/* Rung: two pulls to get it going, then it dies away. */
+.jb-play .jb-swing { animation: jb-swing calc(var(--ms) * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes jb-swing {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  9% { transform: rotate(calc(var(--a) * -.45)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  22% { transform: rotate(var(--a)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  35% { transform: rotate(calc(var(--a) * -1.05)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  48% { transform: rotate(calc(var(--a) * .8)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  61% { transform: rotate(calc(var(--a) * -.5)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  74% { transform: rotate(calc(var(--a) * .27)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  87% { transform: rotate(calc(var(--a) * -.1)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  100% { transform: rotate(0deg); }
+}
+/* The clapper, relative to its bell: it hangs back, then strikes and stays a
+   moment against the side, so its curve is squarer than the swing. */
+.jb-play .jb-clap { animation: jb-clap calc(var(--ms) * var(--deco-slow, 1)) calc((var(--d) + var(--cd)) * var(--deco-slow, 1)) both; }
+@keyframes jb-clap {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.5, 0, .6, 1); }
+  9% { transform: rotate(calc(var(--a) * .5)); animation-timing-function: cubic-bezier(.6, 0, .4, 1); }
+  20% { transform: rotate(calc(var(--a) * -1.25)); animation-timing-function: cubic-bezier(.7, 0, .4, 1); }
+  33% { transform: rotate(calc(var(--a) * 1.25)); animation-timing-function: cubic-bezier(.7, 0, .4, 1); }
+  46% { transform: rotate(calc(var(--a) * -1.05)); animation-timing-function: cubic-bezier(.6, 0, .4, 1); }
+  59% { transform: rotate(calc(var(--a) * .7)); animation-timing-function: cubic-bezier(.5, 0, .5, 1); }
+  72% { transform: rotate(calc(var(--a) * -.4)); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  86% { transform: rotate(calc(var(--a) * .15)); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  100% { transform: rotate(0deg); }
+}
+
+/* Light crosses a bell twice as it rings. */
+.jb-flash { transform: translateX(-30px); opacity: .6; }
+.jb-play .jb-flash { animation: jb-flash calc(1100ms * var(--deco-slow, 1)) cubic-bezier(.45, 0, .55, 1) calc((380ms + var(--i) * 190ms) * var(--deco-slow, 1)) 2 both; }
+@keyframes jb-flash { 0% { transform: translateX(-30px); } 62%, 100% { transform: translateX(34px); } }
+
+/* The bow takes the tug: loops first, tails after, leaves last. */
+.jb-play .jb-loop { animation: jb-loop calc(2200ms * var(--deco-slow, 1)) calc(80ms * var(--deco-slow, 1)) both; }
+.jb-play .jb-loop-l { animation-delay: calc(170ms * var(--deco-slow, 1)); animation-name: jb-loop-l; }
+@keyframes jb-loop {
+  0%, 100% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  14% { transform: rotate(5deg) scale(1.03, .96); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  31% { transform: rotate(-6deg) scale(.98, 1.04); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  49% { transform: rotate(4deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  67% { transform: rotate(-2deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  84% { transform: rotate(.7deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+@keyframes jb-loop-l {
+  0%, 100% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  14% { transform: rotate(-5deg) scale(1.03, .96); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  31% { transform: rotate(6deg) scale(.98, 1.04); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  49% { transform: rotate(-4deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  67% { transform: rotate(2deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  84% { transform: rotate(-.7deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+.jb-play .jb-tail { animation: jb-tail calc(2300ms * var(--deco-slow, 1)) calc(200ms * var(--deco-slow, 1)) both; }
+.jb-play .jb-tail-l { animation-delay: calc(290ms * var(--deco-slow, 1)); }
+/* Mostly outwards, so the streamers stay off the photo. */
+@keyframes jb-tail {
+  0%, 100% { transform: rotate(0deg) skewX(0deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  14% { transform: rotate(-3deg) skewX(2deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  30% { transform: rotate(11deg) skewX(-6deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  49% { transform: rotate(-3deg) skewX(2deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  67% { transform: rotate(6deg) skewX(-3deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  84% { transform: rotate(-1deg) skewX(.6deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+.jb-play .jb-leaf { animation: jb-leaf calc(1500ms * var(--deco-slow, 1)) calc((320ms + var(--i) * 70ms) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) both; }
+@keyframes jb-leaf { 0%, 100% { transform: rotate(0deg); } 20% { transform: rotate(5deg); } 45% { transform: rotate(-4deg); } 70% { transform: rotate(2deg); } }
