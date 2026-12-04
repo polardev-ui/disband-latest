@@ -124,14 +124,22 @@ struct StickerMessageView: View {
  */
 struct StickerImage: UIViewRepresentable {
     let url: String
+    /// Told once its first frame is up, for a caller showing a still until then.
+    var onPlay: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> StickerPlayerView { StickerPlayerView(frame: .zero) }
-    func updateUIView(_ view: StickerPlayerView, context: Context) { view.load(url) }
+    func updateUIView(_ view: StickerPlayerView, context: Context) {
+        view.onPlay = onPlay
+        view.load(url)
+    }
 }
 
 final class StickerPlayerView: UIImageView {
     /// The files themselves (about 1 MB each), shared by every sticker on screen.
     private static let files = NSCache<NSString, NSData>()
+    /// Files the website doesn't have, so they aren't asked for again this session.
+    private static var missing = Set<String>()
+    var onPlay: (() -> Void)?
     private var url: String?
     /// Bumped whenever a load starts, so a late download for an old url is dropped.
     private var generation = 0
@@ -163,7 +171,7 @@ final class StickerPlayerView: UIImageView {
         stop()
         source = nil
         image = nil
-        guard let parsed = URL(string: newURL) else { return }
+        guard let parsed = URL(string: newURL), !Self.missing.contains(newURL) else { return }
         if let data = Self.files.object(forKey: newURL as NSString) {
             prepare(data as Data)
             return
@@ -172,7 +180,13 @@ final class StickerPlayerView: UIImageView {
         Task { [weak self] in
             var req = URLRequest(url: parsed)
             req.cachePolicy = .returnCacheDataElseLoad
-            guard let (data, _) = try? await URLSession.shared.data(for: req) else { return }
+            guard let (data, response) = try? await URLSession.shared.data(for: req) else { return }
+            if (response as? HTTPURLResponse)?.statusCode == 404 {
+                // A kept 404 would still answer after the file exists.
+                URLCache.shared.removeCachedResponse(for: req)
+                await MainActor.run { _ = Self.missing.insert(newURL) }
+                return
+            }
             Self.files.setObject(data as NSData, forKey: newURL as NSString, cost: data.count)
             await MainActor.run { [weak self] in
                 guard let self, self.generation == gen else { return }
@@ -242,7 +256,11 @@ final class StickerPlayerView: UIImageView {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.decoding = false
-                if let frame, self.generation == gen { self.image = UIImage(cgImage: frame) }
+                if let frame, self.generation == gen {
+                    self.image = UIImage(cgImage: frame)
+                    self.onPlay?()
+                    self.onPlay = nil
+                }
             }
         }
     }

@@ -236,30 +236,39 @@ function FocusView({ item, size, t, hover, photo }: { item: ShopItem; size: numb
  * photo are cut out there, as the photo would hide them. Headless Chrome
  * takes the picture (scripts/shop/export-decorations.sh) into
  * public/decorations/<id>.png, which iOS and Android lay over the photo.
+ *
+ * `&play=1` holds it in its hover performance instead, on a 240px photo, for
+ * scripts/shop/export-decoration-motion.mjs to step through frame by frame.
  */
-function ExportView({ item }: { item: ShopItem }) {
+function ExportView({ item, play }: { item: ShopItem; play: boolean }) {
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.motion = "reduced";
+    if (play) delete root.dataset.motion;
+    else root.dataset.motion = "reduced";
     root.style.background = "transparent";
     document.body.style.background = "transparent";
-  }, []);
+  }, [play]);
   return (
-    <div className="lab-export">
-      <span className={`fx-ring ${item.className}`} style={{ width: 256, height: 256 }}>
-        <AvatarDecoration itemId={item.id} playing={false} />
-      </span>
-    </div>
+    <DecorationLabContext.Provider value={play ? HELD : null}>
+      <div className="lab-export" data-cycle={item.decoration && DESIGNS[item.decoration].cycleMs}>
+        <span className={`fx-ring ${item.className}`} style={{ width: play ? 240 : 256, height: play ? 240 : 256 }}>
+          <AvatarDecoration itemId={item.id} playing={play} />
+        </span>
+      </div>
+    </DecorationLabContext.Provider>
   );
 }
+const HELD = { slow: 1, forceHover: true, hold: true };
 
 export default function DecorationLabPage() {
   const items = useMemo(() => decorationItems(), []);
   const [focus, setFocus] = useState<{ id: string; size: number; t: number | null; hover: boolean } | null>(null);
   const [exportId, setExportId] = useState<string | null>(null);
+  const [exportPlay, setExportPlay] = useState(false);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setExportId(q.get("export"));
+    setExportPlay(q.get("play") === "1");
     const id = q.get("focus");
     if (!id) return;
     setFocus({ id, size: Number(q.get("size")) || 320, t: q.has("t") ? Number(q.get("t")) : null, hover: q.get("hover") === "1" });
@@ -279,7 +288,7 @@ export default function DecorationLabPage() {
     else if (root.dataset.motion === "reduced") delete root.dataset.motion;
   }, [reduced]);
 
-  if (exportItem) return <ExportView item={exportItem} />;
+  if (exportItem) return <ExportView item={exportItem} play={exportPlay} />;
 
   return (
     <main className={`lab ${bg === "light" ? "lab-light cosmetic-profile-light" : ""}`} style={{ "--lab-bg": BACKGROUNDS[bg] } as CSSProperties}>
