@@ -4,6 +4,8 @@ import { getServiceSupabase } from "@/lib/supabase/server";
 import { sendPaymentFailedEmail } from "@/lib/billing-email";
 import type Stripe from "stripe";
 import { normalizePlan, type SubscriptionPlan } from "@/lib/subscription";
+import { grantShopPurchase } from "@/lib/shop-purchase.server";
+import { shopPurchaseState } from "@/lib/shop-purchase";
 
 function toISOStringSafe(timestamp: number | null | undefined): string | null {
   if (!timestamp || typeof timestamp !== "number") return null;
@@ -162,36 +164,10 @@ export async function POST(req: Request) {
 
         if (session.metadata?.kind === "shop") {
           const supabase = getServiceSupabase();
-          const buyerId = session.metadata.user_id;
-          const itemId = session.metadata.item_id;
-          const recipientId = session.metadata.recipient_id || null;
-          if (supabase && buyerId && itemId && session.payment_status === "paid") {
-            // Ownership is permanent and one row per person per item, so the
-            // primary key already makes a retry a no-op. The session id is
-            // kept for the audit trail and for reconciling a refund.
-            const { data: granted, error } = await supabase
-              .from("user_shop_items")
-              .upsert(
-                { user_id: recipientId ?? buyerId, item_id: itemId, stripe_session_id: session.id },
-                { onConflict: "user_id,item_id", ignoreDuplicates: true },
-              )
-              .select("item_id");
-            if (error) throw new Error(error.message);
-            // A gift: tell them, once (a redelivered event grants nothing new).
-            if (recipientId && granted?.length) {
-              const [{ data: buyer }, { data: item }] = await Promise.all([
-                supabase.from("profiles").select("display_name, username").eq("id", buyerId).maybeSingle(),
-                supabase.from("shop_items").select("name, category").eq("id", itemId).maybeSingle(),
-              ]);
-              const from = buyer?.display_name || buyer?.username || "Someone";
-              await supabase.from("notifications").insert({
-                user_id: recipientId,
-                type: "gift",
-                title: "You got a gift",
-                body: `${from} gifted you ${item?.name ?? "something"} from the Shop. Wear it from the Shop.`,
-                link: `shop:${item?.category ?? "ring"}`,
-              });
-            }
+          // "paid" also covers a promotion code that made it free, which used
+          // to give nothing because there was no payment to see.
+          if (supabase && shopPurchaseState(session) === "paid") {
+            await grantShopPurchase(supabase, session);
           }
           break;
         }

@@ -87,7 +87,9 @@ export async function POST(
     const { data: message, error } = await service.rpc("bot_send_message", {
       p_bot_id: bot.botId,
       p_channel_id: channelId,
-      p_content: body.content,
+      // Undefined would drop the argument, and Postgres then finds no such
+      // function: every embed-only message failed with a 500.
+      p_content: body.content ?? "",
       p_reply_to_id: body.reply_to_id ?? null,
       p_embeds: embeds.embeds.length ? embeds.embeds : null,
       p_components: components.value,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type Stripe from "stripe";
 import { createCheckoutSession, getStripe } from "@/lib/stripe";
 import { getRouteUser, getServiceSupabase } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
@@ -8,6 +9,11 @@ import { effectivePriceCents, isShopItemAvailable, shopItem } from "@/lib/shop";
 /**
  * Buy one shop cosmetic, for yourself or as a gift to a friend
  * (`recipient_id`), who receives it when the payment clears.
+ *
+ * The phone apps send `from: "app"` and get back the address of a page
+ * Stripe hosts, which they open in the browser. Stripe then sends the buyer
+ * to /shop/purchased, which checks the payment, gives the item and opens the
+ * app again. Gifts are web-only, so the app's checkout is always for you.
  *
  * The price is read from `shop_items` on the server and passed to Stripe as
  * `price_data`. Forty-one items would otherwise mean forty-one Stripe Price
@@ -19,8 +25,9 @@ export async function POST(req: Request) {
     const user = await getRouteUser(req);
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const { item_id, recipient_id } = (await req.json()) as { item_id?: unknown; recipient_id?: unknown };
-    const recipientId = typeof recipient_id === "string" && recipient_id ? recipient_id : null;
+    const { item_id, recipient_id, from } = (await req.json()) as { item_id?: unknown; recipient_id?: unknown; from?: unknown };
+    const fromApp = from === "app";
+    const recipientId = !fromApp && typeof recipient_id === "string" && recipient_id ? recipient_id : null;
     // It goes into a filter below, so it must be exactly a UUID.
     if (recipientId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recipientId)) {
       return NextResponse.json({ error: "Pick a friend." }, { status: 400 });
@@ -91,8 +98,7 @@ export async function POST(req: Request) {
     }
 
     const origin = checkoutOrigin(req);
-    const session = await createCheckoutSession({
-      ui_mode: "elements",
+    const purchase = {
       mode: "payment",
       customer_email: user.email,
       allow_promotion_codes: true,
@@ -109,13 +115,29 @@ export async function POST(req: Request) {
           },
         },
       ],
-      return_url: `${origin}/app?shop=${encodeURIComponent(item.id)}${recipientId ? "&gift=1" : ""}`,
       metadata: {
         kind: "shop",
         user_id: user.id,
         item_id: item.id,
         ...(recipientId ? { recipient_id: recipientId } : {}),
       },
+    } satisfies Stripe.Checkout.SessionCreateParams;
+
+    if (fromApp) {
+      // Stripe's own page. It fills in the session id itself, so the braces stay as they are.
+      const session = await createCheckoutSession({
+        ...purchase,
+        success_url: `${origin}/shop/purchased?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/shop/purchased?cancelled=1`,
+      });
+      if (!session.url) return NextResponse.json({ error: "Failed to start checkout" }, { status: 500 });
+      return NextResponse.json({ url: session.url });
+    }
+
+    const session = await createCheckoutSession({
+      ...purchase,
+      ui_mode: "elements",
+      return_url: `${origin}/app?shop=${encodeURIComponent(item.id)}${recipientId ? "&gift=1" : ""}`,
     });
 
     return NextResponse.json({
