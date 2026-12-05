@@ -1,5 +1,6 @@
 "use client";
 
+import { PRONOUNS_MAX } from "@/lib/pronouns";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 
 import { Tooltip } from "./Tooltip";
@@ -1163,7 +1164,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                       <input
                         id="settings-pronouns"
                         value={pronouns}
-                        onChange={(e) => setPronouns(e.target.value.slice(0, 40))}
+                        onChange={(e) => setPronouns(e.target.value.slice(0, PRONOUNS_MAX))}
                         maxLength={40}
                         placeholder="e.g. she/her, they/them"
                         className={settingsInputClass}

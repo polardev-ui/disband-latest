@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { AuthorizeAppButton } from "@/components/ui/AuthorizeAppButton";
 import { useOverlayDismiss } from "@/hooks/useOverlayDismiss";
 import { usePresence } from "@/hooks/usePresence";
@@ -489,10 +490,10 @@ export function UserProfileModal({
 
             <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[14px] text-text-muted">
               {profile.username && <span>@{profile.username}</span>}
-              {profile.pronouns?.trim() && (
+              {shownPronouns(profile.pronouns) && (
                 <>
                   <span aria-hidden>·</span>
-                  <span>{profile.pronouns.trim()}</span>
+                  <span>{shownPronouns(profile.pronouns)}</span>
                 </>
               )}
               {isSelf && (

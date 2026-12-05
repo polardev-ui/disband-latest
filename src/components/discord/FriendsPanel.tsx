@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 import { useMemo, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
@@ -395,7 +396,7 @@ export function FriendsPanel({ onOpenProfile, onFriendContext }: FriendsPanelPro
                       </p>
                       {(friend.pronouns || activeStatusNote(friend)) && (
                         <p className="truncate text-[12px] text-text-muted/80">
-                          <span className="font-medium text-brand">{friend.pronouns}</span>
+                          <span className="font-medium text-brand">{shownPronouns(friend.pronouns)}</span>
                           {friend.pronouns && activeStatusNote(friend) && (
                             <span className="mx-1 text-text-muted/40">·</span>
                           )}

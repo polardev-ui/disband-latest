@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 
 import { useEffect, useState } from "react";
@@ -230,7 +231,7 @@ export function AccountViewerModal({
               <h2 className="break-words text-[20px] font-semibold leading-6 text-header-primary">{name}</h2>
               <p className="mt-0.5 text-[14px] text-text-normal">
                 {profile.username ? `@${profile.username}` : "No username"}
-                {profile.pronouns && <span className="text-text-muted"> · {profile.pronouns}</span>}
+                {shownPronouns(profile.pronouns) && <span className="text-text-muted"> · {shownPronouns(profile.pronouns)}</span>}
               </p>
 
               {profile.deletion_requested_at && (

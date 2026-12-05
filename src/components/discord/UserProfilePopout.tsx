@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { AuthorizeAppButton } from "@/components/ui/AuthorizeAppButton";
 import { OverflowMenu } from "@/components/modals/UserProfileModal";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -330,7 +331,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
             </div>
             <p className="text-[14px] leading-[18px] text-header-primary">
               {p.username ?? ""}
-              {p.pronouns?.trim() && <span className="text-header-secondary"> • {p.pronouns.trim()}</span>}
+              {shownPronouns(p.pronouns) && <span className="text-header-secondary"> • {shownPronouns(p.pronouns)}</span>}
             </p>
             {badgeCount > HEADER_BADGE_LIMIT && (
               <UserBadges userId={p.id} plan={isSelf ? plan : undefined} size={22} variant="full" className="mt-2" />

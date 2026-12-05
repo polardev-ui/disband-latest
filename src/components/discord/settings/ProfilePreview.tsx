@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { Avatar } from "@/components/ui/Avatar";
 import { GuildTag } from "@/components/ui/GuildTag";
 import { UserBadges } from "@/components/ui/UserBadges";
@@ -68,7 +69,7 @@ export function ProfilePreview({
   };
   const name = displayName.trim() || username.trim() || "Your name";
   const banner = safeImageUrl(profile.banner_url);
-  const pronouns = profile.pronouns?.trim();
+  const pronouns = shownPronouns(profile.pronouns);
   const note = profile.status_note?.trim();
   const theme = getProfileCardTheme(profile);
   const bannerBg = usesCustomAccent(profile)
