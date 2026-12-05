@@ -12,6 +12,27 @@ import {
   upsertSubscription,
 } from "@/lib/checkout-grants.server";
 import { shopPurchaseState } from "@/lib/shop-purchase";
+import {
+  PlayReportRetry,
+  reportCheckoutToGoogle,
+  reportRefundToGoogle,
+  reportRenewalToGoogle,
+} from "@/lib/google-play-reporting.server";
+
+/**
+ * Reports a purchase made through the Android app's Google Play link (it
+ * skips everything else), always after what was bought has been given. Only
+ * a failure worth retrying makes Stripe send the event again; a bug here
+ * must never stop a purchase, renewal or refund from going through.
+ */
+async function reportToGoogle(report: () => Promise<unknown>) {
+  try {
+    await report();
+  } catch (err) {
+    if (err instanceof PlayReportRetry) throw err;
+    console.error("Google Play report failed", err);
+  }
+}
 
 async function accrueTenure(userId: string, invoiceId: string) {
   const supabase = getServiceSupabase();
@@ -112,6 +133,7 @@ export async function POST(req: Request) {
           // to give nothing because there was no payment to see.
           if (supabase && shopPurchaseState(session) === "paid") {
             await grantShopPurchase(supabase, session);
+            await reportToGoogle(() => reportCheckoutToGoogle(session));
           }
           break;
         }
@@ -132,11 +154,17 @@ export async function POST(req: Request) {
 
         if (session.metadata?.kind === "catalyst") {
           const supabase = getServiceSupabase();
-          if (supabase && session.payment_status === "paid") await grantCatalystPurchase(supabase, session);
+          if (supabase && session.payment_status === "paid") {
+            await grantCatalystPurchase(supabase, session);
+            await reportToGoogle(() => reportCheckoutToGoogle(session));
+          }
           break;
         }
 
-        await grantPlanCheckout(session);
+        const plan = await grantPlanCheckout(session);
+        if (plan && session.payment_status === "paid") {
+          await reportToGoogle(() => reportCheckoutToGoogle(session));
+        }
         break;
       }
 
@@ -221,6 +249,8 @@ export async function POST(req: Request) {
               if (sb) await sb.rpc("refresh_user_badges", { p_user: userId });
             }
           }
+          // A renewal of a plan first bought through the Android app's Google Play link.
+          await reportToGoogle(() => reportRenewalToGoogle(invoice, sub));
         }
         break;
       }
@@ -253,6 +283,7 @@ export async function POST(req: Request) {
             if (error) throw new Error(error.message);
           }
         }
+        await reportToGoogle(() => reportRefundToGoogle(charge));
         break;
       }
 

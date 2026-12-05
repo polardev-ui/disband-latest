@@ -5,6 +5,7 @@ import { getRouteUser } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { formatCents } from "@/lib/catalysts";
+import { playLinkFromRequest } from "@/lib/google-play-links";
 
 export async function GET() {
   try {
@@ -23,12 +24,19 @@ export async function POST(req: Request) {
     const user = await getRouteUser(req);
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const { server_id, quantity, from } = (await req.json()) as {
+    const body = (await req.json()) as {
       server_id?: unknown;
       quantity?: unknown;
       from?: unknown;
+      platform?: unknown;
+      play_token?: unknown;
     };
+    const { server_id, quantity, from } = body;
     const fromApp = from === "app";
+    // The Android app links out through Google Play, with a token the
+    // purchase is reported to Google with (google-play-links.ts).
+    const play = fromApp ? playLinkFromRequest(body) : null;
+    if (play && "error" in play) return NextResponse.json({ error: play.error }, { status: 400 });
     if (typeof server_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(server_id)) {
       return NextResponse.json({ error: "Pick a space." }, { status: 400 });
     }
@@ -72,7 +80,10 @@ export async function POST(req: Request) {
         user_id: user.id,
         server_id,
         quantity: String(qty),
+        ...play?.metadata,
       },
+      // A refund is reported to Google too, so the payment keeps the mark.
+      ...(play ? { payment_intent_data: { metadata: { kind: "catalyst", play_link: "1" } } } : {}),
     } satisfies Stripe.Checkout.SessionCreateParams;
 
     // The phone apps open a page Stripe hosts in the browser, which comes

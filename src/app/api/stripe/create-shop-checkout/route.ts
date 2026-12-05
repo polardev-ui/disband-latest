@@ -5,6 +5,7 @@ import { getRouteUser, getServiceSupabase } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { effectivePriceCents, isShopItemAvailable, shopItem } from "@/lib/shop";
+import { playLinkFromRequest } from "@/lib/google-play-links";
 
 /**
  * Buy one shop cosmetic, for yourself or as a gift to a friend
@@ -25,8 +26,19 @@ export async function POST(req: Request) {
     const user = await getRouteUser(req);
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const { item_id, recipient_id, from } = (await req.json()) as { item_id?: unknown; recipient_id?: unknown; from?: unknown };
+    const body = (await req.json()) as {
+      item_id?: unknown;
+      recipient_id?: unknown;
+      from?: unknown;
+      platform?: unknown;
+      play_token?: unknown;
+    };
+    const { item_id, recipient_id, from } = body;
     const fromApp = from === "app";
+    // The Android app links out through Google Play, with a token the
+    // purchase is reported to Google with (google-play-links.ts).
+    const play = fromApp ? playLinkFromRequest(body) : null;
+    if (play && "error" in play) return NextResponse.json({ error: play.error }, { status: 400 });
     const recipientId = !fromApp && typeof recipient_id === "string" && recipient_id ? recipient_id : null;
     // It goes into a filter below, so it must be exactly a UUID.
     if (recipientId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recipientId)) {
@@ -120,7 +132,10 @@ export async function POST(req: Request) {
         user_id: user.id,
         item_id: item.id,
         ...(recipientId ? { recipient_id: recipientId } : {}),
+        ...play?.metadata,
       },
+      // A refund is reported to Google too, so the payment keeps the mark.
+      ...(play ? { payment_intent_data: { metadata: { kind: "shop", play_link: "1" } } } : {}),
     } satisfies Stripe.Checkout.SessionCreateParams;
 
     if (fromApp) {

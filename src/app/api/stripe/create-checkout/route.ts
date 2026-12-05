@@ -11,6 +11,7 @@ import {
   YEARLY_PRICE_CENTS,
   type BillingInterval,
 } from "@/lib/subscription";
+import { playLinkFromRequest } from "@/lib/google-play-links";
 
 /** Plan prices in cents, for the phone apps' Stripe plan picker. */
 export async function GET() {
@@ -49,12 +50,19 @@ export async function POST(req: Request) {
       );
     }
 
-    const { plan: requested, interval: requestedInterval, from } = (await req.json()) as {
+    const body = (await req.json()) as {
       plan: string;
       interval?: string;
       from?: unknown;
+      platform?: unknown;
+      play_token?: unknown;
     };
+    const { plan: requested, interval: requestedInterval, from } = body;
     const fromApp = from === "app";
+    // The Android app links out through Google Play, with a token the
+    // purchase is reported to Google with (google-play-links.ts).
+    const play = fromApp ? playLinkFromRequest(body) : null;
+    if (play && "error" in play) return NextResponse.json({ error: play.error }, { status: 400 });
     const plan = normalizePlan(requested);
     if (plan !== "aero" && plan !== "lite") {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
@@ -104,10 +112,11 @@ export async function POST(req: Request) {
       mode: "subscription",
       allow_promotion_codes: true,
       line_items: [{ price: priceId, quantity: 1 }],
-      metadata: { user_id: user.id, plan },
+      metadata: { user_id: user.id, plan, ...play?.metadata },
       client_reference_id: user.id,
       subscription_data: {
-        metadata: { user_id: user.id, plan },
+        // Renewals are reported to Google too, so the subscription keeps the mark.
+        metadata: { user_id: user.id, plan, ...(play ? { play_link: "1" } : {}) },
       },
     } satisfies Stripe.Checkout.SessionCreateParams;
 
