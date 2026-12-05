@@ -811,9 +811,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
         accent_color_2: useDefaultAccent ? null : accent2,
         status,
         name_font: nameFont === "default" ? null : nameFont,
-        name_color: subPlan === "aero" ? (nameColor || (nameColor2 ? "#ffffff" : null)) : null,
-        name_color_2: subPlan === "aero" ? (nameColor2 || null) : null,
-        name_gradient_dir: subPlan === "aero" ? (nameGradientDir || "135deg") : null,
+        name_color: nameColor || (nameColor2 ? "#ffffff" : null),
+        name_color_2: nameColor2 || null,
+        name_gradient_dir: nameGradientDir || "135deg",
       };
       if (usernameChanged) patch.username = sanitizedUsername;
       if (pendingAvatarFile && avatarUrl) {
@@ -1209,7 +1209,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
 
                   <SettingsSection
                     title={t("Name style (beta)")}
-                    description={t("Customize the font of your display name. Colour customization requires Disband Aero.")}
+                    description={t("Pick a font and colour for your display name.")}
                   >
                     <SettingRow label={t("Name font")} description={t("Choose a font for your display name. Spooky is available during Halloween.")} stacked>
                       <div className="flex flex-wrap gap-2">
@@ -1234,10 +1234,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
 
                     <SettingRow
                       label={t("Name colour")}
-                      description={subPlan === "aero" ? t("Pick a colour for your display name.") : t("Requires Disband Aero.")}
+                      description={t("Pick a colour for your display name.")}
                       stacked
                     >
-                      {subPlan === "aero" ? (
                         <div className="flex flex-wrap items-center gap-3">
                           <label className="flex flex-col gap-1 text-[12px] text-text-muted">
                             <span>{t("Start colour")}</span>
@@ -1282,9 +1281,6 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                             </select>
                           </label>
                         </div>
-                      ) : (
-                        <p className="text-[12px] text-text-muted">{t("Upgrade to Aero to customize your name colour.")}</p>
-                      )}
                     </SettingRow>
                   </SettingsSection>
 
@@ -1504,9 +1500,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                           avatar_url: removeAvatar ? null : avatarPreview ?? profile.avatar_url,
                           banner_url: removeBanner ? null : bannerPreview ?? profile.banner_url,
                           name_font: nameFont === "default" ? null : nameFont,
-                          name_color: subPlan === "aero" ? (nameColor || null) : null,
-                          name_color_2: subPlan === "aero" ? (nameColor2 || null) : null,
-                          name_gradient_dir: subPlan === "aero" ? (nameGradientDir || "135deg") : null,
+                          name_color: nameColor || null,
+                          name_color_2: nameColor2 || null,
+                          name_gradient_dir: nameGradientDir || "135deg",
                         }}
                         displayName={displayName}
                         username={username}

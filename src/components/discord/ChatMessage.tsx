@@ -19,7 +19,7 @@ import {
 import { extractPreviewUrls, removeUrlsFromText } from "@/lib/link-preview";
 import { areLinkPreviewsEnabled } from "@/lib/user-settings";
 import { isEmojiOnlyMessage, emojiOnlySizeClass } from "@/lib/emoji";
-import { getUsernameStyle } from "@/lib/profileColor";
+import { getUsernameStyle, nameColorStyle } from "@/lib/profileColor";
 import { NAME_FONT_CLASS, type NameFontId } from "@/lib/nameFonts";
 import { RoleIcon } from "@/components/ui/RoleIcon";
 import { summarizeReactions, toReplyAuthor, type ReactionSummary } from "@/lib/messages";
@@ -632,19 +632,8 @@ function ChatMessageImpl({
       : author
         ? getUsernameStyle(author)
         : undefined;
-  const nameStart = author?.name_color || (author?.name_color_2 ? "#ffffff" : null);
-  const nameStyle =
-    nameStart && !webhook
-      ? author?.name_color_2
-        ? {
-            ...(baseNameStyle ?? {}),
-            backgroundImage: `linear-gradient(${author?.name_gradient_dir || "135deg"}, ${nameStart}, ${author.name_color_2})`,
-            WebkitBackgroundClip: "text",
-            backgroundClip: "text",
-            color: "transparent",
-          }
-        : { ...(baseNameStyle ?? {}), color: nameStart }
-      : baseNameStyle;
+  const ownNameColor = webhook ? undefined : nameColorStyle(author);
+  const nameStyle = ownNameColor ? { ...(baseNameStyle ?? {}), ...ownNameColor } : baseNameStyle;
   const nameFontClass = !webhook ? NAME_FONT_CLASS[(author?.name_font as NameFontId) ?? "default"] ?? "" : "";
   const canOpenProfile = !!shownAuthor && !!onAuthorClick && !webhook;
   const body = normalizeMessageContent(message.content);

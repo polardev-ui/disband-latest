@@ -48,6 +48,42 @@ export function sanitizeHex(color: string | null | undefined, fallback = DEFAULT
   return HEX_COLOR.test(n) ? n : fallback;
 }
 
+export interface NameColorFields {
+  name_color?: string | null;
+  name_color_2?: string | null;
+  name_gradient_dir?: string | null;
+}
+
+/** The directions Settings offers for a gradient name. */
+export const NAME_GRADIENT_DIRS = ["0deg", "45deg", "90deg", "135deg", "180deg", "225deg", "270deg", "315deg"] as const;
+
+function nameHex(color: string | null | undefined): string | null {
+  if (!color) return null;
+  const n = normalizeHex(color);
+  return HEX_COLOR.test(n) ? n : null;
+}
+
+/**
+ * The colour or gradient someone gave their display name, for a `style`.
+ * Anyone can set one, and the values go into CSS, so only real hex colours
+ * and the offered directions are used: anything else (say a gradient with a
+ * `url()` slipped in, which would make every viewer load it) is dropped.
+ */
+export function nameColorStyle(profile: NameColorFields | null | undefined): CSSProperties | undefined {
+  const end = nameHex(profile?.name_color_2);
+  const start = nameHex(profile?.name_color) ?? (end ? "#ffffff" : null);
+  if (!start) return undefined;
+  if (!end) return { color: start };
+  const dir = profile?.name_gradient_dir;
+  const angle = dir && (NAME_GRADIENT_DIRS as readonly string[]).includes(dir) ? dir : "135deg";
+  return {
+    backgroundImage: `linear-gradient(${angle}, ${start}, ${end})`,
+    WebkitBackgroundClip: "text",
+    backgroundClip: "text",
+    color: "transparent",
+  };
+}
+
 export function isProfileGradient(profile: ProfileAccentFields): boolean {
   if (!usesCustomAccent(profile)) return false;
   return normalizeHex(profile.accent_color!) !== normalizeHex(profile.accent_color_2!);
