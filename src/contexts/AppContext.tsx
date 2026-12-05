@@ -1878,6 +1878,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // rarely until something is linked (a connection made in another app
     // still shows up within a few minutes, or on the next reload).
     let disconnected = false;
+    // Spotify won't share this account's music: no point asking every time.
+    let spotifyLimitedUntil = 0;
     let lastTickAt = 0;
     let lastPublishedAt = 0;
     const supabase = getSupabaseClient();
@@ -1921,10 +1923,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         try {
           // The server owns the tokens, so this also sees a connection made in
           // the web app while the desktop app was closed, and vice versa.
-          const res = await fetchSpotifyNowPlaying();
-          if (!alive) return;
-          spotifyConnected = res.connected;
-          next = res.listening;
+          if (Date.now() >= spotifyLimitedUntil) {
+            const res = await fetchSpotifyNowPlaying();
+            if (!alive) return;
+            if (res.limited) spotifyLimitedUntil = Date.now() + 600_000;
+            spotifyConnected = res.connected && !res.limited;
+            next = res.listening;
+          }
         } catch {
           failed = true;
         }

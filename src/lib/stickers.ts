@@ -279,7 +279,7 @@ function subscribePrefs(listener: () => void) {
   };
 }
 
-/** Favourite and recently sent stickers. Recents stay in this browser; favourites follow the account. */
+/** Favourite and recently sent stickers. Both follow the account. */
 export function useStickerPrefs(): StickerPrefs {
   return useSyncExternalStore(subscribePrefs, currentPrefs, () => EMPTY_PREFS);
 }
@@ -288,27 +288,35 @@ export function toggleFavouriteSticker(id: string) {
   const p = currentPrefs();
   const favourites = p.favourites.includes(id) ? p.favourites.filter((f) => f !== id) : [id, ...p.favourites];
   setPrefs({ ...p, favourites: favourites.slice(0, FAVOURITES_MAX) });
-  saveFavourites();
+  savePrefs("favourites");
 }
 
 const FAVOURITES_MAX = 200;
 const OWNER_KEY = "disband:sticker-favourites-owner";
 let owner: string | null = null;
 
-function saveFavourites() {
+function savePrefs(...lists: (keyof StickerPrefs)[]) {
   if (!owner) return;
+  const p = currentPrefs();
   void getSupabaseClient()
     .from("user_appearance")
-    .upsert({ user_id: owner, favourite_stickers: currentPrefs().favourites }, { onConflict: "user_id" })
+    .upsert(
+      {
+        user_id: owner,
+        ...(lists.includes("favourites") && { favourite_stickers: p.favourites }),
+        ...(lists.includes("recent") && { recent_stickers: p.recent }),
+      },
+      { onConflict: "user_id" },
+    )
     // Not saved (offline, say): they're still in this browser.
     .then(() => undefined);
 }
 
-/** Fetches the account's favourites, which the apps and other browsers share. */
+/** Fetches the account's favourites and recents, which the apps and other browsers share. */
 export async function loadFavouriteStickers(userId: string): Promise<void> {
   const { data, error } = await getSupabaseClient()
     .from("user_appearance")
-    .select("favourite_stickers")
+    .select("favourite_stickers, recent_stickers")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) return;
@@ -320,18 +328,23 @@ export async function loadFavouriteStickers(userId: string): Promise<void> {
     // Storage blocked: the account's list is all there is.
   }
   owner = userId;
-  const saved = (data as { favourite_stickers: string[] | null } | null)?.favourite_stickers ?? null;
+  const row = data as { favourite_stickers: string[] | null; recent_stickers: string[] | null } | null;
+  const saved = row?.favourite_stickers ?? null;
   const p = currentPrefs();
   // Favourites from before they followed the account join it once; another
   // account's, left in this browser, don't.
   const here = lastOwner === null ? p.favourites : [];
   const favourites = saved ?? (lastOwner === userId ? p.favourites : []);
   const merged = [...new Set([...favourites, ...here])].slice(0, FAVOURITES_MAX);
-  if (merged.join() !== p.favourites.join()) setPrefs({ ...p, favourites: merged });
-  if (merged.join() !== (saved ?? []).join()) saveFavourites();
+  const savedRecent = row?.recent_stickers ?? null;
+  const recent = savedRecent ?? (lastOwner === null || lastOwner === userId ? p.recent : []);
+  if (merged.join() !== p.favourites.join() || recent.join() !== p.recent.join()) setPrefs({ favourites: merged, recent });
+  if (merged.join() !== (saved ?? []).join()) savePrefs("favourites");
+  if (!savedRecent && recent.length) savePrefs("recent");
 }
 
 export function recordStickerUse(id: string) {
   const p = currentPrefs();
   setPrefs({ ...p, recent: [id, ...p.recent.filter((r) => r !== id)].slice(0, RECENT_MAX) });
+  savePrefs("recent");
 }

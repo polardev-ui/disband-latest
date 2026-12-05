@@ -59,8 +59,6 @@ export function GuildTagSpaceModal() {
     };
   }, [serverId]);
 
-  if (!serverId) return null;
-
   const joined = !space || space.private ? false : space.joined || servers.some((s) => s.id === space.server_id);
   const canJoin = !!space && !space.private && space.discoverable && !joined;
 
@@ -91,7 +89,7 @@ export function GuildTagSpaceModal() {
 
   return (
     <ClassicModal
-      open
+      open={!!serverId}
       title={title}
       onClose={hideGuildTagSpace}
       width={470}

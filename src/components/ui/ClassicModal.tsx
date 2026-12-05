@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "@/components/icons";
+import { usePresence } from "@/hooks/usePresence";
 import { handleTopmostEscape, pushEscapeHandler } from "@/lib/overlay";
 import { useI18n } from "@/contexts/I18nContext";
 
@@ -10,7 +11,8 @@ import { useI18n } from "@/contexts/I18nContext";
  The standard modal: a dimmed scrim and a bordered, rounded card that pops in
  (scale 0.9 → 1 with a slight overshoot, `.classic-modal`). The title sits top
  left beside a close button (centred for the account modals), and the actions
- line up on the right at the foot of the same card.
+ line up on the right at the foot of the same card. Closing plays the pop in
+ reverse, so keep it rendered and change `open` instead of removing it.
 */
 
 export function ClassicModal({
@@ -48,16 +50,27 @@ export function ClassicModal({
     };
   }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
+  // What it said while open: whoever closes it has often cleared that already.
+  const { mounted } = usePresence(open, 180);
+  const kept = useRef({ title, subtitle, children, footer, banner });
+  if (open) kept.current = { title, subtitle, children, footer, banner };
+  const shown = kept.current;
+
+  if ((!open && !mounted) || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
-      <button type="button" aria-label={t("Close")} className="overlay-fade absolute inset-0 bg-overlay-scrim" onClick={onClose} />
+    <div className={`fixed inset-0 z-[90] flex items-center justify-center p-4${open ? "" : " pointer-events-none"}`}>
+      <button
+        type="button"
+        aria-label={t("Close")}
+        className={`${open ? "overlay-fade" : "overlay-fade-out"} absolute inset-0 bg-overlay-scrim`}
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={title}
-        className="classic-modal relative w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-primary shadow-[var(--elevation-high)]"
+        aria-label={shown.title}
+        className={`${open ? "classic-modal" : "classic-modal-out"} relative w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-primary shadow-[var(--elevation-high)]`}
         style={{ maxWidth: width }}
       >
         <button
@@ -68,13 +81,13 @@ export function ClassicModal({
         >
           <IconClose size={20} />
         </button>
-        {banner}
+        {shown.banner}
         <div className={`px-5 pt-5 ${centered ? "px-10 text-center" : "pr-12"}`}>
-          <h2 className={`font-bold leading-7 text-header-primary ${centered ? "text-[22px]" : "text-[20px]"}`}>{title}</h2>
-          {subtitle && <p className="mt-1.5 text-[15px] leading-5 text-text-muted">{subtitle}</p>}
+          <h2 className={`font-bold leading-7 text-header-primary ${centered ? "text-[22px]" : "text-[20px]"}`}>{shown.title}</h2>
+          {shown.subtitle && <p className="mt-1.5 text-[15px] leading-5 text-text-muted">{shown.subtitle}</p>}
         </div>
-        <div className="px-5 pb-5 pt-4">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 px-5 pb-5">{footer}</div>}
+        <div className="px-5 pb-5 pt-4">{shown.children}</div>
+        {shown.footer && <div className="flex items-center justify-end gap-2 px-5 pb-5">{shown.footer}</div>}
       </div>
     </div>,
     document.body,

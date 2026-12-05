@@ -53,6 +53,7 @@ async function refresh(userId: string, refreshToken: string): Promise<StoredSpot
  *   { connected: false, listening: null }  — no connection (or revoked)
  *   { connected: true, listening: null }   — connected, nothing playing
  *   { connected: true, listening: {...} }  — a track is playing
+ *   403 { connected: true, limited: true } — Spotify won't share this account
  *
  * A Spotify outage returns 502 rather than pretending playback stopped, so
  * clients keep the last known track instead of clearing it.
@@ -89,6 +90,11 @@ export async function POST(request: NextRequest) {
     }
     if (res.status === 204) {
       return NextResponse.json({ connected: true, listening: null });
+    }
+    // Until Spotify grants an app extended access, anyone can link an account
+    // but only those on the app's own list (five at most) can be read.
+    if (res.status === 403) {
+      return NextResponse.json({ connected: true, listening: null, limited: true }, { status: 403 });
     }
     if (!res.ok) {
       return NextResponse.json({ error: "Spotify is unavailable right now." }, { status: 502 });
