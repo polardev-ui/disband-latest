@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type Stripe from "stripe";
 import { createCheckoutSession, getCatalystPriceId, getStripe } from "@/lib/stripe";
 import { getRouteUser } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
@@ -22,11 +23,13 @@ export async function POST(req: Request) {
     const user = await getRouteUser(req);
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const { server_id, quantity } = (await req.json()) as {
+    const { server_id, quantity, from } = (await req.json()) as {
       server_id?: unknown;
       quantity?: unknown;
+      from?: unknown;
     };
-    if (typeof server_id !== "string" || !server_id) {
+    const fromApp = from === "app";
+    if (typeof server_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(server_id)) {
       return NextResponse.json({ error: "Pick a space." }, { status: 400 });
     }
     const qty = typeof quantity === "number" ? Math.floor(quantity) : NaN;
@@ -59,19 +62,34 @@ export async function POST(req: Request) {
     }
     const unitAmount = price.unit_amount ?? 0;
 
-    const session = await createCheckoutSession({
-      ui_mode: "elements",
+    const order = {
       mode: "payment",
       customer_email: user.email,
       allow_promotion_codes: true,
       line_items: [{ price: priceId, quantity: qty }],
-      return_url: `${origin}/app?catalysts=${server_id}`,
       metadata: {
         kind: "catalyst",
         user_id: user.id,
         server_id,
         quantity: String(qty),
       },
+    } satisfies Stripe.Checkout.SessionCreateParams;
+
+    // The phone apps open a page Stripe hosts in the browser, which comes
+    // back to /shop/purchased to add the Catalysts and reopen the app.
+    if (fromApp) {
+      const session = await createCheckoutSession({
+        ...order,
+        success_url: `${origin}/shop/purchased?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/shop/purchased?cancelled=1`,
+      });
+      return NextResponse.json({ url: session.url, total: formatCents(unitAmount * qty) });
+    }
+
+    const session = await createCheckoutSession({
+      ...order,
+      ui_mode: "elements",
+      return_url: `${origin}/app?catalysts=${server_id}`,
     });
 
     return NextResponse.json({

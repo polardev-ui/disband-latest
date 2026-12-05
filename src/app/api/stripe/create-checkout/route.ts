@@ -1,10 +1,35 @@
 import { NextResponse } from "next/server";
-import { createCheckoutSession, getStripe, getPriceId, type PaidPlan } from "@/lib/stripe";
+import type Stripe from "stripe";
+import { createCheckoutSession, getPriceId, type PaidPlan } from "@/lib/stripe";
 import { getRouteUser, getServiceSupabase } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
-import { normalizePlan, type BillingInterval } from "@/lib/subscription";
+import {
+  isGranting,
+  normalizePlan,
+  PLANS,
+  YEARLY_PRICE_CENTS,
+  type BillingInterval,
+} from "@/lib/subscription";
 
+/** Plan prices in cents, for the phone apps' Stripe plan picker. */
+export async function GET() {
+  const monthly = (id: "aero" | "lite") => PLANS.find((p) => p.id === id)?.monthlyPrice ?? 0;
+  return NextResponse.json({
+    currency: "usd",
+    aero: { month: monthly("aero"), year: YEARLY_PRICE_CENTS.aero },
+    lite: { month: monthly("lite"), year: YEARLY_PRICE_CENTS.lite },
+  });
+}
+
+/**
+ * Start an Aero or Lite subscription.
+ *
+ * The website gets an embedded checkout (`clientSecret`). The phone apps send
+ * `from: "app"` and get the address of a page Stripe hosts (`url`), which they
+ * open in the browser; Stripe then sends the buyer to /shop/purchased, which
+ * checks the payment, turns the plan on and opens the app again.
+ */
 export async function POST(req: Request) {
   try {
     const user = await getRouteUser(req);
@@ -24,10 +49,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const { plan: requested, interval: requestedInterval } = (await req.json()) as {
+    const { plan: requested, interval: requestedInterval, from } = (await req.json()) as {
       plan: string;
       interval?: string;
+      from?: unknown;
     };
+    const fromApp = from === "app";
     const plan = normalizePlan(requested);
     if (plan !== "aero" && plan !== "lite") {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
@@ -36,6 +63,28 @@ export async function POST(req: Request) {
 
     const limit = rateLimit(`checkout:stripe/create-checkout:${user.id}`, 10, 60_000);
     if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
+
+    // The phone apps can't change a plan that is already running: a second
+    // subscription would bill twice, and an App Store one can only be changed
+    // by Apple. Those changes go through the website or the App Store.
+    if (fromApp && service) {
+      const { data: current } = await service
+        .from("subscriptions")
+        .select("plan, status, provider")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (current && isGranting(current.status) && normalizePlan(current.plan) !== "free") {
+        return NextResponse.json(
+          {
+            error:
+              current.provider === "apple"
+                ? "You already subscribe through the App Store. Manage it in your Apple ID settings."
+                : "You already have a plan. Change it at disband.dev/settings.",
+          },
+          { status: 409 },
+        );
+      }
+    }
     const origin = checkoutOrigin(req);
     const priceId = getPriceId(plan as PaidPlan, interval);
 
@@ -50,19 +99,31 @@ export async function POST(req: Request) {
       );
     }
 
-    const session = await createCheckoutSession({
-      ui_mode: "elements",
+    const subscription = {
       customer_email: user.email,
       mode: "subscription",
-
       allow_promotion_codes: true,
       line_items: [{ price: priceId, quantity: 1 }],
-      return_url: `${origin}/app`,
       metadata: { user_id: user.id, plan },
       client_reference_id: user.id,
       subscription_data: {
         metadata: { user_id: user.id, plan },
       },
+    } satisfies Stripe.Checkout.SessionCreateParams;
+
+    if (fromApp) {
+      const session = await createCheckoutSession({
+        ...subscription,
+        success_url: `${origin}/shop/purchased?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/shop/purchased?cancelled=1`,
+      });
+      return NextResponse.json({ url: session.url });
+    }
+
+    const session = await createCheckoutSession({
+      ...subscription,
+      ui_mode: "elements",
+      return_url: `${origin}/app`,
     });
 
     return NextResponse.json({ clientSecret: session.client_secret });

@@ -5,28 +5,57 @@ import type Stripe from "stripe";
 import { Logo } from "@/components/ui/Logo";
 import { rateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/request-ip";
-import { isCheckoutSessionId, shopPurchaseState } from "@/lib/shop-purchase";
+import { isCheckoutSessionId, purchaseKind, purchaseState } from "@/lib/shop-purchase";
 import { grantShopPurchase } from "@/lib/shop-purchase.server";
+import { grantCatalystPurchase, grantPlanCheckout } from "@/lib/checkout-grants.server";
 import { getStripe } from "@/lib/stripe";
 import { getServiceSupabase } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your purchase", robots: { index: false, follow: false } };
 
-/** The phone apps open this; it brings Disband back to the front, on the shop. */
-const APP_LINK = "disband://shop";
+/**
+ * The phone apps open these; they bring Disband back to the front. `shop`
+ * lands on the shop, `purchased` wherever the buyer was (the plan or the
+ * space's Catalysts update by themselves).
+ */
+const SHOP_LINK = "disband://shop";
+const APP_LINK = "disband://purchased";
 
 type Outcome =
   | { kind: "bought"; itemId: string; name: string; summary: string | null; avatarUrl: string | null; displayName: string }
+  | { kind: "plan"; plan: "aero" | "lite" }
+  | { kind: "catalyst"; serverId: string; quantity: number; spaceName: string; iconUrl: string | null }
   | { kind: "processing" | "refunded" | "cancelled" | "invalid" | "busy" | "error" };
 
+/** Where "Back to Disband" and the web link go for each outcome. */
+function links(outcome: Outcome): { app: string; web: string } {
+  switch (outcome.kind) {
+    case "bought":
+      return {
+        app: `${SHOP_LINK}?item=${encodeURIComponent(outcome.itemId)}`,
+        web: `/app?shop=${encodeURIComponent(outcome.itemId)}`,
+      };
+    case "plan":
+      return { app: `${APP_LINK}?plan=${outcome.plan}`, web: "/app" };
+    case "catalyst":
+      return {
+        app: `${APP_LINK}?space=${encodeURIComponent(outcome.serverId)}`,
+        web: `/app?catalysts=${encodeURIComponent(outcome.serverId)}`,
+      };
+    default:
+      return { app: APP_LINK, web: "/app" };
+  }
+}
+
 /**
- * Where Stripe sends someone who bought from the shop in the iPhone or Android
- * app. The session id in the address is checked with Stripe here on the
- * server, the item goes to the account that started the checkout (as the
- * webhook would do it, whichever is first) and the page shows it, with a
- * button back into the app. Nobody needs to be signed in on this browser:
- * the session itself says whose purchase it is.
+ * Where Stripe sends someone who paid in the iPhone or Android app: for a
+ * shop item, Aero or Lite, or Catalysts for a space. The session id in the
+ * address is checked with Stripe here on the server, what was bought goes to
+ * the account that started the checkout (as the webhook would do it,
+ * whichever is first) and the page shows it, with a button back into the
+ * app. Nobody needs to be signed in on this browser: the session itself says
+ * whose purchase it is.
  */
 export default async function PurchasedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -34,15 +63,23 @@ export default async function PurchasedPage({ searchParams }: { searchParams: Pr
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg-secondary px-6 py-12">
       <div className="flex w-full max-w-[440px] flex-col items-center text-center">
-        {outcome.kind === "bought" ? <Bought {...outcome} /> : <Message kind={outcome.kind} />}
+        {outcome.kind === "bought" ? (
+          <Bought {...outcome} />
+        ) : outcome.kind === "plan" ? (
+          <PlanOn {...outcome} />
+        ) : outcome.kind === "catalyst" ? (
+          <CatalystsAdded {...outcome} />
+        ) : (
+          <Message kind={outcome.kind} />
+        )}
         <a
-          href={outcome.kind === "bought" ? `${APP_LINK}?item=${encodeURIComponent(outcome.itemId)}` : APP_LINK}
+          href={links(outcome).app}
           className="mt-8 flex h-12 w-full items-center justify-center rounded-xl bg-brand text-[16px] font-semibold text-white transition-colors hover:bg-brand-hover"
         >
           Back to Disband
         </a>
         <Link
-          href={outcome.kind === "bought" ? `/app?shop=${encodeURIComponent(outcome.itemId)}` : "/app"}
+          href={links(outcome).web}
           className="mt-4 text-[13px] font-medium text-text-muted transition-colors hover:text-text-normal"
         >
           Open Disband on the web instead
@@ -69,12 +106,42 @@ async function resolve(sessionId: unknown, cancelled: boolean): Promise<Outcome>
     return { kind: missing ? "invalid" : "error" };
   }
 
-  const state = shopPurchaseState(session);
-  if (state === "not-shop") return { kind: "invalid" };
+  const kind = purchaseKind(session);
+  const state = purchaseState(session);
+  if (!kind || state === "not-ours") return { kind: "invalid" };
   if (state !== "paid") return { kind: state };
 
   const supabase = getServiceSupabase();
   if (!supabase) return { kind: "error" };
+
+  if (kind === "plan") {
+    try {
+      const plan = await grantPlanCheckout(session, { keepOther: true });
+      return plan === "aero" || plan === "lite" ? { kind: "plan", plan } : { kind: "invalid" };
+    } catch (err) {
+      console.error("Purchase page: couldn't turn the plan on", err);
+      return { kind: "error" };
+    }
+  }
+
+  if (kind === "catalyst") {
+    try {
+      const granted = await grantCatalystPurchase(supabase, session);
+      if (!granted) return { kind: "invalid" };
+      const { data: server } = await supabase.from("servers").select("name, icon_url").eq("id", granted.serverId).maybeSingle();
+      return {
+        kind: "catalyst",
+        serverId: granted.serverId,
+        quantity: granted.quantity,
+        spaceName: server?.name ?? "your space",
+        iconUrl: server?.icon_url ?? null,
+      };
+    } catch (err) {
+      console.error("Purchase page: couldn't add the Catalysts", err);
+      return { kind: "error" };
+    }
+  }
+
   try {
     const { ownerId, itemId } = await grantShopPurchase(supabase, session);
     const [{ data: item }, { data: owner }] = await Promise.all([
@@ -122,25 +189,67 @@ function Bought({ itemId, name, summary, avatarUrl, displayName }: Extract<Outco
   );
 }
 
-const MESSAGES: Record<Exclude<Outcome["kind"], "bought">, { title: string; body: string }> = {
+const PLAN_NAMES = { aero: "Aero", lite: "Lite" } as const;
+
+function PlanOn({ plan }: Extract<Outcome, { kind: "plan" }>) {
+  const name = PLAN_NAMES[plan];
+  return (
+    <>
+      <Logo adaptive size={56} className="h-14 w-14" priority />
+      <p className="mt-6 text-[13px] font-semibold uppercase tracking-wide text-brand">Payment complete</p>
+      <h1 className="mt-2 text-[26px] font-semibold text-text-normal">{name} is on</h1>
+      <p className="mt-4 text-[15px] leading-relaxed text-text-normal">
+        Your account has {name} now, on every device. Go back to Disband and it&apos;s ready.
+      </p>
+      <p className="mt-3 text-[13px] leading-relaxed text-text-muted">
+        Stripe has emailed your receipt. To change or cancel {name}, sign in at disband.dev and open Settings.
+      </p>
+    </>
+  );
+}
+
+function CatalystsAdded({ quantity, spaceName, iconUrl }: Extract<Outcome, { kind: "catalyst" }>) {
+  const noun = quantity === 1 ? "Catalyst" : "Catalysts";
+  return (
+    <>
+      {iconUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={iconUrl} alt="" className="h-20 w-20 rounded-[24px] object-cover" />
+      ) : (
+        <div className="flex h-20 w-20 items-center justify-center rounded-[24px] bg-brand text-[32px] font-semibold text-white">
+          {spaceName.slice(0, 1).toUpperCase()}
+        </div>
+      )}
+      <p className="mt-6 text-[13px] font-semibold uppercase tracking-wide text-brand">Payment complete</p>
+      <h1 className="mt-2 text-[26px] font-semibold text-text-normal">
+        {quantity} {noun} added
+      </h1>
+      <p className="mt-4 text-[15px] leading-relaxed text-text-normal">
+        {quantity === 1 ? "It's" : "They're"} boosting {spaceName} now. Go back to Disband to see its new level.
+      </p>
+    </>
+  );
+}
+
+const MESSAGES: Record<Exclude<Outcome["kind"], "bought" | "plan" | "catalyst">, { title: string; body: string }> = {
   processing: {
     title: "Your payment is on its way",
-    body: "Stripe hasn't confirmed it yet. Your item will be on your account as soon as it has, and you'll find it in the Shop.",
+    body: "Stripe hasn't confirmed it yet. What you bought will be on your account as soon as it has.",
   },
-  refunded: { title: "This purchase was refunded", body: "The payment was returned, so the item isn't on your account." },
+  refunded: { title: "This purchase was refunded", body: "The payment was returned, so it isn't on your account." },
   cancelled: { title: "No charge made", body: "You left the checkout before paying. Nothing was taken from your card." },
   invalid: {
     title: "We couldn't find that purchase",
-    body: "This link doesn't match a purchase. If you were charged, your item is still on its way to your account.",
+    body: "This link doesn't match a purchase. If you were charged, what you bought is still on its way to your account.",
   },
   busy: { title: "One moment", body: "Too many tries from here just now. Wait a minute, then reload this page." },
   error: {
     title: "Something went wrong",
-    body: "We couldn't check your purchase just now. If you paid, your item will still reach your account. Reload to try again.",
+    body: "We couldn't check your purchase just now. If you paid, it will still reach your account. Reload to try again.",
   },
 };
 
-function Message({ kind }: { kind: Exclude<Outcome["kind"], "bought"> }) {
+function Message({ kind }: { kind: Exclude<Outcome["kind"], "bought" | "plan" | "catalyst"> }) {
   const { title, body } = MESSAGES[kind];
   return (
     <>
