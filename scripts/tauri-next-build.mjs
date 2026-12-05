@@ -28,6 +28,10 @@ const moves = [
   // The badge guide counts holders on the server with the service key; the
   // desktop build links out to the web version instead.
   ["src/app/badges", `${stashRoot}/app-badges`],
+
+  // Where Stripe sends phone buyers: it checks the payment with Stripe and
+  // gives the item on the server, so it only exists on the website.
+  ["src/app/shop", `${stashRoot}/app-shop`],
 ];
 
 function moveAside(from, to) {
