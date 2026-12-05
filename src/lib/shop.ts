@@ -251,6 +251,7 @@ const HOOD_DECORATIONS: ShopItem[] = [
 const CHRISTMAS_DECORATIONS: ShopItem[] = ([
   { id: "ring-north-star-express", name: "North Star Express", description: "A golden star on a railway of light. Hover and it sets off round your picture, dips behind you and pulls back in with a comet's tail.", priceCents: 549, decoration: "north-star-express" },
   { id: "ring-the-big-present", name: "The Big Present", description: "The one at the front of the pile. The bow slackens, the lid lifts and out come gold light, stars and confetti. Then it ties itself back up.", priceCents: 549, decoration: "the-big-present" },
+  { id: "ring-christmas-lights", name: "Christmas Lights", description: "A string of lights wound round your picture. Hover and they flicker, go out and come back on one by one.", priceCents: 499, decoration: "christmas-lights" },
   { id: "ring-santa-hat", name: "Santa Hat", description: "Red velvet, a thick fur brim and a pom-pom with a life of its own. Hover and the hat tips to you, then drops back on in a puff of snow.", priceCents: 499, decoration: "santa-hat" },
   { id: "ring-cozy-christmas-fireplace", name: "Cozy Christmas Fireplace", description: "Stockings on the mantelpiece and a fire that's always lit. Hover to stoke it: embers fly and the lights come on one by one.", priceCents: 549, decoration: "cozy-christmas-fireplace" },
   { id: "ring-gingerbread-workshop", name: "Gingerbread Workshop", description: "Your picture, baked into a gingerbread house. The windows warm up, the chimney puffs and the sweets on the roof start hopping.", priceCents: 499, decoration: "gingerbread-workshop" },
@@ -259,6 +260,12 @@ const CHRISTMAS_DECORATIONS: ShopItem[] = ([
   { id: "ring-jingle-bell-ensemble", name: "Jingle Bell Ensemble", description: "Three brass bells on a red sleigh harness. They all ring, none of them quite together, and the ribbon flutters along.", priceCents: 449, decoration: "jingle-bell-ensemble" },
   { id: "ring-candy-cane-carousel", name: "Candy Cane Carousel", description: "Two candy canes on a golden rail. Hover for a turn: one swings in front, the other slips behind, with a little sugar in the air.", priceCents: 449, decoration: "candy-cane-carousel" },
 ] satisfies Omit<ShopItem, "category" | "className">[]).map((item) => ({ ...item, ...ringArt }));
+
+// Their shop_items rows, and the Christmas Lights decoration's, are migration 0294.
+const CHRISTMAS_SKINS: ShopItem[] = ([
+  { id: "fx-christmas-lights", name: "Christmas Lights", description: "Your whole profile wrapped in fairy lights, twinkling a colour at a time. Hover and they flicker. Made to match the avatar decoration.", priceCents: 599, skin: "christmas-lights" },
+  { id: "fx-let-it-snow", name: "Let It Snow", description: "Snow falling from the top of your profile to the bottom, where it piles up into deep, soft drifts.", priceCents: 599, skin: "let-it-snow" },
+] satisfies Omit<ShopItem, "category" | "className">[]).map((item) => ({ ...item, category: "overlay" as const, className: "fx-overlay-art" }));
 
 const DECORATION_UPGRADES = new Map<string, Partial<ShopItem>>([
   ["ring-graphite", { decoration: "graphite", description: "Pencil circles that won't sit still. Hover and they draw another." }],
@@ -297,7 +304,7 @@ const NIGHT_SKINS: ShopItem[] = ([
 
 // Stable IDs preserve previous purchases. Older effects remain wearable but
 // are no longer offered to new buyers.
-export const SHOP_ITEMS: ShopItem[] = [...HOOD_DECORATIONS, ...CHRISTMAS_DECORATIONS, ...NIGHT_DECORATIONS, ...SKETCH_ITEMS, ...DECORATION_ITEMS, ...NIGHT_SKINS, ...SKIN_ITEMS, ...FLIGHT_ITEMS, ...NAME_EFFECTS, ...AVATAR_RINGS, ...PROFILE_EFFECTS]
+export const SHOP_ITEMS: ShopItem[] = [...HOOD_DECORATIONS, ...CHRISTMAS_DECORATIONS, ...NIGHT_DECORATIONS, ...SKETCH_ITEMS, ...DECORATION_ITEMS, ...CHRISTMAS_SKINS, ...NIGHT_SKINS, ...SKIN_ITEMS, ...FLIGHT_ITEMS, ...NAME_EFFECTS, ...AVATAR_RINGS, ...PROFILE_EFFECTS]
   .map((item) => (item.skin ? item : { ...item, ...ART_UPGRADES.get(item.id), ...DECORATION_UPGRADES.get(item.id) }));
 
 export function isShopItemAvailable(item: ShopItem): boolean {

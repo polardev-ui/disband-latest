@@ -129,7 +129,7 @@ export function ProfilePreview({
           className={`relative -mt-[46px] w-fit rounded-full p-[5px] ${theme ? "" : "bg-overlay-panel"}`}
           style={theme ? { backgroundColor: theme.avatarRing } : undefined}
         >
-          <label className="group relative block cursor-pointer rounded-full" title={onChangeAvatar ? t("Change avatar") : undefined}>
+          <label data-deco-hover className="group relative block cursor-pointer rounded-full" title={onChangeAvatar ? t("Change avatar") : undefined}>
             <Avatar profile={profile} size="lg" />
             {onChangeAvatar && (
               <>

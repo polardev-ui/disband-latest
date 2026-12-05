@@ -1,0 +1,11 @@
+/* Christmas Lights skin. See christmasLights.tsx; --n is the colour's circuit, 0–3. */
+
+.chl-right { position: absolute; inset: 0; transform: scaleX(-1); }
+
+/* Switched on a colour at a time, then each breathes at its own pace. */
+.chl-circuit { animation: chl-on .9s linear calc(.3s + var(--n) * .35s) both, chl-twinkle calc(2.6s + var(--n) * .5s) ease-in-out calc(2.6s + var(--n) * .6s) infinite; }
+@keyframes chl-on { 0% { opacity: 0; } 25% { opacity: .8; } 45% { opacity: .15; } 100% { opacity: 1; } }
+@keyframes chl-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+.fx-overlay-host:hover .chl-circuit { animation: chl-flicker 2.6s linear calc(var(--n) * .24s) both, chl-twinkle calc(2.6s + var(--n) * .5s) ease-in-out 3.6s infinite; }
+@keyframes chl-flicker { 0%, 6% { opacity: 1; } 10% { opacity: .15; } 18%, 28% { opacity: 1; } 32% { opacity: .3; } 40% { opacity: 1; } 48%, 60% { opacity: .05; } 68%, 100% { opacity: 1; } }

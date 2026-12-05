@@ -284,6 +284,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
               so only the top half could be clicked. */}
           <button
             type="button"
+            data-deco-hover
             onClick={onOpenFullProfile}
             aria-label={t("View full profile")}
             className={`group/avatar absolute left-4 z-20 rounded-full p-1.5 ${theme ? "" : "bg-bg-floating"}`}

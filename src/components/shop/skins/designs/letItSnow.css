@@ -1,0 +1,7 @@
+/* Let It Snow. See letItSnow.tsx; --from is how far below its place a drift starts. */
+
+.lis-drift { animation: lis-pile var(--t) cubic-bezier(.25, .5, .45, 1) both; }
+@keyframes lis-pile { from { transform: translateY(var(--from)); } }
+
+.lis-glint { transform: scale(0); animation: lis-glint 5s ease-in-out var(--g) infinite; }
+@keyframes lis-glint { 0%, 72%, 100% { transform: scale(0); } 86% { transform: scale(1) rotate(45deg); } }

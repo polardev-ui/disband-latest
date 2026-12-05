@@ -8,6 +8,7 @@ import { frostedWinterWreath } from "./frostedWinterWreath";
 import { northStarExpress } from "./northStarExpress";
 import { cozyChristmasFireplace } from "./cozyChristmasFireplace";
 import { theBigPresent } from "./theBigPresent";
+import { christmasLights } from "./christmasLights";
 import { santaHat } from "./santaHat";
 import { darkGreenHood } from "./darkGreenHood";
 import { circuitBloom } from "./circuitBloom";
@@ -70,6 +71,7 @@ export type DecorationDesign =
   | "cozy-christmas-fireplace"
   | "the-big-present"
   | "santa-hat"
+  | "christmas-lights"
   // Sold as "Doom".
   | "dark-green-hood";
 
@@ -107,5 +109,6 @@ export const DESIGNS: Record<DecorationDesign, DesignSpec> = {
   "cozy-christmas-fireplace": cozyChristmasFireplace,
   "the-big-present": theBigPresent,
   "santa-hat": santaHat,
+  "christmas-lights": christmasLights,
   "dark-green-hood": darkGreenHood,
 };

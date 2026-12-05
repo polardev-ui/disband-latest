@@ -1,0 +1,16 @@
+/* Christmas Lights. See christmasLights.tsx; --i is the bulb's place on the string. */
+
+.xl-glow { animation: xl-glow calc(2.8s * var(--deco-slow, 1)) ease-in-out calc(var(--i) * -1.1s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes xl-glow { from { opacity: 1; } to { opacity: .74; } }
+
+.xl-tail { transform-origin: 138px 139px; animation: xl-tail calc(3.6s * var(--deco-slow, 1)) ease-in-out infinite alternate; }
+@keyframes xl-tail { from { transform: rotate(-2deg); } to { transform: rotate(3deg); } }
+
+/* A bad connection: each bulb stutters in its own way, they all die, then
+   relight in order round the string. No bulb blinks over three times a second. */
+.xl-play .xl-flicker { animation: xl-flicker-0 calc(2500ms * var(--deco-slow, 1)) calc(var(--i) * 65ms * var(--deco-slow, 1)) linear both; }
+.xl-play .xl-flicker-1 { animation-name: xl-flicker-1; }
+.xl-play .xl-flicker-2 { animation-name: xl-flicker-2; }
+@keyframes xl-flicker-0 { 0%, 4% { opacity: 1; } 7% { opacity: .12; } 13% { opacity: .9; } 22% { opacity: 1; } 25% { opacity: .2; } 33%, 40% { opacity: 1; } 44%, 70% { opacity: 0; } 74%, 100% { opacity: 1; } }
+@keyframes xl-flicker-1 { 0%, 10% { opacity: 1; } 13% { opacity: .3; } 20%, 30% { opacity: 1; } 33% { opacity: .05; } 40% { opacity: .7; } 48%, 70% { opacity: 0; } 74%, 100% { opacity: 1; } }
+@keyframes xl-flicker-2 { 0%, 2% { opacity: 1; } 5% { opacity: .45; } 11%, 17% { opacity: 1; } 20% { opacity: 0; } 30% { opacity: .85; } 42%, 70% { opacity: 0; } 74%, 100% { opacity: 1; } }

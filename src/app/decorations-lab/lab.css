@@ -52,3 +52,5 @@
 /* A mask clips to its box, so the padding makes room for what reaches past the canvas (smoke, glows). */
 .lab-export .deco-back { box-sizing: content-box; padding: 50%; margin: -50%; -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, transparent 33.33%, #000 33.67%); mask-image: radial-gradient(circle closest-side at 50% 50%, transparent 33.33%, #000 33.67%); }
 html:has(.lab-export) nextjs-portal { display: none !important; }
+/* Filmed steady: a glow that changes every frame doubles the file. */
+.lab-export .xl-glow { animation: none; }

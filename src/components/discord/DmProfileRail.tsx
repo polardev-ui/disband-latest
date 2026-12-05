@@ -91,6 +91,7 @@ export function DmProfileRail({ friend, onOpenFullProfile }: DmProfileRailProps)
           </div>
           <button
             type="button"
+            data-deco-hover
             onClick={onOpenFullProfile}
             aria-label={t("View full profile")}
             className={`group/avatar absolute left-4 top-[76px] z-10 rounded-full p-1.5 ${theme ? "" : "bg-bg-secondary-alt"}`}
