@@ -681,9 +681,11 @@ private fun MemberPage(
         roleIds = detail?.roleIds?.toSet() ?: emptySet()
         // set_member_roles replaces the whole list. If we don't know the
         // member's current roles, offering toggles would wipe all but one.
-        if (detail == null) error = "Couldn't load this member's roles. Go back and try again."
-        roles = if (detail == null) emptyList()
-            else runCatching { ServerAdmin.roles(server.id) }.getOrDefault(emptyList())
+        if (detail?.roleIds == null) error = "Couldn't load this member's roles. Go back and try again."
+        roles = if (detail?.roleIds == null) emptyList()
+            else try { ServerAdmin.roles(server.id) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "Couldn’t load roles."; emptyList() }
         timeoutEnds = ServerAdmin.timeoutEnds(server.id, profile.id)
         loading = false
     }
@@ -717,7 +719,7 @@ private fun MemberPage(
                 }
             }
             if (loading) item { LoadingBlock() }
-            if (!loading && can("manage_roles") && assignable.isNotEmpty()) {
+            if (!loading && canAct && can("manage_roles") && assignable.isNotEmpty()) {
                 group("Roles") {
                     assignable.forEachIndexed { i, role ->
                         if (i > 0) SettingsDivider()
@@ -727,11 +729,13 @@ private fun MemberPage(
                             checked = role.id in roleIds,
                             enabled = !busy,
                         ) { on ->
-                            val before = roleIds
-                            roleIds = if (on) roleIds + role.id else roleIds - role.id
-                            scope.launch {
-                                runCatching { ServerAdmin.setMemberRoles(server.id, profile.id, roleIds.toList()) }
-                                    .onFailure { roleIds = before; error = it.message ?: "Couldn't change roles." }
+                            if (!busy) {
+                                val before = roleIds
+                                val next = if (on) before + role.id else before - role.id
+                                run {
+                                    ServerAdmin.setMemberRoles(server.id, profile.id, next.toList())
+                                    roleIds = next
+                                }
                             }
                         }
                     }
