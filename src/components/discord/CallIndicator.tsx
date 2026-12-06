@@ -85,7 +85,7 @@ export function CallIndicator() {
   const placeLabel = voice && session.connectedChannelName ? session.connectedChannelName : state.label.replace(/^In /, "");
 
   return (
-    <div className="dock-call rtc-enter mx-2 mt-1 shrink-0 rounded-xl border border-border-subtle bg-bg-secondary-alt px-2 pb-2 pt-2">
+    <div className="dock-call rtc-enter mx-2 mt-1 shrink-0 rounded-lg border border-border-subtle bg-bg-secondary-alt px-2 pb-2 pt-2">
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1 pl-1">
           <div className="flex items-center gap-1">

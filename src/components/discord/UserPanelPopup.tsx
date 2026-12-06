@@ -255,7 +255,7 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
     if (!el) return;
     const update = () => {
       const r = el.getBoundingClientRect();
-      setPos({ left: Math.max(8, Math.min(r.left + 4, window.innerWidth - 348)), bottom: Math.max(8, Math.min(window.innerHeight - r.top + 8, window.innerHeight - 160)) });
+      setPos({ left: Math.max(8, Math.min(r.left + 4, window.innerWidth - 308)), bottom: Math.max(8, Math.min(window.innerHeight - r.top + 8, window.innerHeight - 160)) });
     };
     update();
     window.addEventListener("resize", update);
@@ -272,18 +272,18 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
       ? getAccentBackground(profile)
       : profile?.accent_color ?? "var(--brand)";
   const sectionLabel = "px-2 pb-1.5 pt-1 text-[12px] font-semibold uppercase leading-4 tracking-[0.04em] text-text-muted";
-  const row = "group/row flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[15px] font-medium text-header-primary transition-colors hover:bg-interactive-hover focus-visible:bg-interactive-hover focus-visible:outline-none disabled:opacity-50";
+  const row = "group/row flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[14px] font-medium text-header-primary transition-colors hover:bg-interactive-hover focus-visible:bg-interactive-hover focus-visible:outline-none disabled:opacity-50";
 
   const content = (
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} />
       <div
-        className={`menu-pop${exiting ? " modal-pop-out" : ""} channel-scroll fixed z-40 w-[340px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border border-border-subtle bg-bg-floating pb-4 shadow-[var(--elevation-high)]`}
+        className={`menu-pop${exiting ? " modal-pop-out" : ""} channel-scroll fixed z-40 w-[300px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-border-subtle bg-bg-floating pb-3 shadow-[var(--elevation-high)]`}
         ref={popupRef}
         role="dialog" aria-label={t("Your account")}
         style={{ left: pos.left, bottom: pos.bottom, maxHeight: `calc(100dvh - ${pos.bottom + 8}px)` }}
       >
-        <div className="h-[72px] overflow-hidden" style={{ background: bannerBg }}>
+        <div className="h-[60px] overflow-hidden" style={{ background: bannerBg }}>
           {bannerUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -295,11 +295,11 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
           )}
         </div>
 
-        <div className="px-4">
+        <div className="px-3">
           <div className="flex items-end justify-between gap-2">
-            <div className="relative -mt-12 shrink-0 rounded-full bg-bg-floating p-1.5">
-              <Avatar profile={profile ?? { display_name: name }} size="xl" className="!h-[88px] !w-[88px] !text-3xl" />
-              <StatusDot status={currentStatus} size={18} ring="var(--bg-floating)" className="absolute bottom-1.5 right-1.5" />
+            <div className="relative -mt-10 shrink-0 rounded-full bg-bg-floating p-1">
+              <Avatar profile={profile ?? { display_name: name }} size="xl" className="!h-[72px] !w-[72px] !text-2xl" />
+              <StatusDot status={currentStatus} size={16} ring="var(--bg-floating)" className="absolute bottom-1 right-1" />
             </div>
             <div className="flex shrink-0 items-center gap-1.5 pb-1">
               {onOpenProfile && (
@@ -309,7 +309,7 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
                     onClose();
                     onOpenProfile();
                   }}
-                  className="inline-flex h-8 items-center rounded-lg bg-button-secondary px-3 text-[13px] font-semibold text-header-primary transition-colors hover:bg-button-secondary-hover"
+                  className="inline-flex h-7 items-center rounded-lg bg-button-secondary px-2.5 text-[13px] font-semibold text-header-primary transition-colors hover:bg-button-secondary-hover"
                 >
                   {t("View profile")}
                 </button>
@@ -317,41 +317,41 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
               <button
                 type="button"
                 onClick={() => { onClose(); onOpenSettings(); }}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-button-secondary text-header-primary transition-colors hover:bg-button-secondary-hover"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-button-secondary text-header-primary transition-colors hover:bg-button-secondary-hover"
                 aria-label={t("Settings")}
                 title={t("Settings")}
               >
-                <IconSettings size={16} />
+                <IconSettings size={15} />
               </button>
             </div>
           </div>
 
-          <div className="mt-2.5 px-1 pb-3">
+          <div className="mt-2 px-1 pb-3">
             <p
-              className={`truncate text-[24px] font-bold leading-8 text-header-primary ${NAME_FONT_CLASS[(profile?.name_font as NameFontId) ?? "default"] ?? ""}`}
+              className={`truncate text-[20px] font-bold leading-[26px] text-header-primary ${NAME_FONT_CLASS[(profile?.name_font as NameFontId) ?? "default"] ?? ""}`}
               style={nameColorStyle(profile)}
             >
               {name}
             </p>
-            <p className="truncate text-[15px] leading-5 text-text-muted">
+            <p className="truncate text-[14px] leading-[18px] text-text-muted">
               {profile?.username ?? ""}
             </p>
             <button
               type="button"
               aria-expanded={submenu === "custom"}
               onClick={() => { cancelClose(); setSubmenu((current) => current === "custom" ? null : "custom"); }}
-              className="mt-2 flex max-w-full items-center gap-1.5 rounded-md text-left text-[14px] text-text-muted transition-colors hover:text-header-primary"
+              className="mt-1.5 flex max-w-full items-center gap-1.5 rounded-md text-left text-[13px] text-text-muted transition-colors hover:text-header-primary"
             >
-              <IconEdit size={15} className="shrink-0" />
+              <IconEdit size={14} className="shrink-0" />
               <span className="truncate">{liveNote ?? t("Set a custom status")}</span>
             </button>
             {profile?.bio && (
-              <p className="mt-3 line-clamp-4 whitespace-pre-line break-words text-[14px] leading-5 text-text-normal">{profile.bio}</p>
+              <p className="mt-2.5 line-clamp-4 whitespace-pre-line break-words text-[13px] leading-[18px] text-text-normal">{profile.bio}</p>
             )}
           </div>
         </div>
 
-        <div className="mx-4 rounded-xl border border-border-subtle bg-bg-secondary-alt p-1.5">
+        <div className="mx-3 rounded-lg border border-border-subtle bg-bg-secondary-alt p-1">
           <button ref={statusBtnRef} type="button" className={`${row} ${submenu === "status" ? "bg-interactive-hover" : ""}`} {...triggerProps("status")}>
             <StatusGlyph status={currentStatus} size={14} /><span className="flex-1">{currentStatus === "offline" ? t("Invisible") : t(statusText)}</span><IconChevron size={16} className="-rotate-90 text-text-muted" />
           </button>
@@ -369,18 +369,18 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
           {copyState && <p role="status" className="px-3 py-1 text-[12px] text-text-muted">{copyState}</p>}
         </div>
 
-        <div className="mx-4 mt-3">
+        <div className="mx-3 mt-2">
           <button
             type="button"
             onClick={() => { onClose(); onOpenSettings(); }}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-semibold text-brand-foreground transition-colors hover:bg-brand-hover"
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-brand text-[14px] font-semibold text-brand-foreground transition-colors hover:bg-brand-hover"
           >
-            <IconEdit size={16} />
+            <IconEdit size={15} />
             {t("Edit profile")}
           </button>
         </div>
 
-        {submenu === "custom" && <div className="mx-4 mt-3 rounded-xl border border-border-subtle bg-bg-secondary-alt p-2">
+        {submenu === "custom" && <div className="mx-3 mt-2 rounded-lg border border-border-subtle bg-bg-secondary-alt p-2">
           <p className={sectionLabel}>{t("Custom status")}</p>
           <div className="px-1">
             <input

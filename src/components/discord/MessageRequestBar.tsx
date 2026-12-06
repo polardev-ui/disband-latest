@@ -37,7 +37,7 @@ export function MessageRequestBar({ threadId, friend }: { threadId: string; frie
   }
 
   return (
-    <div className="mx-4 mb-2 rounded-lg border border-divider bg-bg-secondary px-4 py-3">
+    <div className="mx-4 mb-2 rounded-lg border border-divider bg-bg-secondary px-4 py-3 md:ml-2">
       <p className="text-[14px] font-semibold text-text-normal">{name} wants to message you</p>
       <p className="mt-0.5 text-[13px] leading-5 text-text-muted">
         {t("You’re not friends, but you share a space. They won’t know you’ve seen this unless you reply. Replying or accepting moves the conversation to your Direct Messages.")}

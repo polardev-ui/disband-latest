@@ -1019,7 +1019,9 @@ export function ChatInput({
   }
 
   return (
-    <div className="relative shrink-0 px-4">
+    // From md up the composer keeps 8px to the divider on its left, the same
+    // gap the user panel keeps on the other side of it.
+    <div className="relative shrink-0 px-4 md:pl-2">
       {windowDrag
         && createPortal(
           <div className="overlay-fade pointer-events-none fixed inset-0 z-[150] flex items-center justify-center bg-overlay-scrim p-8">
@@ -1416,7 +1418,7 @@ export function ChatInput({
               layer (absolute, inset-0) has to share or the caret drifts. The
               textarea used to be inline-block, so its wrapper also reserved
               descender space beneath it and the text sat ~3px high. */}
-          <div className="flex min-h-[50px] min-w-0 flex-1 items-center py-[14px]">
+          <div className="flex min-h-[50px] min-w-0 flex-1 items-center py-[13px]">
           <div className="relative w-full">
             {/* The styled layer. aria-hidden: the textarea is the real input,
                 and a screen reader must not read the text twice. */}
