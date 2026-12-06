@@ -56,6 +56,10 @@ struct ProfileDetailView: View {
     /// they aren't a member.
     @State private var spaceRoles: [ServerAdmin.Role]?
     @State private var rolesLoading = false
+    @State private var editableRoles: [ServerAdmin.Role] = []
+    @State private var assignedIds: Set<String> = []
+    @State private var savingRole = false
+    @State private var roleError: String?
     @State private var reporting = false
 
     /// The newest copy: a live update (your own status saved a moment ago
@@ -301,7 +305,10 @@ struct ProfileDetailView: View {
                         }
                     }
                 }
-                if serverId != nil { rolesSection }
+                if serverId != nil {
+                    rolesSection
+                    if let roleError { Text(roleError).font(.caption).foregroundStyle(Brand.dnd) }
+                }
                 if let activity = shown.activity, activity.isLive() {
                     GameActivityCard(activity: activity)
                 }
@@ -346,17 +353,44 @@ struct ProfileDetailView: View {
                 }
                 .redacted(reason: .placeholder)
             }
-        } else if let roles = spaceRoles, !roles.isEmpty {
+        } else if let roles = spaceRoles, !roles.isEmpty || !editableRoles.isEmpty {
             section(roles.count == 1 ? "Role" : "Roles") {
                 FlowLayout(spacing: 6) {
                     ForEach(roles) { RolePill(role: $0) }
+                    if !editableRoles.isEmpty {
+                        Menu {
+                            ForEach(editableRoles) { role in
+                                Button { Task { await changeRole(role.id) } } label: {
+                                    Label(role.name, systemImage: assignedIds.contains(role.id) ? "checkmark.circle.fill" : "circle")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "plus.circle").accessibilityLabel("Manage roles")
+                        }
+                        .disabled(savingRole)
+                    }
                 }
             }
         }
     }
 
+    private func changeRole(_ id: String) async {
+        guard let serverId, !savingRole, editableRoles.contains(where: { $0.id == id }) else { return }
+        savingRole = true
+        defer { savingRole = false }
+        do {
+            guard let current = await ServerAdmin.memberDetail(serverId: serverId, userId: profile.id)?.roleIds else { return }
+            var next = Set(current)
+            if next.contains(id) { next.remove(id) } else { next.insert(id) }
+            try await ServerAdmin.setMemberRoles(serverId: serverId, userId: profile.id, roleIds: Array(next))
+            roleError = nil
+            await loadRoles()
+        } catch { roleError = error.localizedDescription }
+    }
+
     private func loadRoles() async {
         guard let serverId else { return }
+        editableRoles = []
         rolesLoading = true
         defer { rolesLoading = false }
         async let space = SpaceRoles.load(serverId: serverId)
@@ -368,6 +402,13 @@ struct ProfileDetailView: View {
         }
         space.learn(userId: profile.id, roleIds: member.roleIds)
         spaceRoles = space.roles(of: profile.id)
+        guard let viewerId, viewerId != profile.id, member.role != "owner", let ids = member.roleIds else { return }
+        let permissions = await ServerAdmin.permissions(serverId: serverId)
+        guard let actor = await ServerAdmin.memberDetail(serverId: serverId, userId: viewerId), actor.role == "owner" || permissions["manage_roles"] == true else { return }
+        guard let all = try? await ServerAdmin.roles(serverId: serverId) else { return }
+        let highest = all.filter { actor.roleIds?.contains($0.id) == true }.map(\.position).max() ?? 0
+        assignedIds = Set(ids)
+        editableRoles = all.filter { $0.isDefault != true && (actor.role == "owner" || $0.position < highest) }
     }
 
     // MARK: - Mutuals
