@@ -13,19 +13,44 @@ export interface RoleGradientFields {
   gradient_animated?: boolean;
 }
 
+/**
+ * Both ends of a gradient role, as checked #rrggbb colours, or null. Role
+ * colours go into a CSS `background-image`, and anyone with Manage Roles
+ * could save any text there (`red, red), url(https://…` would make every
+ * viewer load that address), so only real hex colours are used.
+ */
+function roleGradientEnds(role: RoleGradientFields | null | undefined): [string, string] | null {
+  const from = nameHex(role?.color);
+  const to = nameHex(role?.gradient_to?.trim());
+  return from && to ? [from, to] : null;
+}
+
 export function roleGradientTextStyle(role: RoleGradientFields | null | undefined): CSSProperties | undefined {
-  if (!role?.gradient_to?.trim()) return undefined;
+  const ends = roleGradientEnds(role);
+  if (!ends) return undefined;
   return {
-    backgroundImage: `linear-gradient(90deg, ${role.color}, ${role.gradient_to.trim()})`,
-    backgroundSize: role.gradient_animated ? "200% 100%" : undefined,
+    backgroundImage: `linear-gradient(90deg, ${ends[0]}, ${ends[1]})`,
+    backgroundSize: role?.gradient_animated ? "200% 100%" : undefined,
     WebkitBackgroundClip: "text",
     backgroundClip: "text",
     color: "transparent",
   };
 }
 
+/** The tinted background of a role chip: the role's gradient or colour, faint. */
+export function roleChipStyle(role: RoleGradientFields | null | undefined): CSSProperties {
+  const ends = roleGradientEnds(role);
+  if (ends) {
+    return {
+      backgroundImage: `linear-gradient(90deg, ${ends[0]}24, ${ends[1]}24)`,
+      backgroundSize: role?.gradient_animated ? "200% 100%" : undefined,
+    };
+  }
+  return { backgroundColor: `${nameHex(role?.color) ?? DEFAULT_ACCENT}1c` };
+}
+
 export function roleIsGradientAnimated(role: RoleGradientFields | null | undefined): boolean {
-  return !!role?.gradient_to?.trim() && !!role.gradient_animated;
+  return !!roleGradientEnds(role) && !!role?.gradient_animated;
 }
 
 export function normalizeHex(color: string): string {
