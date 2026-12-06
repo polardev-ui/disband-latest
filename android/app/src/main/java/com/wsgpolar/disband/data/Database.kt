@@ -7,6 +7,15 @@ import io.github.jan.supabase.auth.auth
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
@@ -730,6 +739,29 @@ object Database {
         }
     }
 
+    /** Avatar decorations in the shop, newest first. */
+    suspend fun shopDecorations(): List<ShopDecoration> =
+        client.from("shop_items").select(columns("id, name, description, price_cents, sale_price_cents")) {
+            filter { eq("category", "ring"); eq("active", true) }
+            order("created_at", Order.DESCENDING)
+            order("id", Order.ASCENDING)
+        }.decodeList()
+
+    @Serializable
+    private data class OwnedItemRow(@SerialName("item_id") val itemId: String)
+
+    suspend fun ownedShopItems(userId: String): Set<String> =
+        client.from("user_shop_items").select(columns("item_id")) {
+            filter { eq("user_id", userId) }
+        }.decodeList<OwnedItemRow>().map { it.itemId }.toSet()
+
+    /** Puts an avatar decoration on, or takes it off with null. The database refuses one you don't own. */
+    suspend fun wearDecoration(itemId: String?, userId: String) {
+        client.from("profiles").update({ set("equipped_ring_effect", itemId) }) {
+            filter { eq("id", userId) }
+        }
+    }
+
     suspend fun clearStatus(userId: String) {
         client.from("profiles").update({
             set("status_note", null as String?)
@@ -972,13 +1004,34 @@ object Database {
             .decodeList()
     }
 
+    /** Pinned notes of any age. */
+    suspend fun pinnedNotes(userId: String): List<Note> = client.from("notes")
+        .select(Columns.ALL) {
+            filter { eq("user_id", userId); eq("pinned", true) }
+            newestFirst()
+            limit(100)
+        }
+        .decodeList()
+
+    suspend fun searchNotes(userId: String, query: String): List<Note> {
+        // `%` and `_` are wildcards to ilike; typed ones must match themselves.
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return client.from("notes")
+            .select(Columns.ALL) {
+                filter { eq("user_id", userId); ilike("content", "%$escaped%") }
+                newestFirst()
+                limit(100)
+            }
+            .decodeList()
+    }
+
     suspend fun insertNote(userId: String, content: String, attachment: OutgoingAttachment? = null): Note? {
         val payload = NewNote(
             userId = userId,
             content = content,
             attachmentUrl = attachment?.url,
             attachmentType = attachment?.type,
-            attachmentName = null,
+            attachmentKey = attachment?.key,
         )
         return client.from("notes").insert(payload) { select() }
             .decodeSingleOrNull<Note>()
@@ -1084,3 +1137,110 @@ private data class GroupMemberRow(
     @SerialName("group_id") val groupId: String,
     val profile: Profile? = null,
 )
+
+/** An avatar decoration from the shop. */
+@Serializable
+data class ShopDecoration(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    @SerialName("price_cents") val priceCents: Int = 0,
+    @SerialName("sale_price_cents") val salePriceCents: Int? = null,
+) {
+    /** Without what happens when you hover: there's no hovering on a phone. */
+    val summary: String? get() = description?.substringBefore(" Hover")
+
+    /** What it costs today: the sale price while it's a real discount, as the server charges it. */
+    val price: String get() {
+        val cents = salePriceCents?.takeIf { it in 1 until priceCents } ?: priceCents
+        return "$" + "%d.%02d".format(cents / 100, cents % 100)
+    }
+}
+
+/** disband://shop opened the app, back from buying in the browser: the item it names, if any. */
+object ShopReturn {
+    val item = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /**
+     * disband://purchased opened the app, back from paying for a plan or
+     * Catalysts. Counts up on each return so every one is seen.
+     */
+    val purchased = kotlinx.coroutines.flow.MutableStateFlow(0)
+}
+
+/**
+ * A Stripe checkout for one decoration, on Stripe's own page, to open in the
+ * browser. Stripe sends the buyer to disband.dev/shop/purchased, which gives
+ * the item and has a button back to the app (disband://shop).
+ */
+object ShopCheckout {
+    class Failed(message: String) : Exception(message)
+
+    /*
+     * Each checkout carries the token Google Play gave for this link-out
+     * ([GooglePlayLinks.token]); the server reports the purchase with it.
+     */
+
+    suspend fun url(itemId: String, playToken: String): String =
+        checkoutUrl("create-shop-checkout", playToken) { put("item_id", itemId) }
+
+    /** Aero or Lite, monthly or yearly. */
+    suspend fun planUrl(plan: String, yearly: Boolean, playToken: String): String =
+        checkoutUrl("create-checkout", playToken) { put("plan", plan); put("interval", if (yearly) "year" else "month") }
+
+    /** [quantity] Catalysts that boost the space as soon as they're paid for. */
+    suspend fun catalystUrl(serverId: String, quantity: Int, playToken: String): String =
+        checkoutUrl("create-catalyst-checkout", playToken) { put("server_id", serverId); put("quantity", quantity) }
+
+    /** Plan prices in cents, from the server so a change there needs no release. */
+    data class PlanPrices(val aeroMonth: Int, val aeroYear: Int, val liteMonth: Int, val liteYear: Int) {
+        companion object { val fallback = PlanPrices(899, 8999, 299, 2900) }
+    }
+
+    suspend fun planPrices(): PlanPrices = runCatching {
+        val body = ApiHttp.json.parseToJsonElement(
+            ApiHttp.client.get("${AppConfig.WEB_APP_URL}/api/stripe/create-checkout").bodyAsText(),
+        ).jsonObject
+        fun cents(plan: String, interval: String) =
+            body[plan]!!.jsonObject[interval]!!.jsonPrimitive.content.toInt()
+        PlanPrices(cents("aero", "month"), cents("aero", "year"), cents("lite", "month"), cents("lite", "year"))
+    }.getOrDefault(PlanPrices.fallback)
+
+    /** One Catalyst's price in cents, or null if Stripe can't be reached. */
+    suspend fun catalystUnitCents(): Int? = runCatching {
+        ApiHttp.json.parseToJsonElement(
+            ApiHttp.client.get("${AppConfig.WEB_APP_URL}/api/stripe/create-catalyst-checkout").bodyAsText(),
+        ).jsonObject["unitAmount"]!!.jsonPrimitive.content.toInt().takeIf { it > 0 }
+    }.getOrNull()
+
+    private suspend fun checkoutUrl(
+        route: String,
+        playToken: String,
+        fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit,
+    ): String {
+        val token = runCatching { DisbandSupabase.auth.currentSessionOrNull()?.accessToken }.getOrNull()
+            ?: throw Failed("You're signed out. Sign in and try again.")
+        val response = try {
+            ApiHttp.client.post("${AppConfig.WEB_APP_URL}/api/stripe/$route") {
+                header("Authorization", "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    buildJsonObject {
+                        fields()
+                        put("from", "app")
+                        put("platform", "android")
+                        put("play_token", playToken)
+                    }.toString(),
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            throw Failed("Couldn't reach Disband. Check your connection and try again.")
+        }
+        val reply = runCatching { ApiHttp.json.parseToJsonElement(response.bodyAsText()).jsonObject }.getOrNull()
+        val url = reply?.get("url")?.jsonPrimitive?.contentOrNull
+        if (response.status.isSuccess() && url != null) return url
+        throw Failed(reply?.get("error")?.jsonPrimitive?.contentOrNull ?: "Couldn't open the checkout. Please try again.")
+    }
+}

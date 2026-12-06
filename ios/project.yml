@@ -16,8 +16,8 @@ packages:
 
 settings:
   base:
-    MARKETING_VERSION: "1.25.0"
-    CURRENT_PROJECT_VERSION: "88"
+    MARKETING_VERSION: "1.26.0"
+    CURRENT_PROJECT_VERSION: "91"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: "KR54WPJ24G"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -58,6 +58,12 @@ targets:
         # not to read the whole library — the smaller ask for the smaller thing.
         NSPhotoLibraryAddUsageDescription: Disband saves images and videos from chat to your photo library.
         ITSAppUsesNonExemptEncryption: false
+        # disband://shop brings the app back after buying from the shop in the
+        # browser (the Back to Disband button on disband.dev/shop/purchased).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.wsgpolar.disband
+            CFBundleURLSchemes:
+              - disband
         UIBackgroundModes:
           - remote-notification
           # PushKit delivers an incoming call to a killed app, and CallKit

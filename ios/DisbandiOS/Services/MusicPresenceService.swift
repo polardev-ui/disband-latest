@@ -22,6 +22,8 @@ final class MusicPresenceService {
     /// nil until the first answer; then whether a Spotify account is linked.
     private(set) var connected: Bool?
     private(set) var current: Listening?
+    /// Linked, but Spotify refuses to say what this account is playing.
+    private(set) var limited = false
 
     private var loop: Task<Void, Never>?
     private var lastPublished: Listening?
@@ -57,7 +59,10 @@ final class MusicPresenceService {
 
     /// One poll. Returns how long to wait before the next one, in seconds.
     private func tick() async -> UInt64 {
-        guard let result = await fetchNowPlaying() else { return 15 }  // network or Spotify trouble
+        guard let result = await fetchNowPlaying() else {
+            if limited { connected = true; return 300 }
+            return 15  // network or Spotify trouble
+        }
         connected = result.connected
         // Nothing linked: ask rarely. A connection made on another device
         // still shows up within a few minutes, or straight away from Settings.
@@ -115,7 +120,9 @@ final class MusicPresenceService {
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         guard let (data, response) = try? await URLSession.shared.data(for: req),
-              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let http = response as? HTTPURLResponse else { return nil }
+        limited = http.statusCode == 403
+        guard http.statusCode == 200,
               let body = try? JSONDecoder().decode(NowPlaying.self, from: data) else { return nil }
         return (body.connected == true, body.listening)
     }

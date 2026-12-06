@@ -34,6 +34,11 @@ enum CallKitAvailability {
         set { UserDefaults.standard.set(newValue, forKey: cacheKey) }
     }
 
+    /// The App Store country this install came from (ISO 3166-1 alpha-3, such
+    /// as "USA"), once StoreKit has said. Also decides where the shop may link
+    /// out to a web checkout (`ShopView`).
+    static var storefrontCountry: String? { cachedCountry }
+
     /// ISO 3166-1 alpha-3, which is what StoreKit's storefront reports.
     private static let chinaStorefront = "CHN"
 

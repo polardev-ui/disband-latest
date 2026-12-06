@@ -21,6 +21,12 @@ import SwiftUI
  `SubscriptionService` is listening on realtime, so the plan flips over on its
  own once that write lands, which is why there is no "now reload" step after a
  successful purchase.
+
+ On the US App Store, Aero is sold through Stripe instead: the buyer picks
+ monthly or yearly, pays on a page Stripe hosts in the browser, and
+ disband.dev/shop/purchased turns Aero on and opens the app again. Apple
+ allows a link out to the web for US storefronts. Restore purchases stays for
+ anyone who already subscribes through the App Store.
  */
 struct AeroPaywallSheet: View {
     @Environment(SubscriptionService.self) private var subscriptions
@@ -30,6 +36,15 @@ struct AeroPaywallSheet: View {
     /// Set once the plan turns paid while the sheet is open, so the sheet can
     /// say thank you rather than vanishing under the buyer.
     @State private var justSubscribed = false
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    /// US App Store: pay with Stripe on the web rather than through Apple.
+    private var payOnWeb: Bool { CallKitAvailability.storefrontCountry == "USA" }
+    @State private var yearly = false
+    @State private var prices = DatabaseService.PlanPrices.fallback
+    @State private var openingCheckout = false
+    @State private var checkoutError: String?
 
     private var productId: String? { store.aeroProductId }
     private var product: Product? { productId.flatMap { store.products[$0] } }
@@ -60,7 +75,15 @@ struct AeroPaywallSheet: View {
                     CloseButton { dismiss() }
                 }
             }
-            .task { await store.loadProducts() }
+            .task {
+                if payOnWeb { prices = await DatabaseService.planPrices() }
+                await store.loadProducts()
+            }
+            // Back from paying in the browser: the purchase page has already
+            // turned Aero on, so read the plan now rather than wait.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, payOnWeb { Task { await subscriptions.reload() } }
+            }
             .onChange(of: subscriptions.plan.isPaid) { _, paid in
                 if paid { justSubscribed = true }
             }
@@ -74,6 +97,17 @@ struct AeroPaywallSheet: View {
                 Button("OK", role: .cancel) { store.errorMessage = nil }
             } message: {
                 Text(store.errorMessage ?? "")
+            }
+            .dialog(
+                "Checkout",
+                isPresented: Binding(
+                    get: { checkoutError != nil },
+                    set: { if !$0 { checkoutError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { checkoutError = nil }
+            } message: {
+                Text(checkoutError ?? "")
             }
         }
     }
@@ -146,7 +180,9 @@ struct AeroPaywallSheet: View {
     @ViewBuilder
     private var buyBox: some View {
         VStack(spacing: 12) {
-            if let product {
+            if payOnWeb {
+                webBuyBox
+            } else if let product {
                 // Name, length and price together — App Review requires all
                 // three to be visible before the buy button, not on a
                 // following screen.
@@ -208,6 +244,98 @@ struct AeroPaywallSheet: View {
         }
     }
 
+    /// The US paywall: monthly or yearly, then Stripe in the browser.
+    private var webBuyBox: some View {
+        VStack(spacing: 12) {
+            // Name, length and price before the button, as on the Apple paywall.
+            HStack(spacing: 10) {
+                intervalOption(yearly: false, price: prices.aero.month, unit: "month", note: nil)
+                intervalOption(yearly: true, price: prices.aero.year, unit: "year", note: yearlySaving)
+            }
+
+            Button {
+                Haptics.tap()
+                Task { await openCheckout() }
+            } label: {
+                ZStack {
+                    if openingCheckout {
+                        LoadingDots(color: Color(hex: 0x2B2290))
+                    } else {
+                        HStack(spacing: 8) {
+                            Text("Continue to checkout").font(.system(size: 17, weight: .bold))
+                            Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .bold))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .foregroundStyle(Color(hex: 0x2B2290))
+                .shadow(color: Color(hex: 0x0A0528, alpha: 0.5), radius: 14, y: 8)
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(openingCheckout)
+
+            Text("You'll pay with Stripe on disband.dev, then come straight back.")
+                .font(.footnote)
+                .foregroundStyle(Brand.textMuted)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func intervalOption(yearly option: Bool, price: Int, unit: String, note: String?) -> some View {
+        let selected = yearly == option
+        return Button {
+            Haptics.tap()
+            yearly = option
+        } label: {
+            VStack(spacing: 3) {
+                Text(option ? "Yearly" : "Monthly")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Brand.textSecondary)
+                Text(Self.dollars(price))
+                    .font(.system(size: 26, weight: .heavy))
+                    .foregroundStyle(Brand.textPrimary)
+                Text(note ?? "per \(unit)")
+                    .font(.caption.weight(note == nil ? .regular : .semibold))
+                    .foregroundStyle(note == nil ? Brand.textMuted : SubscriptionPlan.aeroGold)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(selected ? Brand.accent : Color.white.opacity(0.06), lineWidth: selected ? 2 : 1)
+            )
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// "per year · save 17%" against twelve months, when it is a saving.
+    private var yearlySaving: String? {
+        let twelve = prices.aero.month * 12
+        guard twelve > 0, prices.aero.year < twelve else { return nil }
+        let percent = Int((Double(twelve - prices.aero.year) / Double(twelve) * 100).rounded(.down))
+        return percent > 0 ? "per year · save \(percent)%" : nil
+    }
+
+    /// US dollars from cents: the US storefront is the only one that pays this way.
+    private static func dollars(_ cents: Int) -> String {
+        cents % 100 == 0 ? "$\(cents / 100)" : String(format: "$%.2f", Double(cents) / 100)
+    }
+
+    private func openCheckout() async {
+        guard !openingCheckout else { return }
+        openingCheckout = true
+        defer { openingCheckout = false }
+        do {
+            openURL(try await DatabaseService.planCheckoutURL(plan: "aero", yearly: yearly))
+        } catch {
+            checkoutError = error.localizedDescription
+        }
+    }
+
     private var thanks: some View {
         VStack(spacing: 10) {
             Image(systemName: "checkmark.seal.fill")
@@ -236,13 +364,7 @@ struct AeroPaywallSheet: View {
     /// The renewal terms and the two links. Required, and deliberately plain.
     private var legal: some View {
         VStack(spacing: 10) {
-            Text("""
-            Payment is charged to your Apple Account at confirmation. The \
-            subscription renews automatically unless it is cancelled at least \
-            24 hours before the end of the current period, and your account is \
-            charged for renewal within 24 hours of the period ending. Manage \
-            and cancel in your Apple Account settings after purchase.
-            """)
+            Text(payOnWeb ? Self.stripeTerms : Self.appleTerms)
             .font(.caption)
             .foregroundStyle(Brand.textMuted)
             .multilineTextAlignment(.center)
@@ -257,6 +379,22 @@ struct AeroPaywallSheet: View {
         }
         .padding(.top, 4)
     }
+
+    private static let appleTerms = """
+    Payment is charged to your Apple Account at confirmation. The \
+    subscription renews automatically unless it is cancelled at least \
+    24 hours before the end of the current period, and your account is \
+    charged for renewal within 24 hours of the period ending. Manage \
+    and cancel in your Apple Account settings after purchase.
+    """
+
+    private static let stripeTerms = """
+    Payment is taken by Stripe on disband.dev, not by Apple. Aero renews \
+    automatically each month or year until you cancel. Cancel any time in \
+    Settings → Subscription, here or on disband.dev, and you keep Aero until \
+    the end of the period you've paid for. Already subscribe through the App \
+    Store? Restore purchases brings it back.
+    """
 
     // MARK: - Helpers
 

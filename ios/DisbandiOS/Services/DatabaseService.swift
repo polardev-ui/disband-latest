@@ -842,6 +842,98 @@ enum DatabaseService {
         try await client.from("profiles").update(patch).eq("id", value: userId).execute()
     }
 
+    /// Avatar decorations in the shop, newest first.
+    static func shopDecorations() async throws -> [ShopDecoration] {
+        try await client.from("shop_items").select("id,name,description,price_cents,sale_price_cents")
+            .eq("category", value: "ring").eq("active", value: true)
+            .order("created_at", ascending: false).order("id")
+            .execute().value
+    }
+
+    /// A Stripe checkout for one decoration, on Stripe's own page, to open in
+    /// the browser. Stripe sends the buyer to disband.dev/shop/purchased, which
+    /// gives the item and has a button back to the app.
+    static func shopCheckoutURL(itemId: String) async throws -> URL {
+        try await stripeCheckoutURL("api/stripe/create-shop-checkout", body: ["item_id": itemId])
+    }
+
+    /// A Stripe page for Aero or Lite, monthly or yearly. US App Store only:
+    /// elsewhere the paywall sells through Apple.
+    static func planCheckoutURL(plan: String, yearly: Bool) async throws -> URL {
+        try await stripeCheckoutURL("api/stripe/create-checkout", body: ["plan": plan, "interval": yearly ? "year" : "month"])
+    }
+
+    /// A Stripe page for `quantity` Catalysts that boost the space at once.
+    static func catalystCheckoutURL(serverId: String, quantity: Int) async throws -> URL {
+        try await stripeCheckoutURL("api/stripe/create-catalyst-checkout", body: ["server_id": serverId, "quantity": quantity])
+    }
+
+    /// Plan prices in cents from the server, so a change there needs no new build.
+    struct PlanPrices: Decodable {
+        struct Pair: Decodable { let month: Int; let year: Int }
+        let aero: Pair
+        let lite: Pair
+        static let fallback = PlanPrices(aero: .init(month: 899, year: 8999), lite: .init(month: 299, year: 2900))
+    }
+
+    static func planPrices() async -> PlanPrices {
+        let url = AppConfig.webAppURL.appendingPathComponent("api/stripe/create-checkout")
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let prices = try? JSONDecoder().decode(PlanPrices.self, from: data) else { return .fallback }
+        return prices
+    }
+
+    /// One Catalyst's price in cents, from Stripe through the server.
+    static func catalystUnitCents() async -> Int? {
+        struct Reply: Decodable { let unitAmount: Int? }
+        let url = AppConfig.webAppURL.appendingPathComponent("api/stripe/create-catalyst-checkout")
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let cents = (try? JSONDecoder().decode(Reply.self, from: data))?.unitAmount, cents > 0 else { return nil }
+        return cents
+    }
+
+    /// Asks the website for a checkout page Stripe hosts (`from: "app"`),
+    /// which the app opens in the browser. Paying there comes back to
+    /// disband.dev/shop/purchased, which gives what was bought and links
+    /// back into the app.
+    private static func stripeCheckoutURL(_ path: String, body: [String: Any]) async throws -> URL {
+        let token = try await client.auth.session.accessToken
+        var req = URLRequest(url: AppConfig.webAppURL.appendingPathComponent(path))
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var payload = body
+        payload["from"] = "app"
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        struct Reply: Decodable { let url: String?; let error: String? }
+        let reply = try? JSONDecoder().decode(Reply.self, from: data)
+        let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+        guard ok, let link = reply?.url, let url = URL(string: link) else {
+            throw ShopCheckoutError(message: reply?.error ?? "Couldn't open the checkout. Please try again.")
+        }
+        return url
+    }
+
+    struct ShopCheckoutError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    static func ownedShopItems(userId: String) async throws -> Set<String> {
+        struct Row: Decodable { let item_id: String }
+        let rows: [Row] = try await client.from("user_shop_items").select("item_id")
+            .eq("user_id", value: userId).execute().value
+        return Set(rows.map(\.item_id))
+    }
+
+    /// Puts an avatar decoration on, or takes it off with nil. The database
+    /// refuses one you don't own.
+    static func wearDecoration(_ item: String?, userId: String) async throws {
+        try await client.from("profiles").update(NullableFields(["equipped_ring_effect": item]))
+            .eq("id", value: userId).execute()
+    }
+
     /// Change the signed-in user's username.
     ///
     /// Goes through `complete_signup_profile` rather than updating `profiles`

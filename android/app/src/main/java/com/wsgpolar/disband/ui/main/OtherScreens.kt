@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +91,8 @@ import com.wsgpolar.disband.core.Radii
 import com.wsgpolar.disband.core.Themes
 import com.wsgpolar.disband.core.TimeFormat
 import com.wsgpolar.disband.core.color
+import com.wsgpolar.disband.core.parseHexColor
+import com.wsgpolar.disband.core.profileTheme
 import com.wsgpolar.disband.data.BadgeDef
 import com.wsgpolar.disband.data.AwardedBadge
 import com.wsgpolar.disband.data.BadgeService
@@ -134,6 +137,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
     var showSaved by remember { mutableStateOf(false) }
     var showMyAccount by remember { mutableStateOf(false) }
     var showGuildTag by remember { mutableStateOf(false) }
+    var showShop by remember { mutableStateOf(false) }
     var showBadges by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
     var showNotificationInbox by remember { mutableStateOf(false) }
@@ -142,6 +146,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
     var doubleTap by remember { mutableStateOf(com.wsgpolar.disband.ui.chat.DoubleTapReaction.emoji(context)) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val spotifyConnected by app.music.connected.collectAsStateValue()
+    val spotifyLimited by app.music.limited.collectAsStateValue()
     val spotifyError by app.music.connectError.collectAsStateValue()
     var confirmSpotifyDisconnect by remember { mutableStateOf(false) }
 
@@ -244,6 +249,11 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
                         tint = Color(0xFFFAA61A), palette = palette,
                     ) { showStatus = true },
                     SettingsRow(
+                        Icons.Filled.ShoppingBag, "Shop",
+                        detail = "Avatar decorations",
+                        tint = Color(0xFF5865F2), palette = palette,
+                    ) { showShop = true },
+                    SettingsRow(
                         Icons.Filled.Tag, "Guild tag",
                         detail = null,
                         tint = Color(0xFF9B59B6), palette = palette,
@@ -304,7 +314,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
                     SettingsRow(
                         Icons.Filled.MusicNote, "Spotify",
                         detail = spotifyError ?: when (spotifyConnected) {
-                            true -> "Connected"
+                            true -> if (spotifyLimited) "Spotify won't share your music. Last.fm works instead: connect it at disband.dev" else "Connected"
                             false -> "Show what you're listening to"
                             null -> null
                         },
@@ -392,6 +402,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
     if (showReferrals) ReferralsSheet(app) { showReferrals = false }
     if (showSaved) com.wsgpolar.disband.ui.chat.SavedMessagesSheet { showSaved = false }
     if (showGuildTag) GuildTagPickerScreen(app) { showGuildTag = false }
+    if (showShop) ShopScreen(app) { showShop = false }
     if (showBadges) BadgeSettingsScreen(app) { showBadges = false }
     if (showAppearance) AppearanceSheet(app) { showAppearance = false }
     if (showNotificationInbox) {
@@ -458,7 +469,12 @@ private fun ProfileHeroCard(
     onEditBanner: () -> Unit,
     onStatusTap: () -> Unit,
 ) {
-    val palette = LocalPalette.current
+    val appPalette = LocalPalette.current
+    val theme = remember(appPalette, profile.accentColor, profile.accentColor2) {
+        appPalette.profileTheme(profile.accentColor, profile.accentColor2)
+    }
+    // The accent stays the app's own: white icons sit on it here.
+    val palette = theme?.palette?.copy(accent = appPalette.accent) ?: appPalette
     val badgeService = remember { BadgeService() }
     var badges by remember(profile.id) { mutableStateOf<List<AwardedBadge>>(emptyList()) }
     LaunchedEffect(profile.id) {
@@ -469,7 +485,7 @@ private fun ProfileHeroCard(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radii.hero))
-            .background(palette.surface)
+            .background(theme?.brush ?: androidx.compose.ui.graphics.SolidColor(palette.surface))
             .border(1.dp, palette.divider.copy(alpha = 0.5f), RoundedCornerShape(Radii.hero)),
     ) {
         Column {
@@ -490,7 +506,12 @@ private fun ProfileHeroCard(
                 } else {
                     Box(
                         Modifier.fillMaxSize().background(
-                            Brush.horizontalGradient(listOf(palette.accent, palette.accentSoft)),
+                            Brush.horizontalGradient(
+                                listOf(
+                                    parseHexColor(profile.accentColor) ?: palette.accent,
+                                    parseHexColor(profile.accentColor2) ?: palette.accentSoft,
+                                ),
+                            ),
                         ),
                     )
                 }
@@ -670,6 +691,9 @@ private fun PlanCard(app: AppState, palette: Palette) {
     val row = subs.subscription
     // A purchase made on the web shows up when you come back to this screen.
     LaunchedEffect(Unit) { subs.reload() }
+    // Only where Google Play allows linking out to the Stripe checkout.
+    val payOnWeb = rememberCanLinkOut()
+    val scope = rememberCoroutineScope()
 
     val detail = when {
         row == null && subs.giftUntil != null -> "Gifted · until ${TimeFormat.compact(subs.giftUntil)}"
@@ -738,11 +762,17 @@ private fun PlanCard(app: AppState, palette: Palette) {
                 color = palette.textSecondary,
                 fontSize = 14.sp,
             )
-            Spacer(Modifier.height(6.dp))
-            // A plain statement, not a link. Play's billing rules are the
-            // mirror of Apple's: pointing an in-app user at an outside
-            // checkout for a digital subscription is what gets an app pulled.
-            Text("Available on disband.dev", color = palette.textMuted, fontSize = 12.sp)
+            if (payOnWeb) {
+                // US: Stripe checkout in the browser (StripeCheckout.kt).
+                Spacer(Modifier.height(12.dp))
+                StripePlanPicker(palette) { scope.launch { subs.reload() } }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                // Outside the US, a plain statement, not a link: Play's rules
+                // there still forbid pointing an in-app user at an outside
+                // checkout for a digital subscription.
+                Text("Available on disband.dev", color = palette.textMuted, fontSize = 12.sp)
+            }
         }
     }
 }

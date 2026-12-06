@@ -76,6 +76,19 @@ class MainActivity : ComponentActivity() {
             (application as DisbandApp).container.music.finishConnect(uri)
             return
         }
+        // Back to Disband, after buying from the shop in the browser: the shop
+        // refreshes as the app comes back, and picks out what was bought.
+        intent.data?.takeIf { it.scheme == "disband" && it.host == "shop" }?.let { uri ->
+            com.wsgpolar.disband.data.ShopReturn.item.value = uri.getQueryParameter("item")
+            return
+        }
+        // Back from paying for Aero, Lite or Catalysts in the browser: the
+        // plan and the space's Catalysts reload.
+        intent.data?.takeIf { it.scheme == "disband" && it.host == "purchased" }?.let {
+            (application as DisbandApp).container.let { c -> c.appScope.launch { c.appState.subscriptions.reload() } }
+            com.wsgpolar.disband.data.ShopReturn.purchased.value += 1
+            return
+        }
         // 1) Deep link URI (https://www.disband.dev/server/CODE or disband://invite/CODE)
         intent.dataString?.let { uri ->
             AppConfig.INVITE_LINK_REGEX.find(uri)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { code ->

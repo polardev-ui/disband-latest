@@ -182,15 +182,16 @@ object ExpressionStore {
 
     // --- Favourite and recent stickers ---
 
-    /** Newest first. They follow the account; recents stay on this phone. */
+    /** Newest first. Both follow the account. */
     val favourites = mutableStateListOf<String>()
     val recent = mutableStateListOf<String>()
     private var prefsUser: String? = null
 
     @Serializable
-    private data class FavouritesRow(
+    private data class StickerPrefsRow(
         @SerialName("user_id") val userId: String,
         @SerialName("favourite_stickers") val favouriteStickers: List<String>? = null,
+        @SerialName("recent_stickers") val recentStickers: List<String>? = null,
     )
 
     private fun prefs(context: android.content.Context) =
@@ -212,23 +213,28 @@ object ExpressionStore {
             recent.clear(); recent.addAll(read(context, "recent"))
         }
         val rows = runCatching {
-            client.from("user_appearance").select(columns("user_id, favourite_stickers")) {
+            client.from("user_appearance").select(columns("user_id, favourite_stickers, recent_stickers")) {
                 filter { eq("user_id", uid) }
-            }.decodeList<FavouritesRow>()
+            }.decodeList<StickerPrefsRow>()
         }.getOrNull() ?: return
         if (prefsUser != uid) return
         val saved = rows.firstOrNull()?.favouriteStickers
         if (saved != null) {
             favourites.clear(); favourites.addAll(saved)
             write(context, "favourites", saved)
-        } else if (favourites.isNotEmpty()) saveFavourites()
+        } else if (favourites.isNotEmpty()) savePrefs("favourite_stickers", favourites)
+        val savedRecent = rows.firstOrNull()?.recentStickers
+        if (savedRecent != null) {
+            recent.clear(); recent.addAll(savedRecent)
+            write(context, "recent", savedRecent)
+        } else if (recent.isNotEmpty()) savePrefs("recent_stickers", recent)
     }
 
     fun toggleFavourite(context: android.content.Context, id: String) {
         if (!favourites.remove(id)) favourites.add(0, id)
         while (favourites.size > 200) favourites.removeAt(favourites.lastIndex)
         write(context, "favourites", favourites.toList())
-        scope.launch { saveFavourites() }
+        scope.launch { savePrefs("favourite_stickers", favourites) }
     }
 
     fun recordUse(context: android.content.Context, id: String) {
@@ -236,16 +242,17 @@ object ExpressionStore {
         recent.add(0, id)
         while (recent.size > 12) recent.removeAt(recent.lastIndex)
         write(context, "recent", recent.toList())
+        scope.launch { savePrefs("recent_stickers", recent) }
     }
 
-    private suspend fun saveFavourites() {
+    private suspend fun savePrefs(column: String, ids: List<String>) {
         val uid = prefsUser ?: return
         // Not saved (offline, say): they're still on this phone.
         runCatching {
             client.from("user_appearance").upsert(
                 kotlinx.serialization.json.buildJsonObject {
                     put("user_id", kotlinx.serialization.json.JsonPrimitive(uid))
-                    put("favourite_stickers", kotlinx.serialization.json.JsonArray(favourites.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                    put(column, kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 },
             ) { onConflict = "user_id" }
         }

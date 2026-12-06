@@ -58,7 +58,7 @@ final class ExpressionStore: ObservableObject {
     /// Decoded emoji images, for drawing inline in message text.
     @Published private(set) var images: [String: UIImage] = [:]
 
-    /// Favourite stickers (newest first) follow the account; recents stay on this phone.
+    /// Favourite and recently sent stickers, newest first. Both follow the account.
     @Published private(set) var favourites: [String] = []
     @Published private(set) var recent: [String] = []
     private var prefsUser: String?
@@ -110,10 +110,14 @@ final class ExpressionStore: ObservableObject {
 
     // MARK: - Favourite and recent stickers
 
-    private struct FavouritesRow: Codable {
+    /// A list left nil isn't touched when the row is saved.
+    private struct StickerPrefsRow: Codable {
         let userId: String
-        let favouriteStickers: [String]?
-        enum CodingKeys: String, CodingKey { case userId = "user_id"; case favouriteStickers = "favourite_stickers" }
+        var favouriteStickers: [String]?
+        var recentStickers: [String]?
+        enum CodingKeys: String, CodingKey {
+            case userId = "user_id", favouriteStickers = "favourite_stickers", recentStickers = "recent_stickers"
+        }
     }
 
     /// Shows what this phone remembers at once, then the account's own list.
@@ -124,34 +128,41 @@ final class ExpressionStore: ObservableObject {
             favourites = UserDefaults.standard.stringArray(forKey: "stickers.favourites.\(uid)") ?? []
             recent = UserDefaults.standard.stringArray(forKey: "stickers.recent.\(uid)") ?? []
         }
-        let rows: [FavouritesRow]? = try? await client.from("user_appearance")
-            .select("user_id, favourite_stickers").eq("user_id", value: uid).execute().value
+        let rows: [StickerPrefsRow]? = try? await client.from("user_appearance")
+            .select("user_id, favourite_stickers, recent_stickers").eq("user_id", value: uid).execute().value
         guard let rows, prefsUser == uid else { return }
         if let saved = rows.first?.favouriteStickers {
             favourites = saved
             UserDefaults.standard.set(saved, forKey: "stickers.favourites.\(uid)")
         } else if !favourites.isEmpty {
-            await saveFavourites()
+            await save(StickerPrefsRow(userId: uid, favouriteStickers: favourites))
+        }
+        if let saved = rows.first?.recentStickers {
+            recent = saved
+            UserDefaults.standard.set(saved, forKey: "stickers.recent.\(uid)")
+        } else if !recent.isEmpty {
+            await save(StickerPrefsRow(userId: uid, recentStickers: recent))
         }
     }
 
     func toggleFavourite(_ id: String) {
         if let i = favourites.firstIndex(of: id) { favourites.remove(at: i) } else { favourites.insert(id, at: 0) }
         favourites = Array(favourites.prefix(200))
-        if let uid = prefsUser { UserDefaults.standard.set(favourites, forKey: "stickers.favourites.\(uid)") }
-        Task { await saveFavourites() }
+        guard let uid = prefsUser else { return }
+        UserDefaults.standard.set(favourites, forKey: "stickers.favourites.\(uid)")
+        Task { await save(StickerPrefsRow(userId: uid, favouriteStickers: favourites)) }
     }
 
     func recordUse(_ id: String) {
         recent = Array(([id] + recent.filter { $0 != id }).prefix(12))
-        if let uid = prefsUser { UserDefaults.standard.set(recent, forKey: "stickers.recent.\(uid)") }
+        guard let uid = prefsUser else { return }
+        UserDefaults.standard.set(recent, forKey: "stickers.recent.\(uid)")
+        Task { await save(StickerPrefsRow(userId: uid, recentStickers: recent)) }
     }
 
-    private func saveFavourites() async {
-        guard let uid = prefsUser else { return }
+    private func save(_ row: StickerPrefsRow) async {
         // Not saved (offline, say): they're still on this phone.
-        _ = try? await client.from("user_appearance")
-            .upsert(FavouritesRow(userId: uid, favouriteStickers: favourites), onConflict: "user_id").execute()
+        _ = try? await client.from("user_appearance").upsert(row, onConflict: "user_id").execute()
     }
 
     /// A small still picture for the picker. Drawing twenty animations at

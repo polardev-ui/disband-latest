@@ -27,6 +27,9 @@ struct ChatView: View {
     @State private var pinnedIds: Set<String> = []
     /// Pin messages here: anyone in a DM, `pin_messages` in a space.
     @State private var canPin = false
+    /// Read here as well as passed in: a chat opened from a notification or a
+    /// saved message arrives without `canModerate`.
+    @State private var managesMessages = false
     /// A pinned message to scroll to once the sheet has closed.
     @State private var pendingJumpId: String?
     /// A short confirmation ("Forwarded to Sam").
@@ -557,7 +560,9 @@ struct ChatView: View {
         case .channel(let id, _):
             if channelServerId == nil { channelServerId = await ServerOnlineCount.serverId(forChannel: id) }
             if let serverId = channelServerId {
-                canPin = await ServerAdmin.permissions(serverId: serverId)["pin_messages"] == true
+                let permissions = await ServerAdmin.permissions(serverId: serverId)
+                canPin = permissions["pin_messages"] == true
+                managesMessages = permissions["manage_messages"] == true
             }
         }
         await loadPins()
@@ -694,7 +699,7 @@ struct ChatView: View {
                 reportingMessage = target
             })
         }
-        if mine || canModerate {
+        if mine || canModerate || managesMessages {
             last.append(Action(id: "Delete Message", symbol: "trash.fill", destructive: true) {
                 Task { await model.deleteMessage(target) }
             })

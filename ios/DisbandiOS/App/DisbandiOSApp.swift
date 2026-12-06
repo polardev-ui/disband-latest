@@ -53,6 +53,23 @@ struct DisbandiOSApp: App {
                 .preferredColorScheme(themeManager.palette.colorScheme)
                 .tint(themeManager.palette.accent)
                 .toggleStyle(AppToggleStyle())
+                // Back to Disband, after buying from the shop in the browser.
+                .onOpenURL { url in
+                    guard url.scheme == "disband" else { return }
+                    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    switch url.host {
+                    case "shop":
+                        let item = query.first { $0.name == "item" }?.value
+                        NotificationCenter.default.post(name: .shopPurchaseReturned, object: item)
+                    case "purchased":
+                        // Back from paying for Aero or Catalysts in the browser.
+                        Task { await subscriptions.reload() }
+                        let space = query.first { $0.name == "space" }?.value
+                        NotificationCenter.default.post(name: .stripePurchaseReturned, object: space)
+                    default:
+                        break
+                    }
+                }
                 .task(id: appState.currentUserId) {
                     await subscriptions.start(userId: appState.currentUserId)
                 }

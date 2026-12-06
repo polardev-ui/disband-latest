@@ -63,16 +63,24 @@ import coil.decode.ImageDecoderDecoder
 import com.wsgpolar.disband.core.LocalPalette
 import com.wsgpolar.disband.data.ExpressionStore
 
-/** An image loader that animates GIF, APNG and animated WebP (stickers and emoji). */
+/** An image loader that animates GIF, APNG and animated WebP (stickers, emoji and space icons). */
 @Composable
 fun rememberAnimatedImageLoader(): ImageLoader {
-    val context = LocalContext.current
-    return remember(context) {
-        ImageLoader.Builder(context).components {
-            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
-        }.build()
-    }
+    val context = LocalContext.current.applicationContext
+    return remember(context) { animatedImageLoader(context) }
 }
+
+@Volatile private var sharedLoader: ImageLoader? = null
+
+/** One for the whole app, so every picture shares its cache. */
+private fun animatedImageLoader(context: android.content.Context): ImageLoader =
+    sharedLoader ?: synchronized(ImageLoader::class.java) {
+        sharedLoader ?: ImageLoader.Builder(context).components {
+            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
+            // A still from a video (Notes).
+            add(coil.decode.VideoFrameDecoder.Factory())
+        }.build().also { sharedLoader = it }
+    }
 
 /**
  * Custom emoji (`<:name:id>`) drawn inside message text, as on the web: each

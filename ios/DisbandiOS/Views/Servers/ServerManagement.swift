@@ -240,7 +240,9 @@ struct MemberRow: View {
                             .accessibilityLabel("Admin")
                     }
                 }
-                if let note = shown?.activeStatusNote {
+                if status != .offline, let activity = shown?.activity, activity.isLive() {
+                    ActivityLine(activity: activity)
+                } else if let note = shown?.activeStatusNote {
                     Text(note)
                         .font(.subheadline)
                         .foregroundStyle(Brand.textSecondary)

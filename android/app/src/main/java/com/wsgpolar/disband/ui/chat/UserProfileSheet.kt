@@ -20,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.wsgpolar.disband.core.LocalPalette
 import com.wsgpolar.disband.core.TimeFormat
+import com.wsgpolar.disband.core.parseHexColor
+import com.wsgpolar.disband.core.profileTheme
 import com.wsgpolar.disband.core.seeded
 import com.wsgpolar.disband.data.Database
 import com.wsgpolar.disband.data.Profile
@@ -55,7 +58,7 @@ import com.wsgpolar.disband.ui.components.ProfileBadges
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserProfileSheet(initial: Profile, serverId: String? = null, onDismiss: () -> Unit) {
-    val palette = LocalPalette.current
+    val appPalette = LocalPalette.current
     val stored by com.wsgpolar.disband.data.ProfileStore.profiles.collectAsState()
     var fetched by remember(initial.id) { mutableStateOf<Profile?>(null) }
     // The store is patched by your own edits and by live updates, so it wins
@@ -78,6 +81,11 @@ fun UserProfileSheet(initial: Profile, serverId: String? = null, onDismiss: () -
         if (serverId != null) value = runCatching { com.wsgpolar.disband.data.ServerRoster.rolesFor(serverId, initial.id) }.getOrNull() ?: value
     }
     val me = remember { com.wsgpolar.disband.core.DisbandSupabase.auth.currentUserOrNull()?.id }
+    // Drawn in the owner's two colours, when they have chosen them.
+    val theme = remember(appPalette, profile.accentColor, profile.accentColor2) {
+        appPalette.profileTheme(profile.accentColor, profile.accentColor2)
+    }
+    val palette = theme?.palette ?: appPalette
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -85,16 +93,20 @@ fun UserProfileSheet(initial: Profile, serverId: String? = null, onDismiss: () -
         containerColor = palette.surface,
         dragHandle = null,
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 24.dp)) {
+        CompositionLocalProvider(LocalPalette provides palette) {
+        Column(
+            Modifier.then(theme?.let { Modifier.background(it.brush) } ?: Modifier)
+                .navigationBarsPadding().padding(bottom = 24.dp),
+        ) {
             Box(Modifier.fillMaxWidth().height(120.dp)) {
                 val banner = profile.bannerUrl
                 if (!banner.isNullOrBlank()) {
                     AsyncImage(model = banner, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize())
                 } else {
-                    val accent = profile.accentColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
+                    val accent = parseHexColor(profile.accentColor)
                     Box(Modifier.fillMaxSize().background(
-                        accent?.let { Brush.linearGradient(listOf(it, it.copy(alpha = 0.6f))) }
+                        accent?.let { Brush.linearGradient(listOf(it, parseHexColor(profile.accentColor2) ?: it.copy(alpha = 0.6f))) }
                             ?: Brush.linearGradient(listOf(Color.seeded(profile.id), Color.seeded(profile.id + "·"))),
                     ))
                 }
@@ -161,6 +173,7 @@ fun UserProfileSheet(initial: Profile, serverId: String? = null, onDismiss: () -
                     ProfileRelationshipActions(me, profile)
                 }
             }
+        }
         }
     }
 }

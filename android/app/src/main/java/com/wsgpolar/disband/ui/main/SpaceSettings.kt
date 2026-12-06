@@ -1733,6 +1733,8 @@ private fun GuildTagPage(app: AppState, server: Server, onBack: () -> Unit) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { showCatalysts = true }) { Text("Boost this space") }
+                        if (error != null) Text(error!!, color = Brand.dnd, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (notice != null) Text(notice!!, color = Color(0xFF23A55A), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         Spacer(Modifier.height(12.dp))
                         Text("Eight icons, any colour", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.textMuted)
                         Spacer(Modifier.height(6.dp))
@@ -1881,13 +1883,74 @@ private fun GuildTagPage(app: AppState, server: Server, onBack: () -> Unit) {
             }
         }
     }
+    // US: Catalysts can be bought with Stripe in the browser, where Google Play
+    // allows linking out to it (StripeCheckout.kt). Back in the app, the count
+    // catches up with what was bought.
+    val context = LocalContext.current
+    val payOnWeb = rememberCanLinkOut()
+    OnReturnToApp {
+        scope.launch { catalystCount = runCatching { Database.catalystCount(server.id) }.getOrDefault(catalystCount) }
+    }
     if (showCatalysts) {
         val scope = rememberCoroutineScope()
         var boosting by remember { mutableStateOf(false) }
+        var quantity by remember { mutableStateOf(1) }
+        var unitCents by remember { mutableStateOf<Int?>(null) }
+        var opening by remember { mutableStateOf(false) }
+        if (payOnWeb) LaunchedEffect(Unit) { unitCents = com.wsgpolar.disband.data.ShopCheckout.catalystUnitCents() }
         AlertDialog(
             onDismissRequest = { if (!boosting) showCatalysts = false },
             title = { Text("Boost ${server.name}?") },
-            text = { Text("This uses one of your monthly Catalysts. Aero includes Catalysts every month.") },
+            text = {
+                Column {
+                    Text("This uses one of your monthly Catalysts. Aero includes Catalysts every month.")
+                    if (payOnWeb) {
+                        Spacer(Modifier.height(16.dp))
+                        Text("Or buy Catalysts", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Quantity", color = palette.textSecondary, modifier = Modifier.weight(1f))
+                            TextButton(enabled = quantity > 1, onClick = { quantity -= 1 }) { Text("−", fontSize = 18.sp) }
+                            Text("$quantity", fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            TextButton(enabled = quantity < 10, onClick = { quantity += 1 }) { Text("+", fontSize = 18.sp) }
+                        }
+                        Button(
+                            enabled = !opening && !boosting,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                opening = true
+                                scope.launch {
+                                    val problem = checkoutThroughPlay(context) { token ->
+                                        com.wsgpolar.disband.data.ShopCheckout.catalystUrl(server.id, quantity, token)
+                                    }
+                                    if (problem == null) {
+                                        notice = "Once you've paid in your browser, your Catalysts show here."
+                                        error = null
+                                    } else {
+                                        error = problem
+                                    }
+                                    showCatalysts = false
+                                    opening = false
+                                }
+                            },
+                        ) {
+                            Text(
+                                when {
+                                    opening -> "Opening checkout…"
+                                    unitCents != null -> "Buy $quantity · ${dollars(unitCents!! * quantity)}"
+                                    else -> "Buy $quantity"
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "You'll pay with Stripe on disband.dev, then come straight back. Each lasts a month and doesn't renew.",
+                            fontSize = 12.sp,
+                            color = palette.textMuted,
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(enabled = !boosting, onClick = {
                     boosting = true

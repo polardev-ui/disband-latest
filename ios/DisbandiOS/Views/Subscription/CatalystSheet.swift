@@ -48,6 +48,10 @@ struct CatalystLevel: Sendable {
  The count shown is read straight from `server_catalysts`, the same table the
  Stripe and App Store paths both write, so a purchase from the web shows up
  here and vice versa.
+
+ On the US App Store they are paid for with Stripe in the browser instead;
+ disband.dev/shop/purchased adds them and opens the app again, and the count
+ reloads when the app comes back to the front.
  */
 struct CatalystSheet: View {
     let serverId: String
@@ -59,6 +63,14 @@ struct CatalystSheet: View {
     @State private var count = 0
     @State private var loading = true
     @State private var quantity = 1
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    /// US App Store: pay with Stripe on the web rather than through Apple.
+    private var payOnWeb: Bool { CallKitAvailability.storefrontCountry == "USA" }
+    @State private var unitCents: Int?
+    @State private var openingCheckout = false
+    @State private var checkoutError: String?
 
     private var productId: String? { store.catalystProductId }
     private var product: Product? { productId.flatMap { store.products[$0] } }
@@ -89,8 +101,30 @@ struct CatalystSheet: View {
                 }
             }
             .task {
-                await store.loadProducts()
+                if payOnWeb {
+                    unitCents = await DatabaseService.catalystUnitCents()
+                } else {
+                    await store.loadProducts()
+                }
                 await reloadCount()
+            }
+            // Back from paying in the browser.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, payOnWeb { Task { await reloadCount() } }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .stripePurchaseReturned)) { note in
+                if (note.object as? String).map({ $0 == serverId }) ?? true { Task { await reloadCount() } }
+            }
+            .dialog(
+                "Checkout",
+                isPresented: Binding(
+                    get: { checkoutError != nil },
+                    set: { if !$0 { checkoutError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { checkoutError = nil }
+            } message: {
+                Text(checkoutError ?? "")
             }
             .dialog(
                 "Purchase",
@@ -181,33 +215,92 @@ struct CatalystSheet: View {
         }
     }
 
+    private var quantityStepper: some View {
+        HStack {
+            Text("Quantity")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Brand.textPrimary)
+            Spacer()
+            HStack(spacing: 0) {
+                Button { if quantity > 1 { quantity -= 1; Haptics.select() } } label: {
+                    Image(systemName: "minus").frame(width: 40, height: 36)
+                }
+                .disabled(quantity <= 1)
+                Text("\(quantity)")
+                    .font(.system(size: 16, weight: .bold).monospacedDigit())
+                    .frame(minWidth: 28)
+                    .contentTransition(.numericText())
+                Button { if quantity < 10 { quantity += 1; Haptics.select() } } label: {
+                    Image(systemName: "plus").frame(width: 40, height: 36)
+                }
+                .disabled(quantity >= 10)
+            }
+            .foregroundStyle(Brand.textPrimary)
+            .background(Brand.elevated, in: Squircle())
+            .animation(Motion.quick, value: quantity)
+        }
+    }
+
+    /// The US buy box: the same quantity, then Stripe in the browser.
+    private var webBuyBox: some View {
+        VStack(spacing: 14) {
+            quantityStepper
+            Button {
+                Haptics.tap()
+                Task { await openCheckout() }
+            } label: {
+                ZStack {
+                    if openingCheckout {
+                        LoadingDots()
+                    } else {
+                        HStack(spacing: 8) {
+                            Text(unitCents.map { "Buy \(quantity) · \(Self.dollars($0 * quantity))" } ?? "Buy \(quantity)")
+                                .font(.system(size: 17, weight: .bold))
+                            Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .bold))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(
+                    LinearGradient(colors: [Color(hex: 0xC34BE8), Color(hex: 0x4641D9)],
+                                   startPoint: .leading, endPoint: .trailing),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(openingCheckout)
+            Text("You'll pay with Stripe on disband.dev, then come straight back.")
+                .font(.footnote)
+                .foregroundStyle(Brand.textMuted)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    /// US dollars from cents: the US storefront is the only one that pays this way.
+    private static func dollars(_ cents: Int) -> String {
+        cents % 100 == 0 ? "$\(cents / 100)" : String(format: "$%.2f", Double(cents) / 100)
+    }
+
+    private func openCheckout() async {
+        guard !openingCheckout else { return }
+        openingCheckout = true
+        defer { openingCheckout = false }
+        do {
+            openURL(try await DatabaseService.catalystCheckoutURL(serverId: serverId, quantity: quantity))
+        } catch {
+            checkoutError = error.localizedDescription
+        }
+    }
+
     @ViewBuilder
     private var buyBox: some View {
         VStack(spacing: 14) {
-            if let product {
-                HStack {
-                    Text("Quantity")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Brand.textPrimary)
-                    Spacer()
-                    HStack(spacing: 0) {
-                        Button { if quantity > 1 { quantity -= 1; Haptics.select() } } label: {
-                            Image(systemName: "minus").frame(width: 40, height: 36)
-                        }
-                        .disabled(quantity <= 1)
-                        Text("\(quantity)")
-                            .font(.system(size: 16, weight: .bold).monospacedDigit())
-                            .frame(minWidth: 28)
-                            .contentTransition(.numericText())
-                        Button { if quantity < 10 { quantity += 1; Haptics.select() } } label: {
-                            Image(systemName: "plus").frame(width: 40, height: 36)
-                        }
-                        .disabled(quantity >= 10)
-                    }
-                    .foregroundStyle(Brand.textPrimary)
-                    .background(Brand.elevated, in: Squircle())
-                    .animation(Motion.quick, value: quantity)
-                }
+            if payOnWeb {
+                webBuyBox
+            } else if let product {
+                quantityStepper
 
                 Button {
                     Task {

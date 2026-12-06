@@ -63,6 +63,11 @@ struct ProfileTab: View {
                                              title: "Saved messages", detail: nil)
                         }
                         SettingsDivider()
+                        NavigationLink { ShopView().hidesDock().solidNavigationBar() } label: {
+                            SettingsRowLabel(symbol: "bag.fill", tint: Color(hex: 0x5865F2),
+                                             title: "Shop", detail: "Avatar decorations")
+                        }
+                        SettingsDivider()
                         NavigationLink { GuildTagPickerView().hidesDock().solidNavigationBar() } label: {
                             SettingsRowLabel(symbol: "tag.fill", tint: Color(hex: 0x9B59B6),
                                              title: "Guild tag", detail: nil)
@@ -210,7 +215,7 @@ struct ProfileTab: View {
                            status: ownStatus, ringColors: accentColors, ringWidth: 4,
                            decoration: profile?.equippedRingEffect)
                     .padding(6)
-                    .background(Circle().fill(Brand.background))
+                    .background(Circle().fill(theme?.top ?? Brand.background))
                     .overlay(alignment: .bottomTrailing) {
                         if uploading { ProgressView().controlSize(.small) } else { editPip("camera.fill").offset(x: -4, y: -4) }
                     }
@@ -225,6 +230,13 @@ struct ProfileTab: View {
             statsRow.padding(.horizontal, 16).padding(.top, 12)
             panel.padding(.horizontal, 16).padding(.top, 12)
         }
+        .background(alignment: .top) {
+            if let theme {
+                LinearGradient(colors: [theme.top, theme.bottom, Brand.background], startPoint: .top, endPoint: .bottom)
+                    .padding(.top, bannerHeight)
+            }
+        }
+        .environment(\.profileTheme, theme)
     }
 
     private func banner(topInset: CGFloat) -> some View {
@@ -233,8 +245,12 @@ struct ProfileTab: View {
             PhotosPicker(selection: $bannerItem, matching: .images) {
                 BannerImage(url: profile?.bannerUrl, height: bannerHeight + topInset + pull) { accentGradient }
                     .overlay(alignment: .bottom) {
-                        LinearGradient(colors: [.clear, Brand.background.opacity(0.35)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 50)
+                        if let theme {
+                            theme.bannerTint
+                        } else {
+                            LinearGradient(colors: [.clear, Brand.background.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 50)
+                        }
                     }
             }
             .buttonStyle(.plain)
@@ -325,7 +341,7 @@ struct ProfileTab: View {
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity)
                 .frame(height: 42)
-                .background(Brand.elevated, in: .rect(cornerRadius: 12))
+                .background(theme?.card ?? Brand.elevated, in: .rect(cornerRadius: 12))
                 .foregroundStyle(Brand.textPrimary)
             }
             .buttonStyle(PressScaleStyle())
@@ -358,8 +374,7 @@ struct ProfileTab: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Brand.surface, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.05)))
+        .cardBackground(14)
         .accessibilityElement(children: .combine)
     }
 
@@ -405,6 +420,8 @@ struct ProfileTab: View {
             .background(Brand.accent, in: Circle())
             .foregroundStyle(.white)
     }
+
+    private var theme: ProfileTheme? { ProfileTheme(profile?.accentColor, profile?.accentColor2) }
 
     private var accentColors: [Color] {
         [Color(hexString: profile?.accentColor) ?? Brand.accent,

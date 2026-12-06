@@ -60,6 +60,8 @@ struct FloatingDock: View {
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: 28)
                 .offset(y: -28)
+                // Notes keeps its writing box there instead.
+                .opacity(selection == .notes ? 0 : 1)
                 .allowsHitTesting(false)
         }
         .background(Brand.background.ignoresSafeArea(edges: .bottom))

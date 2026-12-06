@@ -79,6 +79,9 @@ data class Palette(
     val isDark: Boolean,
 )
 
+/** The accent, lifted where it is too dark to read as words. The same mix as iOS. */
+val Palette.accentText: Color get() = androidx.compose.ui.graphics.lerp(accent, textPrimary, 0.55f)
+
 data class ThemeDefinition(
     val id: ThemeId,
     val label: String,

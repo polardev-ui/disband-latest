@@ -99,10 +99,17 @@ internal object PinCache {
     fun key(ctx: ChatContext) = "${ctx.kind.wire}:${ctx.id}"
 }
 
+/**
+ * Pin and Save close the menu first, which would cancel them if they ran in the
+ * menu's own scope.
+ */
+private val toolActions = kotlinx.coroutines.CoroutineScope(
+    kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
+)
+
 /** Pin/unpin and save/unsave, added to the message action sheet. */
 @Composable
 internal fun MessageToolActions(ctx: ChatContext, row: ChatRow, onDismiss: () -> Unit, action: @Composable (String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit) -> Unit) {
-    val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var pinned by remember(row.id) { mutableStateOf(PinCache.ids[PinCache.key(ctx)]?.contains(row.id)) }
     val saved by MessageTools.saved.collectAsState()
@@ -117,7 +124,7 @@ internal fun MessageToolActions(ctx: ChatContext, row: ChatRow, onDismiss: () ->
     val isPinned = pinned == true
     action(if (isPinned) "Unpin" else "Pin message", Icons.Filled.PushPin) {
         onDismiss()
-        scope.launch {
+        toolActions.launch {
             val key = PinCache.key(ctx)
             try {
                 if (isPinned) MessageTools.unpin(ctx, row.id) else MessageTools.pin(ctx, row.id, row.content, row.authorId ?: row.author?.id)
@@ -131,7 +138,7 @@ internal fun MessageToolActions(ctx: ChatContext, row: ChatRow, onDismiss: () ->
     val isSaved = saved.any { it.context == ctx.kind.wire && it.messageId == row.id }
     action(if (isSaved) "Remove from saved" else "Save message", Icons.Filled.Bookmark) {
         onDismiss()
-        scope.launch {
+        toolActions.launch {
             try {
                 if (isSaved) MessageTools.unsave(ctx.kind, row.id) else MessageTools.save(ctx, row.id)
                 toast(if (isSaved) "Removed from saved" else "Saved")

@@ -33,7 +33,7 @@ class ChatTimelineTest {
 
     @Test fun realtimeWritesWinOverInflightHistory() = runBlocking {
         val response = CompletableDeferred<List<ChatRow>>()
-        val state = ChatTimeline { response.await() }
+        val state = ChatTimeline({ response.await() })
         val loading = launch(start = CoroutineStart.UNDISPATCHED) { state.refresh() }
         state.upsert(row("a", text = "new edit"))
         state.upsert(row("b", 2))
@@ -46,7 +46,7 @@ class ChatTimelineTest {
 
     @Test fun refreshReconcilesMissedDeletes() = runBlocking {
         var page = listOf(row("a"), row("b", 2))
-        val state = ChatTimeline { page }
+        val state = ChatTimeline({ page })
         state.refresh()
         page = listOf(row("b", 2))
         state.refresh()
@@ -55,7 +55,7 @@ class ChatTimelineTest {
 
     @Test fun loadFailureKeepsVisibleMessagesAndRetryRecovers() = runBlocking {
         var fail = false
-        val state = ChatTimeline { if (fail) error("offline") else listOf(row("a")) }
+        val state = ChatTimeline({ if (fail) error("offline") else listOf(row("a")) })
         state.refresh()
         fail = true
         state.refresh()
@@ -68,7 +68,7 @@ class ChatTimelineTest {
 
     @Test fun olderPagesAreRetainedOnRefreshAndDeduplicated() = runBlocking {
         val latest = (10..59).map { row("$it", it) }
-        val state = ChatTimeline { before -> if (before == null) latest else (0..10).map { row("$it", it) } }
+        val state = ChatTimeline({ before -> if (before == null) latest else (0..10).map { row("$it", it) } })
         state.refresh()
         assertTrue(state.hasOlder)
         state.older()
@@ -79,7 +79,7 @@ class ChatTimelineTest {
     }
 
     @Test fun cancellationIsNeverReportedAsNetworkError() = runBlocking {
-        val state = ChatTimeline { throw CancellationException() }
+        val state = ChatTimeline({ throw CancellationException() })
         try { state.refresh(); fail("Expected cancellation") } catch (_: CancellationException) { }
         assertNull(state.error)
     }

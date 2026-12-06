@@ -692,13 +692,15 @@ private fun EditBanner(row: ChatRow, onDismiss: () -> Unit) {
 
 /**
  * Long-press actions for a message, mirroring iOS reaction tray + context
- * menu: quick reactions, Reply, Copy, Edit (own), Delete (own).
+ * menu: quick reactions, Reply, Copy, Edit (own), Delete (own, or anyone's
+ * for someone who can manage messages).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MessageActionSheet(
     row: ChatRow,
     isOwn: Boolean,
+    canModerate: Boolean = false,
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
     onReply: () -> Unit,
@@ -757,8 +759,8 @@ fun MessageActionSheet(
                     }
                 }
             }
-            if (isOwn) SheetGroup {
-                SheetAction("Delete message", Icons.Filled.Delete, palette, destructive = true) { onDelete() }
+            if (isOwn || canModerate) SheetGroup {
+                SheetAction("Delete message", Icons.Filled.Delete, palette, destructive = true) { onDelete(); onDismiss() }
             }
         }
     }
@@ -766,12 +768,12 @@ fun MessageActionSheet(
 
 /** A rounded card of actions inside a drawer. */
 @Composable
-private fun SheetGroup(content: @Composable () -> Unit) {
+internal fun SheetGroup(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LocalPalette.current.elevated)) { content() }
 }
 
 @Composable
-private fun SheetAction(
+internal fun SheetAction(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     palette: Palette,
@@ -1091,7 +1093,7 @@ private fun AttachSheet(onDismiss: () -> Unit, onPhotos: () -> Unit, onPoll: () 
  * the same paste still goes into the field.
  */
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.pastedMedia(attachments: AttachmentSender?, androidContext: android.content.Context): Modifier {
+internal fun Modifier.pastedMedia(attachments: AttachmentSender?, androidContext: android.content.Context): Modifier {
     if (attachments == null) return this
     return contentReceiver { content ->
         if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content

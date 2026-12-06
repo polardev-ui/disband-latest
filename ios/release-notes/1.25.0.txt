@@ -1,0 +1,9 @@
+What's new in Disband 1.25
+
+• Profiles have a new look, and you can see your changes as you edit yours.
+• Run your space from your phone: emoji, stickers, soundboard, welcome messages, apps, integrations and insights.
+• Start a new space from a ready-made layout, and invite friends more easily.
+• Double tap a message to react. Pick your emoji in Settings.
+• DMs, mentions and replies now drop in at the top while you're in the app.
+• Voice channels connect faster.
+• Bug fixes and performance improvements.

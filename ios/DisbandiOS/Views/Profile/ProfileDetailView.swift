@@ -77,6 +77,7 @@ struct ProfileDetailView: View {
         var id: String { rawValue }
     }
 
+    private var theme: ProfileTheme? { ProfileTheme(shown.accentColor, shown.accentColor2) }
     private var bannerHeight: CGFloat { shown.bannerUrl == nil ? 72 : 124 }
     private let avatarSize: CGFloat = 84
     private let ringWidth: CGFloat = 6
@@ -104,7 +105,10 @@ struct ProfileDetailView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .background(Brand.background)
+            .background {
+                if let theme { theme.gradient.ignoresSafeArea() } else { Brand.background.ignoresSafeArea() }
+            }
+            .environment(\.profileTheme, theme)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $openedDm) { source in
                 ChatView(source: source, callPeer: profile)
@@ -142,6 +146,7 @@ struct ProfileDetailView: View {
     private var top: some View {
         VStack(spacing: 0) {
             BannerImage(url: shown.bannerUrl, height: bannerHeight) { accentGradient }
+                .overlay { theme?.bannerTint }
             HStack(spacing: 8) {
                 Spacer(minLength: avatarSize + ringWidth * 2 + 24)
                 moreMenu
@@ -155,7 +160,7 @@ struct ProfileDetailView: View {
                        status: liveStatus, ringColors: accentColors, ringWidth: 4,
                        decoration: shown.equippedRingEffect)
                 .padding(ringWidth)
-                .background(Circle().fill(Brand.background))
+                .background(Circle().fill(theme?.top ?? Brand.background))
                 .padding(.leading, 12)
                 .padding(.top, bannerHeight - (avatarSize + ringWidth * 2) / 2)
                 .contentShape(Circle())
@@ -243,17 +248,17 @@ struct ProfileDetailView: View {
             VStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(primary ? Color.white : (tint ?? Brand.textPrimary))
+                    .foregroundStyle(primary ? theme?.onPrimary ?? .white : (tint ?? Brand.textPrimary))
                     .frame(height: 22)
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(primary ? Color.white : Brand.textSecondary)
+                    .foregroundStyle(primary ? theme?.onPrimary ?? .white : Brand.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 62)
-            .background(primary ? Brand.accent : Brand.surface, in: .rect(cornerRadius: 16))
+            .background(primary ? theme?.primary ?? Brand.accent : theme?.card ?? Brand.surface, in: .rect(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(primary ? 0.14 : 0.05)))
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -266,7 +271,7 @@ struct ProfileDetailView: View {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Brand.textPrimary)
             .frame(width: 36, height: 36)
-            .background(Brand.surface, in: Circle())
+            .background(theme?.card ?? Brand.surface, in: Circle())
     }
 
     private var accentColors: [Color] {
@@ -373,7 +378,7 @@ struct ProfileDetailView: View {
                     ForEach(Array(pictures.prefix(4).enumerated()), id: \.offset) { _, picture in
                         AvatarView(url: picture.url, name: picture.name, size: 30)
                             .padding(2.5)
-                            .background(Circle().fill(Brand.surface))
+                            .background(Circle().fill(theme?.top ?? Brand.surface))
                     }
                 }
                 .padding(.leading, -2.5)
@@ -391,8 +396,7 @@ struct ProfileDetailView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.surface, in: .rect(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.05)))
+            .cardBackground()
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
     }
@@ -461,7 +465,7 @@ struct ProfileDetailView: View {
                 .foregroundStyle(Brand.textMuted)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
-                .background(Brand.surface, in: .rect(cornerRadius: 14))
+                .cardBackground(14)
         } else {
             HStack(spacing: 8) {
                 TextField("Message @\(shown.username ?? shown.name)", text: $draft)
@@ -487,7 +491,7 @@ struct ProfileDetailView: View {
             .padding(.leading, 12)
             .padding(.trailing, 6)
             .frame(height: 48)
-            .background(Brand.surface, in: .rect(cornerRadius: 14))
+            .background(theme?.card ?? Brand.surface, in: .rect(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(messageFocused ? Brand.accent : Color.white.opacity(0.06), lineWidth: messageFocused ? 1.5 : 1))
             .animation(Motion.quick, value: messageFocused)
@@ -647,8 +651,7 @@ struct AboutCard<Extra: View>: View {
                 }
                 .padding(15)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Brand.surface, in: .rect(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.05)))
+                .cardBackground()
             }
         }
     }

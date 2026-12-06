@@ -11,14 +11,15 @@ import SwiftUI
 
 // MARK: - The drawer itself
 
-/// The sheet every drawer sits in: as tall as its content, or scrollable when
-/// that is more than fits.
+/// The sheet every drawer sits in: as tall as its content, or the whole screen
+/// and scrollable when that is more than fits. It never opens part-way: the
+/// last row is often the important one, and it went unseen (Delete Message).
 struct DrawerShell<Content: View>: View {
     @ViewBuilder var content: () -> Content
     @State private var height: CGFloat = 260
 
     private var detents: Set<PresentationDetent> {
-        height < UIScreen.main.bounds.height * 0.62 ? [.height(height)] : [.fraction(0.6), .large]
+        height < UIScreen.main.bounds.height * 0.85 ? [.height(height)] : [.large]
     }
 
     var body: some View {
@@ -225,6 +226,12 @@ extension View {
         dialog(title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions) { EmptyView() }
     }
 
+    /// A drawer of actions, opened by whatever sets `isPresented`.
+    func drawerMenu<A: View>(_ title: String? = nil, isPresented: Binding<Bool>,
+                             @ViewBuilder _ actions: @escaping () -> A) -> some View {
+        sheet(isPresented: isPresented) { DrawerMenuContent(title: title, actions: actions) }
+    }
+
     /// Press and hold for a drawer of actions: what `contextMenu` did.
     func holdMenu<A: View>(_ title: String? = nil, @ViewBuilder _ actions: @escaping () -> A) -> some View {
         modifier(HoldMenu(title: title, actions: actions))
@@ -246,7 +253,7 @@ private struct HoldMenu<Actions: View>: ViewModifier {
                 }
             )
             .accessibilityAction(named: "More actions") { open = true }
-            .sheet(isPresented: $open) { DrawerMenuContent(title: title, actions: actions) }
+            .drawerMenu(title, isPresented: $open, actions)
     }
 }
 

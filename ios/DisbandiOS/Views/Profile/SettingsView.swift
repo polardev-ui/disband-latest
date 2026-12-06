@@ -229,7 +229,9 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     .disabled(spotifyBusy)
                 }
-                Text(spotifyError ?? "Shows what you're playing on your profile while Disband is open. One connection works on all your devices.")
+                Text(spotifyError ?? (music.connected == true && music.limited
+                        ? "Spotify only lets Disband read music for a few accounts, and yours isn't one of them yet. Last.fm works for everyone: connect it at disband.dev, under Settings, Connections."
+                        : "Shows what you're playing on your profile while Disband is open. One connection works on all your devices."))
                     .font(.footnote)
                     .foregroundStyle(spotifyError == nil ? Brand.textMuted : Brand.dnd)
                     .padding(.horizontal, 24)

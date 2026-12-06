@@ -46,7 +46,6 @@ struct EditProfileSheet: View {
     @State private var bannerItem: PhotosPickerItem?
     @State private var uploadingAvatar = false
     @State private var uploadingBanner = false
-    @State private var showPaywall = false
     @State private var confirmDiscard = false
     @State private var busy = false
     @State private var checkingUsername = false
@@ -56,7 +55,6 @@ struct EditProfileSheet: View {
     private var username: String { draft.username.trimmingCharacters(in: .whitespaces) }
     private var usernameChanged: Bool { username.lowercased() != original.username.lowercased() }
     private var dirty: Bool { draft != original }
-    private var isAero: Bool { subscriptions.plan == .aero }
     private var bioLimit: Int { subscriptions.entitlements.maxBioLength }
 
     private static let palette = ["#7a7d85", "#5865f2", "#eb459e", "#ed4245", "#faa61a", "#57f287", "#9b59b6", "#1abc9c"]
@@ -135,7 +133,6 @@ struct EditProfileSheet: View {
         .presentationBackground(Brand.background)
         .presentationCornerRadius(26)
         .onAppear(perform: load)
-        .sheet(isPresented: $showPaywall) { AeroPaywallSheet() }
         .onChange(of: avatarItem) { _, item in if let item { Task { await upload(item, banner: false) } } }
         .onChange(of: bannerItem) { _, item in if let item { Task { await upload(item, banner: true) } } }
         // Checked once typing settles, rather than on every letter.
@@ -172,11 +169,13 @@ struct EditProfileSheet: View {
     private var card: some View {
         let first = Color(hexString: draft.accent) ?? Brand.accent
         let second = Color(hexString: draft.accent2) ?? Color(hexString: draft.accent) ?? Brand.accentSoft
+        let theme = ProfileTheme(draft.accent, draft.accent2)
         return VStack(alignment: .leading, spacing: 0) {
             PhotosPicker(selection: $bannerItem, matching: .images) {
                 BannerImage(url: app.profile?.bannerUrl, height: 118) {
                     LinearGradient(colors: [first, second], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
+                .overlay { theme?.bannerTint }
                 .overlay { if uploadingBanner { Color.black.opacity(0.4).overlay { ProgressView().tint(.white) } } }
                 .overlay(alignment: .topTrailing) {
                     Label("Banner", systemImage: "photo")
@@ -195,7 +194,7 @@ struct EditProfileSheet: View {
                            size: 84, ringColors: [first, second], ringWidth: 4,
                            decoration: app.profile?.equippedRingEffect)
                     .padding(5)
-                    .background(Circle().fill(Brand.surface))
+                    .background(Circle().fill(theme?.top ?? Brand.surface))
                     .overlay { if uploadingAvatar { Circle().fill(.black.opacity(0.45)).padding(5).overlay { ProgressView().tint(.white) } } }
                     .overlay(alignment: .bottomTrailing) { EditPip(symbol: "camera.fill") }
             }
@@ -217,14 +216,14 @@ struct EditProfileSheet: View {
             .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.surface)
+        .background { if let theme { theme.gradient } else { Brand.surface } }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.06)).allowsHitTesting(false))
     }
 
-    /// What the card shows: colours only count with Aero, as when saved.
+    /// What the card shows: the name as it will be saved.
     private var previewStyle: NameStyle {
-        isAero ? draft.nameStyle : NameStyle(font: draft.nameStyle.font)
+        draft.nameStyle
     }
 
     // MARK: - Rows
@@ -276,32 +275,17 @@ struct EditProfileSheet: View {
     }
 
     @ViewBuilder private var nameColourRows: some View {
-        if isAero {
-            ColorPicker("Colour", selection: colour($draft.nameStyle.color, fallback: .white), supportsOpacity: false)
-            ColorPicker("Blend to", selection: colour($draft.nameStyle.color2, fallback: Brand.accent), supportsOpacity: false)
-            if draft.nameStyle.color2 != nil {
-                Segments(selection: Binding(get: { draft.nameStyle.direction ?? "135deg" }, set: { draft.nameStyle.direction = $0 }),
-                         options: [("90deg", "\u{2192}"), ("135deg", "\u{2198}"), ("180deg", "\u{2193}"), ("45deg", "\u{2197}")])
-            }
-            if draft.nameStyle.color != nil || draft.nameStyle.color2 != nil {
-                Button("Use the default colour", role: .destructive) {
-                    draft.nameStyle.color = nil
-                    draft.nameStyle.color2 = nil
-                    draft.nameStyle.direction = nil
-                }
-            }
-        } else {
-            Button { showPaywall = true } label: {
-                HStack {
-                    Label("Colour and gradient names", systemImage: "lock.fill")
-                        .foregroundStyle(Brand.textPrimary)
-                    Spacer(minLength: 8)
-                    Text("AERO")
-                        .font(.system(size: 11, weight: .heavy))
-                        .padding(.horizontal, 8).frame(height: 22)
-                        .background(SubscriptionPlan.aeroGold.opacity(0.2), in: Squircle())
-                        .foregroundStyle(SubscriptionPlan.aeroGold)
-                }
+        ColorPicker("Colour", selection: colour($draft.nameStyle.color, fallback: .white), supportsOpacity: false)
+        ColorPicker("Blend to", selection: colour($draft.nameStyle.color2, fallback: Brand.accent), supportsOpacity: false)
+        if draft.nameStyle.color2 != nil {
+            Segments(selection: Binding(get: { draft.nameStyle.direction ?? "135deg" }, set: { draft.nameStyle.direction = $0 }),
+                     options: [("90deg", "\u{2192}"), ("135deg", "\u{2198}"), ("180deg", "\u{2193}"), ("45deg", "\u{2197}")])
+        }
+        if draft.nameStyle.color != nil || draft.nameStyle.color2 != nil {
+            Button("Use the default colour", role: .destructive) {
+                draft.nameStyle.color = nil
+                draft.nameStyle.color2 = nil
+                draft.nameStyle.direction = nil
             }
         }
     }
@@ -389,7 +373,7 @@ struct EditProfileSheet: View {
                 // Saved on their own because both can be cleared, and the
                 // shared patch can't send a null.
                 try await ProfileService.updateAccent(color1: draft.accent, color2: draft.accent2)
-                try await ProfileService.updateNameStyle(draft.nameStyle, aero: isAero)
+                try await ProfileService.updateNameStyle(draft.nameStyle)
             } catch {
                 saveError = "Couldn't save your profile style. Try again."
                 busy = false

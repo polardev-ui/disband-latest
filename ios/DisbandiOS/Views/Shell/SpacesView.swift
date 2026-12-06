@@ -151,6 +151,8 @@ struct SpacesView: View {
             onCreate: { showCreate = true },
             onDiscover: { showDiscover = true }
         )
+        // Over the panel, so a space being moved shows beside the finger.
+        .zIndex(1)
     }
 
     @ViewBuilder private func destination(_ route: SpacesRoute) -> some View {

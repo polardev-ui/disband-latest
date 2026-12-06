@@ -544,6 +544,7 @@ fun ChannelChatScreen(app: AppState, channel: Channel, serverName: String, onBac
             chatContext = com.wsgpolar.disband.data.ChatContext(com.wsgpolar.disband.data.ChatKind.Channel, channel.id, channel.serverId),
             row = row,
             isOwn = isOwn,
+            canModerate = permissions?.get("manage_messages") == true,
             onDismiss = { actionRow = null },
             onCopy = { clipboard.setText(AnnotatedString(row.content)) },
             onReply = { replyTo = row },
