@@ -159,6 +159,12 @@ export class Client {
     while (!this._stopped) {
       try {
         const { events } = await this._rest.get(`/api/v1/gateway?timeout=${this.gatewayTimeout}`);
+        // fetch() keeps an idle connection for only ~4 s, so the one this poll
+        // used is often the only warm one. It is released a tick after the
+        // body is read: wait for that, so a handler's reply reuses it rather
+        // than paying for a new TLS handshake (~100-150 ms), and poll again
+        // only after the handlers have started.
+        if (events?.length) await sleep(0);
         for (const event of events ?? []) {
           if (this._stopped) break;
           const type = event.type;
@@ -168,6 +174,10 @@ export class Client {
             this._emit("debug", `Unknown gateway event type: ${String(type)}`);
           }
         }
+        // A reply (a POST with a body) takes a few ms longer inside fetch() to
+        // reach the socket than the next poll's bare GET, which would take the
+        // warm connection first. Events that land meanwhile stay queued.
+        if (events?.length) await sleep(10);
       } catch (err) {
         if (this._stopped) break;
         if (err instanceof AuthError) {

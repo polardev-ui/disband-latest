@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
-import { authenticateBot, botJsonError } from "@/lib/bot-auth";
-import { checkBotRateLimit, botRateLimited } from "@/lib/bot-gateway-guard";
+import { botJsonError } from "@/lib/bot-auth";
+import { authenticateBotForBucket } from "@/lib/bot-gateway-guard";
 import { resolveMessageId } from "@/lib/bot-ids";
 import { normalizeEmbeds } from "@/lib/embeds";
 import { normalizeComponents } from "@/lib/bot-commands";
@@ -17,15 +17,12 @@ function statusFor(error: { message?: string }): number {
 /** One message, with a summary of its reactions (messages.read). */
 export async function GET(request: NextRequest, { params }: Params) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
-
-    const { channelId, messageId } = await params;
     const service = getServiceSupabase();
     if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "read");
+    if (bot instanceof Response) return bot;
 
-    const gate = await checkBotRateLimit(service, "read", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
+    const { channelId, messageId } = await params;
 
     const id = await resolveMessageId(service, messageId, channelId);
     if (!id) return NextResponse.json({ error: "Message not found" }, { status: 404 });
@@ -50,8 +47,10 @@ export async function GET(request: NextRequest, { params }: Params) {
  */
 export async function PATCH(request: NextRequest, { params }: Params) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
+    const service = getServiceSupabase();
+    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "write");
+    if (bot instanceof Response) return bot;
 
     const { channelId, messageId } = await params;
     const body = await request.json().catch(() => null);
@@ -93,12 +92,6 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }
 
-    const service = getServiceSupabase();
-    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
-
-    const gate = await checkBotRateLimit(service, "write", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
-
     const id = await resolveMessageId(service, messageId, channelId);
     if (!id) return NextResponse.json({ error: "Message not found" }, { status: 404 });
 
@@ -124,13 +117,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
  */
 export async function DELETE(request: NextRequest, { params }: Params) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
-    const { channelId, messageId } = await params;
     const service = getServiceSupabase();
     if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
-    const gate = await checkBotRateLimit(service, "write", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
+    const bot = await authenticateBotForBucket(request, service, "write");
+    if (bot instanceof Response) return bot;
+    const { channelId, messageId } = await params;
 
     const id = await resolveMessageId(service, messageId, channelId);
     if (!id) return NextResponse.json({ error: "Message not found" }, { status: 404 });

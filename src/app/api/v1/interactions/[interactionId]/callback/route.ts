@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
-import { authenticateBot, botJsonError } from "@/lib/bot-auth";
-import { checkBotRateLimit, botRateLimited } from "@/lib/bot-gateway-guard";
+import { botJsonError } from "@/lib/bot-auth";
+import { authenticateBotForBucket } from "@/lib/bot-gateway-guard";
 import { normalizeEmbeds } from "@/lib/embeds";
 import { normalizeComponents } from "@/lib/bot-commands";
 
@@ -23,8 +23,10 @@ export async function POST(
   { params }: { params: Promise<{ interactionId: string }> },
 ) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
+    const service = getServiceSupabase();
+    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "write");
+    if (bot instanceof Response) return bot;
 
     const { interactionId } = await params;
     if (!/^[0-9a-f-]{36}$/i.test(interactionId)) {
@@ -42,11 +44,6 @@ export async function POST(
     if (embeds && !embeds.ok) return NextResponse.json({ error: embeds.error }, { status: 400 });
     const components = normalizeComponents(body.components);
     if (!components.ok) return NextResponse.json({ error: components.error }, { status: 400 });
-
-    const service = getServiceSupabase();
-    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
-    const gate = await checkBotRateLimit(service, "write", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
 
     const update = body.update === true;
     const { data: message, error } = await service.rpc("bot_interaction_respond", {

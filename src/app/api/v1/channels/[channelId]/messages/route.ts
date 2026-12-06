@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
-import { authenticateBot, botJsonError } from "@/lib/bot-auth";
-import { checkBotRateLimit, botRateLimited } from "@/lib/bot-gateway-guard";
+import { botJsonError } from "@/lib/bot-auth";
+import { authenticateBotForBucket } from "@/lib/bot-gateway-guard";
 import { normalizeEmbeds } from "@/lib/embeds";
 import { normalizeComponents } from "@/lib/bot-commands";
 import { resolveMessageId } from "@/lib/bot-ids";
@@ -11,8 +11,10 @@ export async function GET(
   { params }: { params: Promise<{ channelId: string }> },
 ) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
+    const service = getServiceSupabase();
+    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "read");
+    if (bot instanceof Response) return bot;
 
     const { channelId } = await params;
     const search = request.nextUrl.searchParams;
@@ -23,12 +25,6 @@ export async function GET(
       return NextResponse.json({ error: "Use only one of before, after, or around" }, { status: 400 });
     }
     const anchor = anchors[0];
-
-    const service = getServiceSupabase();
-    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
-
-    const readGate = await checkBotRateLimit(service, "read", bot.botId);
-    if (readGate.limited) return botRateLimited(readGate.retryAfterSeconds);
 
     let anchorId: string | null = null;
     if (anchor) {
@@ -61,8 +57,10 @@ export async function POST(
   { params }: { params: Promise<{ channelId: string }> },
 ) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
+    const service = getServiceSupabase();
+    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "write");
+    if (bot instanceof Response) return bot;
 
     const { channelId } = await params;
     const body = (await request.json().catch(() => ({}))) as {
@@ -77,12 +75,6 @@ export async function POST(
     if (!embeds.ok) return NextResponse.json({ error: embeds.error }, { status: 400 });
     const components = normalizeComponents(body.components);
     if (!components.ok) return NextResponse.json({ error: components.error }, { status: 400 });
-
-    const service = getServiceSupabase();
-    if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
-
-    const writeGate = await checkBotRateLimit(service, "write", bot.botId);
-    if (writeGate.limited) return botRateLimited(writeGate.retryAfterSeconds);
 
     const { data: message, error } = await service.rpc("bot_send_message", {
       p_bot_id: bot.botId,

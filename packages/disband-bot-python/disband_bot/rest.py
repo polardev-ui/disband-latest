@@ -1,23 +1,112 @@
 """Minimal HTTP layer for the Disband bot API (stdlib only)."""
 
+import http.client
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 from .errors import AuthError, HttpError, PermissionError, RateLimitError
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """For a urllib opener swapped in by hand: never follow a redirect."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class _Response:
+    """What REST._parse reads: the status, the headers and the body."""
+
+    def __init__(self, status, headers, body):
+        self.status = status
+        self.headers = headers
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+
+class _KeepAliveOpener:
+    """Sends requests over one connection per thread, kept open between calls.
+
+    urllib opens a new TCP and TLS connection for every request, which added
+    ~130 ms to each gateway poll and each reply. Handlers run on the gateway
+    thread, so a reply goes out on the connection the poll just used.
+
+    Redirects are never followed: a 3xx comes back as a response and becomes
+    an HttpError, so the token is never sent anywhere else.
+    """
+
+    # Reopen rather than reuse a connection idle this long (seconds).
+    IDLE_LIMIT = 50.0
+
+    def __init__(self):
+        self._local = threading.local()
+
+    def _connection(self, scheme, host, port, timeout):
+        state = self._local
+        key = (scheme, host, port)
+        conn = getattr(state, "conn", None)
+        if conn is not None and (state.key != key or time.monotonic() - state.used > self.IDLE_LIMIT):
+            self._discard()
+            conn = None
+        fresh = conn is None
+        if fresh:
+            cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+            conn = cls(host, port, timeout=timeout)
+            state.conn, state.key, state.used = conn, key, time.monotonic()
+        conn.timeout = timeout
+        if conn.sock is not None:
+            conn.sock.settimeout(timeout)
+        return conn, fresh
+
+    def _discard(self):
+        conn = getattr(self._local, "conn", None)
+        self._local.conn = None
+        if conn is not None:
+            conn.close()
+
+    def open(self, req, timeout):
+        parts = urlsplit(req.full_url)
+        target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+        headers = dict(req.header_items())
+        while True:
+            conn, fresh = self._connection(parts.scheme, parts.hostname, parts.port, timeout)
+            try:
+                conn.request(req.get_method(), target, body=req.data, headers=headers)
+                resp = conn.getresponse()
+                body = resp.read()
+            except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError) as exc:
+                self._discard()
+                if fresh:
+                    raise urllib.error.URLError(exc)
+                # The server closed a kept-alive connection before taking the
+                # request: send it once more on a new one.
+                continue
+            except (OSError, http.client.HTTPException) as exc:
+                self._discard()
+                raise urllib.error.URLError(exc)
+            self._local.used = time.monotonic()
+            if resp.will_close:
+                self._discard()
+            return _Response(resp.status, resp.headers, body)
 
 
 class REST:
     def __init__(self, client):
         self.client = client
         self.base_url = client.base_url
-        self.opener = urllib.request.build_opener(_NoRedirect)
+        self.opener = _KeepAliveOpener()
 
     def _headers(self):
         return {
