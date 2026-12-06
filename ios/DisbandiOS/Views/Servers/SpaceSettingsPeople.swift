@@ -199,7 +199,7 @@ struct MemberAdminView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
 
-            if can("manage_roles") && !assignable.isEmpty {
+            if !loading && canAct && can("manage_roles") && !assignable.isEmpty {
                 Section {
                     ForEach(assignable) { role in
                         Toggle(isOn: Binding(
@@ -326,16 +326,23 @@ struct MemberAdminView: View {
         let d = await detail
         memberRole = d?.role
         roleIds = Set(d?.roleIds ?? [])
-        roles = await loadedRoles ?? []
+        let available = await loadedRoles
+        roles = d?.roleIds == nil ? [] : (available ?? [])
+        if can("manage_roles") && (d?.roleIds == nil || available == nil) {
+            error = "Couldn’t load member roles. Go back and try again."
+        }
         timeoutEnds = await ends
         loading = false
     }
 
     private func toggle(_ roleId: String, on: Bool) {
+        guard !busy, !loading, canAct, can("manage_roles") else { return }
+        busy = true
         let before = roleIds
         if on { roleIds.insert(roleId) } else { roleIds.remove(roleId) }
         let next = Array(roleIds)
         Task {
+            defer { busy = false }
             do {
                 try await ServerAdmin.setMemberRoles(serverId: server.id, userId: profile.id, roleIds: next)
                 error = nil
