@@ -53,6 +53,11 @@ struct ProfileTab: View {
                                              title: "Edit profile", detail: profile?.pronouns)
                         }
                         SettingsDivider()
+                        NavigationLink { OwnedCosmeticsView().hidesDock().solidNavigationBar() } label: {
+                            SettingsRowLabel(symbol: "sparkles", tint: Brand.accent,
+                                             title: "Shop & cosmetics", detail: "Your collection")
+                        }
+                        SettingsDivider()
                         Button { showStatus = true } label: {
                             SettingsRowLabel(symbol: "bubble.left.fill", tint: Color(hex: 0x3BA55C),
                                              title: "Status", detail: profile?.activeStatusNote ?? ownStatus?.label)
@@ -533,5 +538,121 @@ struct ProfileTab: View {
         uploadError = await ProfilePicture.change(item, banner: banner, app: app)
         uploading = false
         if banner { bannerItem = nil } else { avatarItem = nil }
+    }
+}
+
+
+// Owned cosmetics use the same authenticated inventory and equip API as web.
+// Purchases are deliberately outside this screen.
+private struct OwnedCosmeticsView: View {
+    @Environment(AppState.self) private var app
+    @State private var inventory: Inventory?
+    @State private var busy = false
+    @State private var error: String?
+
+    private struct Inventory: Decodable {
+        let owned: [String]
+        let equipped: [String: String?]
+    }
+
+    var body: some View {
+        List {
+            if let inventory {
+                Section("Avatar decorations") {
+                    cosmeticRows(inventory, category: "ring", prefix: "ring-")
+                }
+                Section("Profile skins") {
+                    cosmeticRows(inventory, category: "overlay", prefix: "fx-")
+                }
+            } else if busy {
+                ProgressView()
+            }
+            if let error {
+                Text(error).foregroundStyle(Brand.dnd)
+            }
+            Button("Refresh collection") { Task { await refresh() } }
+                .disabled(busy)
+        }
+        .navigationTitle("Shop & cosmetics")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await refresh() }
+    }
+
+    @ViewBuilder
+    private func cosmeticRows(_ inventory: Inventory, category: String, prefix: String) -> some View {
+        let selected = inventory.equipped[category] ?? nil
+        let items = inventory.owned.filter { $0.hasPrefix(prefix) }.sorted()
+        if items.isEmpty {
+            Text("No owned items").foregroundStyle(Brand.textMuted)
+        }
+        Button {
+            Task { await equip(nil, category: category) }
+        } label: {
+            HStack {
+                Text("None")
+                Spacer()
+                if selected == nil { Image(systemName: "checkmark") }
+            }
+        }
+        .disabled(busy || selected == nil)
+        ForEach(items, id: \.self) { item in
+            Button {
+                Task { await equip(item, category: category) }
+            } label: {
+                HStack {
+                    if category == "ring" {
+                        AvatarView(url: app.profile?.avatarUrl, name: app.profile?.name ?? "?",
+                                   size: 42, decoration: item)
+                    }
+                    Text(String(item.dropFirst(prefix.count)).replacingOccurrences(of: "-", with: " ").capitalized)
+                    Spacer()
+                    if selected == item { Image(systemName: "checkmark") }
+                }
+            }
+            .disabled(busy || selected == item)
+        }
+    }
+
+    private func refresh() async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            inventory = try JSONDecoder().decode(Inventory.self, from: await request())
+        } catch {
+            self.error = "Couldn't load your collection. Please try again."
+        }
+    }
+
+    private func equip(_ item: String?, category: String) async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let body: [String: Any] = ["item_id": item.map { $0 as Any } ?? NSNull(), "category": category]
+            _ = try await request(body: body)
+            await app.loadProfile()
+            inventory = try JSONDecoder().decode(Inventory.self, from: await request())
+        } catch {
+            self.error = "Couldn't update or refresh your cosmetics. Please refresh and try again."
+        }
+    }
+
+    private func request(body: [String: Any]? = nil) async throws -> Data {
+        let token = try await SupabaseManager.client.auth.session.accessToken
+        var request = URLRequest(url: AppConfig.webAppURL.appendingPathComponent("api/shop/equip"))
+        request.httpMethod = body == nil ? "GET" : "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return data
     }
 }
