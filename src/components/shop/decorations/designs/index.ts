@@ -15,6 +15,7 @@ import { circuitBloom } from "./circuitBloom";
 import { crystalResonance } from "./crystalResonance";
 import { deepSeaDrifter } from "./deepSeaDrifter";
 import { koiCurrent } from "./koiCurrent";
+import { lifeline } from "./lifeline";
 import { liquidChrome } from "./liquidChrome";
 import { magneticField } from "./magneticField";
 import { moonlitOrbit } from "./moonlitOrbit";
@@ -73,7 +74,9 @@ export type DecorationDesign =
   | "santa-hat"
   | "christmas-lights"
   // Sold as "Doom".
-  | "dark-green-hood";
+  | "dark-green-hood"
+  // The December 2026 supporter decoration.
+  | "lifeline";
 
 export const DESIGNS: Record<DecorationDesign, DesignSpec> = {
   graphite,
@@ -111,4 +114,5 @@ export const DESIGNS: Record<DecorationDesign, DesignSpec> = {
   "santa-hat": santaHat,
   "christmas-lights": christmasLights,
   "dark-green-hood": darkGreenHood,
+  lifeline,
 };

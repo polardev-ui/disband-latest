@@ -1,0 +1,55 @@
+/* Lifeline. See lifeline.tsx. */
+
+/* A highlight travelling slowly round the gold band. */
+.ll-sheen { transform-origin: 100px 100px; animation: ll-turn calc(9s * var(--deco-slow, 1)) linear infinite; }
+@keyframes ll-turn { to { transform: rotate(360deg); } }
+
+/* The monitor trace, always there but faint. */
+.ll-trace { opacity: .3; transition: opacity calc(400ms * var(--deco-slow, 1)) ease; }
+.deco-lifeline[data-hover="true"] .ll-trace { opacity: .5; }
+
+/* The pulse sweeps the whole trace once every three beats. Each dash keeps
+   its head in the same place, so together they make one fading tail. */
+.ll-pulse { stroke-dashoffset: var(--d0); animation: ll-sweep calc(3.6s * var(--deco-slow, 1)) linear infinite; }
+@keyframes ll-sweep { from { stroke-dashoffset: var(--d0); } to { stroke-dashoffset: var(--d1); } }
+
+/* Lub-dub, once a second and a bit, matching the spikes the pulse draws. */
+.ll-heart { transform-origin: 0 0; animation: ll-beat calc(1.2s * var(--deco-slow, 1)) ease-out infinite; }
+@keyframes ll-beat {
+  0%, 46%, 100% { transform: scale(1); }
+  9% { transform: scale(1.14); }
+  19% { transform: scale(.98); }
+  28% { transform: scale(1.09); }
+}
+.ll-heart-glow { transform-origin: 0 0; animation: ll-glow calc(1.2s * var(--deco-slow, 1)) ease-out infinite; }
+@keyframes ll-glow {
+  0%, 46%, 100% { transform: scale(.85); opacity: .55; }
+  9% { transform: scale(1.2); opacity: 1; }
+  28% { transform: scale(1.05); opacity: .85; }
+}
+
+.ll-glint { transform-origin: 0 0; opacity: 0; animation: ll-glint calc(4s * var(--deco-slow, 1)) ease-in-out calc(var(--gd) * var(--deco-slow, 1)) infinite; }
+@keyframes ll-glint {
+  0%, 30%, 100% { transform: scale(.2) rotate(0deg); opacity: 0; }
+  12% { transform: scale(1) rotate(45deg); opacity: 1; }
+}
+
+/* Hover: the heart pumps twice, hard, and each beat sends out a ring. The
+   groups are keyed on the cycle, so each performance starts from 0%. */
+.ll-shock { transform-origin: 100px 100px; opacity: 0; }
+.deco-lifeline[data-phase="play"] .ll-shock { animation: ll-shock calc(900ms * var(--deco-slow, 1)) cubic-bezier(.2, .7, .3, 1) both; }
+.deco-lifeline[data-phase="play"] .ll-shock-2 { animation-delay: calc(380ms * var(--deco-slow, 1)); }
+@keyframes ll-shock {
+  0% { transform: scale(1); opacity: .95; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+.ll-pump { transform-origin: 0 0; }
+.deco-lifeline[data-phase="play"] .ll-pump { animation: ll-pump calc(1100ms * var(--deco-slow, 1)) ease-out both; }
+@keyframes ll-pump {
+  0%, 100% { transform: scale(1); }
+  10% { transform: scale(1.32); }
+  24% { transform: scale(.96); }
+  44% { transform: scale(1.26); }
+  62% { transform: scale(1); }
+}
+.deco-lifeline[data-phase="play"] .ll-pulse { filter: brightness(1.25); }

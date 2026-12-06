@@ -247,6 +247,12 @@ const HOOD_DECORATIONS: ShopItem[] = [
   { ...ringArt, id: "ring-dark-green-hood", name: "Doom", description: "A heavy green hood drawn low over your picture and pinned with a silver medallion. Hover and a cold wind gets into the cloth.", priceCents: 549, decoration: "dark-green-hood" },
 ];
 
+// The supporter decoration, December 2026: bought to help keep Disband
+// online, and only on sale this month. Its shop_items row is migration 0304.
+const SUPPORTER_DECORATIONS: ShopItem[] = ([
+  { id: "ring-lifeline", name: "Lifeline", description: "For the people who kept Disband online. A gold band, a heartbeat of green light and a ruby heart that beats. Hover and it pumps. Only on sale in December 2026.", priceCents: 500, decoration: "lifeline" },
+] satisfies Omit<ShopItem, "category" | "className">[]).map((item) => ({ ...item, ...ringArt }));
+
 // The Christmas collection. Each rests quietly and has one performance of its own on hover.
 const CHRISTMAS_DECORATIONS: ShopItem[] = ([
   { id: "ring-north-star-express", name: "North Star Express", description: "A golden star on a railway of light. Hover and it sets off round your picture, dips behind you and pulls back in with a comet's tail.", priceCents: 549, decoration: "north-star-express" },
@@ -304,7 +310,7 @@ const NIGHT_SKINS: ShopItem[] = ([
 
 // Stable IDs preserve previous purchases. Older effects remain wearable but
 // are no longer offered to new buyers.
-export const SHOP_ITEMS: ShopItem[] = [...HOOD_DECORATIONS, ...CHRISTMAS_DECORATIONS, ...NIGHT_DECORATIONS, ...SKETCH_ITEMS, ...DECORATION_ITEMS, ...CHRISTMAS_SKINS, ...NIGHT_SKINS, ...SKIN_ITEMS, ...FLIGHT_ITEMS, ...NAME_EFFECTS, ...AVATAR_RINGS, ...PROFILE_EFFECTS]
+export const SHOP_ITEMS: ShopItem[] = [...SUPPORTER_DECORATIONS, ...HOOD_DECORATIONS, ...CHRISTMAS_DECORATIONS, ...NIGHT_DECORATIONS, ...SKETCH_ITEMS, ...DECORATION_ITEMS, ...CHRISTMAS_SKINS, ...NIGHT_SKINS, ...SKIN_ITEMS, ...FLIGHT_ITEMS, ...NAME_EFFECTS, ...AVATAR_RINGS, ...PROFILE_EFFECTS]
   .map((item) => (item.skin ? item : { ...item, ...ART_UPGRADES.get(item.id), ...DECORATION_UPGRADES.get(item.id) }));
 
 export function isShopItemAvailable(item: ShopItem): boolean {
