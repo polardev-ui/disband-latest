@@ -1,6 +1,6 @@
 [package]
 name = "disband"
-version = "2.33.411"
+version = "2.33.412"
 description = "Disband — one codebase, every platform."
 authors = ["Disband"]
 edition = "2021"
