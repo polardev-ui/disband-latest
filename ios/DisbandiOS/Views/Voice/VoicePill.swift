@@ -53,10 +53,10 @@ struct VoicePill: View {
         .padding(.trailing, 6)
         .frame(height: 50)
         .background {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Brand.surface.opacity(0.6)))
-                .overlay(Capsule().strokeBorder(Brand.online.opacity(0.35), lineWidth: 1))
+            Squircle()
+                .fill(Brand.elevated)
+                .overlay(Squircle().fill(Brand.surface.opacity(0.6)))
+                .overlay(Squircle().strokeBorder(Brand.online.opacity(0.35), lineWidth: 1))
                 .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
         }
     }

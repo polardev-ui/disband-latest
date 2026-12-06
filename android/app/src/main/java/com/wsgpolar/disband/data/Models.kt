@@ -515,6 +515,7 @@ data class Note(
     @SerialName("attachment_url") var attachmentUrl: String? = null,
     @SerialName("attachment_type") var attachmentType: AttachmentType? = null,
     @SerialName("attachment_name") var attachmentName: String? = null,
+    @SerialName("attachment_size") val attachmentSize: Int? = null,
     var pinned: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("edited_at") var editedAt: String? = null,
@@ -695,7 +696,7 @@ data class NewNote(
     val content: String,
     @SerialName("attachment_url") val attachmentUrl: String? = null,
     @SerialName("attachment_type") val attachmentType: String? = null,
-    @SerialName("attachment_name") val attachmentName: String? = null,
+    @SerialName("attachment_key") val attachmentKey: String? = null,
 )
 
 /** A media attachment to send with a message. */

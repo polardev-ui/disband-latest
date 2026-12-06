@@ -3,68 +3,35 @@ import { getStripe } from "@/lib/stripe";
 import { getServiceSupabase } from "@/lib/supabase/server";
 import { sendPaymentFailedEmail } from "@/lib/billing-email";
 import type Stripe from "stripe";
-import { normalizePlan, type SubscriptionPlan } from "@/lib/subscription";
+import { normalizePlan } from "@/lib/subscription";
+import { grantShopPurchase } from "@/lib/shop-purchase.server";
+import {
+  extractSubscriptionPeriods,
+  grantCatalystPurchase,
+  grantPlanCheckout,
+  upsertSubscription,
+} from "@/lib/checkout-grants.server";
+import { shopPurchaseState } from "@/lib/shop-purchase";
+import {
+  PlayReportRetry,
+  reportCheckoutToGoogle,
+  reportRefundToGoogle,
+  reportRenewalToGoogle,
+} from "@/lib/google-play-reporting.server";
 
-function toISOStringSafe(timestamp: number | null | undefined): string | null {
-  if (!timestamp || typeof timestamp !== "number") return null;
-  const date = new Date(timestamp * 1000);
-  return isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function extractSubscriptionPeriods(sub: Stripe.Subscription) {
-  const item = sub.items?.data?.[0];
-
-  const startTimestamp = item?.current_period_start ?? (sub as unknown as { current_period_start?: number }).current_period_start;
-  const endTimestamp = item?.current_period_end ?? (sub as unknown as { current_period_end?: number }).current_period_end;
-
-  const canceledAtTimestamp = sub.canceled_at ?? (sub as unknown as { canceled_at?: number }).canceled_at;
-
-  return {
-    periodStart: toISOStringSafe(startTimestamp) ?? new Date().toISOString(),
-    periodEnd: toISOStringSafe(endTimestamp) ?? new Date().toISOString(),
-    cancelAtPeriodEnd: sub.cancel_at_period_end === true,
-    canceledAt: toISOStringSafe(canceledAtTimestamp),
-  };
-}
-
-async function upsertSubscription(
-  userId: string,
-  plan: SubscriptionPlan,
-  status: string,
-  subscriptionId: string,
-  customerId: string,
-  periodStartISO: string,
-  periodEndISO: string,
-  cancelAtPeriodEnd: boolean,
-  canceledAtISO: string | null,
-) {
-  const supabase = getServiceSupabase();
-  if (!supabase) throw new Error("Database unavailable");
-  const { error: upsertError } = await supabase.from("subscriptions").upsert(
-    {
-      user_id: userId,
-      plan,
-      status,
-      provider: "stripe",
-      stripe_subscription_id: subscriptionId,
-      stripe_customer_id: customerId,
-      current_period_start: periodStartISO,
-      current_period_end: periodEndISO,
-      cancel_at_period_end: cancelAtPeriodEnd,
-      canceled_at: canceledAtISO,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-
-  if (upsertError) throw new Error(upsertError.message);
-
-  const { error: updateError } = await supabase
-    .from("subscriptions")
-    .update({ first_subscribed_at: periodStartISO })
-    .eq("user_id", userId)
-    .is("first_subscribed_at", null);
-  if (updateError) throw new Error(updateError.message);
+/**
+ * Reports a purchase made through the Android app's Google Play link (it
+ * skips everything else), always after what was bought has been given. Only
+ * a failure worth retrying makes Stripe send the event again; a bug here
+ * must never stop a purchase, renewal or refund from going through.
+ */
+async function reportToGoogle(report: () => Promise<unknown>) {
+  try {
+    await report();
+  } catch (err) {
+    if (err instanceof PlayReportRetry) throw err;
+    console.error("Google Play report failed", err);
+  }
 }
 
 async function accrueTenure(userId: string, invoiceId: string) {
@@ -162,36 +129,11 @@ export async function POST(req: Request) {
 
         if (session.metadata?.kind === "shop") {
           const supabase = getServiceSupabase();
-          const buyerId = session.metadata.user_id;
-          const itemId = session.metadata.item_id;
-          const recipientId = session.metadata.recipient_id || null;
-          if (supabase && buyerId && itemId && session.payment_status === "paid") {
-            // Ownership is permanent and one row per person per item, so the
-            // primary key already makes a retry a no-op. The session id is
-            // kept for the audit trail and for reconciling a refund.
-            const { data: granted, error } = await supabase
-              .from("user_shop_items")
-              .upsert(
-                { user_id: recipientId ?? buyerId, item_id: itemId, stripe_session_id: session.id },
-                { onConflict: "user_id,item_id", ignoreDuplicates: true },
-              )
-              .select("item_id");
-            if (error) throw new Error(error.message);
-            // A gift: tell them, once (a redelivered event grants nothing new).
-            if (recipientId && granted?.length) {
-              const [{ data: buyer }, { data: item }] = await Promise.all([
-                supabase.from("profiles").select("display_name, username").eq("id", buyerId).maybeSingle(),
-                supabase.from("shop_items").select("name, category").eq("id", itemId).maybeSingle(),
-              ]);
-              const from = buyer?.display_name || buyer?.username || "Someone";
-              await supabase.from("notifications").insert({
-                user_id: recipientId,
-                type: "gift",
-                title: "You got a gift",
-                body: `${from} gifted you ${item?.name ?? "something"} from the Shop. Wear it from the Shop.`,
-                link: `shop:${item?.category ?? "ring"}`,
-              });
-            }
+          // "paid" also covers a promotion code that made it free, which used
+          // to give nothing because there was no payment to see.
+          if (supabase && shopPurchaseState(session) === "paid") {
+            await grantShopPurchase(supabase, session);
+            await reportToGoogle(() => reportCheckoutToGoogle(session));
           }
           break;
         }
@@ -212,61 +154,16 @@ export async function POST(req: Request) {
 
         if (session.metadata?.kind === "catalyst") {
           const supabase = getServiceSupabase();
-          const buyerId = session.metadata.user_id;
-          const serverId = session.metadata.server_id;
-          const qty = Math.max(
-            1,
-            Math.min(99, parseInt(session.metadata.quantity ?? "1", 10) || 1),
-          );
-          if (supabase && buyerId && serverId && session.payment_status === "paid") {
-            // One row per unit, numbered within the order. `session_seq` is
-            // what makes each unit distinct — without it a quantity > 1 order
-            // collides with itself on the session-id unique index and the
-            // buyer gets nothing (see migration 0083). Upserting on the unit
-            // key is what makes redelivery exactly-once, so there is no
-            // read-then-insert race between two concurrent retries.
-            const rows = Array.from({ length: qty }, (_, i) => ({
-              server_id: serverId,
-              user_id: buyerId,
-              source: "purchase",
-              stripe_session_id: session.id,
-              session_seq: i,
-            }));
-            const { error } = await supabase
-              .from("server_catalysts")
-              .upsert(rows, {
-                onConflict: "stripe_session_id,session_seq",
-                ignoreDuplicates: true,
-              });
-            if (error) throw new Error(error.message);
+          if (supabase && session.payment_status === "paid") {
+            await grantCatalystPurchase(supabase, session);
+            await reportToGoogle(() => reportCheckoutToGoogle(session));
           }
           break;
         }
 
-        const userId = session.metadata?.user_id;
-
-        const plan = session.metadata?.plan ? normalizePlan(session.metadata.plan) : undefined;
-        const subId = session.subscription as string;
-        const customerId = session.customer as string;
-
-        if (userId && (plan === "aero" || plan === "lite") && subId) {
-          const sub = await getStripe().subscriptions.retrieve(subId);
-          const periods = extractSubscriptionPeriods(sub);
-          await upsertSubscription(
-            userId,
-            plan,
-            sub.status,
-            subId,
-            customerId,
-            periods.periodStart,
-            periods.periodEnd,
-            periods.cancelAtPeriodEnd,
-            periods.canceledAt,
-          );
-          if (plan === "aero") {
-            const sb = getServiceSupabase();
-            if (sb) await sb.rpc("refresh_user_badges", { p_user: userId });
-          }
+        const plan = await grantPlanCheckout(session);
+        if (plan && session.payment_status === "paid") {
+          await reportToGoogle(() => reportCheckoutToGoogle(session));
         }
         break;
       }
@@ -352,6 +249,8 @@ export async function POST(req: Request) {
               if (sb) await sb.rpc("refresh_user_badges", { p_user: userId });
             }
           }
+          // A renewal of a plan first bought through the Android app's Google Play link.
+          await reportToGoogle(() => reportRenewalToGoogle(invoice, sub));
         }
         break;
       }
@@ -384,6 +283,7 @@ export async function POST(req: Request) {
             if (error) throw new Error(error.message);
           }
         }
+        await reportToGoogle(() => reportRefundToGoogle(charge));
         break;
       }
 

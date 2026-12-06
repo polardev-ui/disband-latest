@@ -62,8 +62,8 @@ struct ListeningCard: View {
                 VStack(spacing: 4) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Brand.elevated)
-                            Capsule().fill(Brand.textPrimary).frame(width: geo.size.width * progress.fraction)
+                            Squircle().fill(Brand.elevated)
+                            Squircle().fill(Brand.textPrimary).frame(width: geo.size.width * progress.fraction)
                         }
                     }
                     .frame(height: 4)
@@ -79,7 +79,7 @@ struct ListeningCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .cardBackground()
         .contentShape(Rectangle())
         .onTapGesture {
             if let url = safeURL(listening.trackUrl) { UIApplication.shared.open(url) }
@@ -113,9 +113,7 @@ struct GameActivityCard: View {
             card(now: context.date)
         }
         .task(id: activity.name) {
-            guard activity.largeImage == nil, (activity.kind ?? "playing") == "playing",
-                  let name = activity.name, !name.isEmpty else { return }
-            foundArt = await GameArt.lookup(name: name, appId: activity.applicationId)
+            foundArt = await GameArt.find(for: activity)
         }
     }
 
@@ -126,7 +124,7 @@ struct GameActivityCard: View {
                 .foregroundStyle(Brand.textMuted)
             HStack(spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
-                    RemoteImage(url: safeURL(activity.largeImage ?? foundArt)?.absoluteString) {
+                    RemoteImage(url: (safeURL(activity.largeImage) ?? safeURL(foundArt))?.absoluteString) {
                         ZStack {
                             Brand.elevated
                             Image(systemName: "gamecontroller.fill")
@@ -187,7 +185,7 @@ struct GameActivityCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .cardBackground()
     }
 
     /// "1:04 left" for a countdown, otherwise "12:04 elapsed".
@@ -205,6 +203,31 @@ struct GameActivityCard: View {
     }
 }
 
+/// The one-line "Playing Roblox" under a name in a member list, with the
+/// game's own picture, or a controller for a game without one.
+struct ActivityLine: View {
+    let activity: ProfileActivity
+    @State private var foundArt: String?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            RemoteImage(url: (safeURL(activity.largeImage) ?? safeURL(foundArt))?.absoluteString) {
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Brand.online)
+            }
+            .frame(width: 16, height: 16)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            Text("\(activity.verb) \(activity.name ?? "")")
+                .font(.subheadline)
+                .foregroundStyle(Brand.textSecondary)
+                .lineLimit(1)
+        }
+        .task(id: activity.name) { foundArt = await GameArt.find(for: activity) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Looks up a game's art by name on the web's `/api/game-art` (Discord,
 /// SteamGridDB, Steam), so every viewer sees a picture even when the player's
 /// client sent none. Cached for the session, misses included.
@@ -212,8 +235,12 @@ actor GameArt {
     static let shared = GameArt()
     private var cache: [String: String?] = [:]
 
-    static func lookup(name: String, appId: String?) async -> String? {
-        await shared.find(name: name, appId: appId)
+    /// Nil when the player's client sent a usable picture of its own. (Some
+    /// send the name of one instead, which only Discord can look up.)
+    static func find(for activity: ProfileActivity) async -> String? {
+        guard safeURL(activity.largeImage) == nil, (activity.kind ?? "playing") == "playing",
+              let name = activity.name, !name.isEmpty else { return nil }
+        return await shared.find(name: name, appId: activity.applicationId)
     }
 
     private func find(name: String, appId: String?) async -> String? {

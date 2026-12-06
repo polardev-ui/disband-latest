@@ -58,17 +58,17 @@ struct SpaceNotificationsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            AppForm {
+                AppSection {
                     if settings.isMuted {
                         HStack {
                             Label(mutedText, systemImage: "bell.slash.fill").foregroundStyle(Brand.textPrimary)
                             Spacer()
                             Button("Unmute") { save { $0.mutedUntil = nil } }
+                                .buttonStyle(AppButtonStyle(filled: false))
                         }
-                        .listRowBackground(Brand.surface)
                     } else {
-                        Menu {
+                        DrawerMenu {
                             ForEach(Self.muteOptions, id: \.label) { option in
                                 Button(option.label) {
                                     let until = option.minutes.map {
@@ -81,20 +81,19 @@ struct SpaceNotificationsSheet: View {
                             Label("Mute \(server.name)", systemImage: "bell.slash")
                         }
                         .disabled(!loaded)
-                        .listRowBackground(Brand.surface)
                     }
                 } footer: {
                     Text("A muted space sends no notifications and shows no unread dots.")
                 }
 
-                Section("Notify me about") {
+                AppSection("Notify me about") {
                     level("all", "Everything", "Every message in channels you can see, plus all pings.")
                     level("mentions", "Only @mentions", "Pings for you, your roles and @everyone.")
                     level("nothing", "Nothing", "No notifications from this space.")
                 }
                 .disabled(settings.isMuted || !loaded)
 
-                Section {
+                AppSection {
                     Toggle(isOn: Binding(get: { settings.suppressEveryone },
                                          set: { value in save { $0.suppressEveryone = value } })) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -102,22 +101,16 @@ struct SpaceNotificationsSheet: View {
                             Text("Ignore @everyone pings in this space.").font(.caption).foregroundStyle(Brand.textMuted)
                         }
                     }
-                    .listRowBackground(Brand.surface)
                 }
                 .disabled(settings.isMuted || settings.level == "nothing" || !loaded)
 
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(Brand.dnd).listRowBackground(Color.clear)
-                }
+                FormError(text: error)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
             .navigationTitle("Notification Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { BarItem(placement: .confirmationAction) { CloseButton { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .task { await load() }
     }
 
@@ -138,7 +131,6 @@ struct SpaceNotificationsSheet: View {
                 }
             }
         }
-        .listRowBackground(Brand.surface)
     }
 
     private func load() async {

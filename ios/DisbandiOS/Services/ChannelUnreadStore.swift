@@ -264,7 +264,7 @@ final class ChannelUnreadStore {
         listenTasks = []
         let old = channels
         channels = []
-        for ch in old { await ch.unsubscribe() }
+        for ch in old { await ch.leave() }
     }
 
     private func resubscribe() async {

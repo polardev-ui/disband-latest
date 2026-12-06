@@ -39,7 +39,7 @@ enum EmojiText {
     }
 }
 
-private extension Character {
+extension Character {
     /// True for emoji, including multi-scalar sequences (flags, skin tones,
     /// ZWJ families) which `isEmoji` alone gets wrong.
     ///

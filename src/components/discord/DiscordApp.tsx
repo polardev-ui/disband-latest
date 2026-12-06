@@ -324,6 +324,11 @@ export function DiscordApp() {
     const purchasedId = params.get("shop");
     if (purchasedId) {
       window.history.replaceState({}, "", window.location.pathname);
+      // The public shop gallery links to a category instead of a purchase.
+      if (purchasedId === "ring" || purchasedId === "overlay") {
+        setShopCategory(purchasedId);
+        openShopPage();
+      }
       const item = shopItem(purchasedId);
       if (item) {
         let cancelled = false;

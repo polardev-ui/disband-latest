@@ -310,9 +310,12 @@ fun MembersSheet(
                                             tint = palette.textMuted, modifier = Modifier.size(14.dp))
                                     }
                                 }
+                                val game = member.profile?.activity?.takeIf { !offline && it.isLive(java.time.Instant.now()) }
                                 val sub = member.profile?.activeStatusNote ?: member.profile?.username?.let { "@$it" }
-                                sub?.let {
-                                    Text(it, color = palette.textMuted, fontSize = 12.sp,
+                                if (game != null) {
+                                    com.wsgpolar.disband.ui.components.ActivityLine(game)
+                                } else if (sub != null) {
+                                    Text(sub, color = palette.textMuted, fontSize = 12.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -352,7 +355,7 @@ fun MembersSheet(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = {
                         kicking = true
                         kickError = null
@@ -376,7 +379,7 @@ fun MembersSheet(
                 ) { Text(if (kicking) "Removing…" else "Remove", color = Brand.dnd) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = { kickTarget = null },
                     enabled = !kicking,
                 ) { Text("Cancel") }
@@ -475,7 +478,7 @@ fun ServerOverflowSheet(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = {
                         leaving = true
                         leaveError = null
@@ -502,7 +505,7 @@ fun ServerOverflowSheet(
                 ) { Text(if (leaving) "Leaving…" else "Leave", color = Brand.dnd) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                com.wsgpolar.disband.ui.components.TextButton(
                     onClick = { confirmLeave = false },
                     enabled = !leaving,
                 ) { Text("Cancel") }

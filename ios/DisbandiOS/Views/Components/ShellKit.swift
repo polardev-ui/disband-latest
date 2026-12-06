@@ -38,7 +38,7 @@ struct ScreenHeader<Trailing: View>: View {
     }
 }
 
-/// A round glass button for header actions.
+/// A squircle button for header actions.
 struct HeaderIconButton: View {
     let symbol: String
     let label: String
@@ -62,7 +62,7 @@ struct HeaderIconLabel: View {
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: 40, height: 40)
-            .background(Brand.surface, in: Circle())
+            .background(Brand.surface, in: Squircle())
     }
 }
 
@@ -117,7 +117,7 @@ struct CapsuleFilterBar<Option: Hashable & Identifiable>: View {
                                 Text("\(badge(option))")
                                     .font(.caption2.weight(.bold))
                                     .padding(.horizontal, 6).frame(height: 18)
-                                    .background(active ? Color.white.opacity(0.25) : Brand.dnd, in: Capsule())
+                                    .background(active ? Color.white.opacity(0.25) : Brand.dnd, in: Squircle())
                                     .foregroundStyle(.white)
                             }
                         }
@@ -125,7 +125,7 @@ struct CapsuleFilterBar<Option: Hashable & Identifiable>: View {
                         .foregroundStyle(active ? Color.white : Brand.textSecondary)
                         .padding(.horizontal, 14)
                         .frame(height: 34)
-                        .background(active ? Brand.accent : Brand.surface, in: Capsule())
+                        .background(active ? Brand.accent : Brand.surface, in: Squircle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -157,7 +157,7 @@ struct CapsuleSearchField: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 42)
-        .background(Brand.surface, in: Capsule())
+        .background(Brand.surface, in: Squircle())
         .padding(.horizontal, 20)
     }
 }
@@ -289,5 +289,6 @@ extension View {
     func solidNavigationBar() -> some View {
         toolbarBackground(Brand.background, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .appBackButton()
     }
 }

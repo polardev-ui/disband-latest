@@ -129,12 +129,12 @@ fun SpacesView(
                         onDismissRequest = { composeChooser = false },
                         title = { androidx.compose.material3.Text("Start a conversation") },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = { composeChooser = false; onNewGroup() }) {
+                            com.wsgpolar.disband.ui.components.TextButton(onClick = { composeChooser = false; onNewGroup() }) {
                                 androidx.compose.material3.Text("New group")
                             }
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = {
+                            com.wsgpolar.disband.ui.components.TextButton(onClick = {
                                 composeChooser = false
                                 state.navigateTo(Destination.Friends)
                             }) { androidx.compose.material3.Text("New message") }

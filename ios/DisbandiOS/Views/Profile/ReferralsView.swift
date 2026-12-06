@@ -133,14 +133,14 @@ struct ReferralsView: View {
                         } label: {
                             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                                 .frame(maxWidth: .infinity, minHeight: 46)
-                                .background(Brand.elevated, in: Capsule())
+                                .background(Brand.elevated, in: Squircle())
                                 .foregroundStyle(Brand.textPrimary)
                         }
                         ShareLink(item: link,
                                   message: Text("Join me on Disband — it's free.")) {
                             Label("Share", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity, minHeight: 46)
-                                .background(Brand.accent.gradient, in: Capsule())
+                                .background(Brand.accent.gradient, in: Squircle())
                                 .foregroundStyle(.white)
                         }
                     }
@@ -208,7 +208,7 @@ struct ReferralsView: View {
                             Text("You")
                                 .font(.caption2.weight(.bold))
                                 .padding(.horizontal, 6).frame(height: 18)
-                                .background(Brand.accent.opacity(0.25), in: Capsule())
+                                .background(Brand.accent.opacity(0.25), in: Squircle())
                                 .foregroundStyle(Brand.accent)
                         }
                         Spacer()

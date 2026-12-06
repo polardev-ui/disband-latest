@@ -1,5 +1,8 @@
 package com.wsgpolar.disband.ui.chat
 
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.combinedClickable
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,16 +63,24 @@ import coil.decode.ImageDecoderDecoder
 import com.wsgpolar.disband.core.LocalPalette
 import com.wsgpolar.disband.data.ExpressionStore
 
-/** An image loader that animates GIF, APNG and animated WebP (stickers and emoji). */
+/** An image loader that animates GIF, APNG and animated WebP (stickers, emoji and space icons). */
 @Composable
 fun rememberAnimatedImageLoader(): ImageLoader {
-    val context = LocalContext.current
-    return remember(context) {
-        ImageLoader.Builder(context).components {
-            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
-        }.build()
-    }
+    val context = LocalContext.current.applicationContext
+    return remember(context) { animatedImageLoader(context) }
 }
+
+@Volatile private var sharedLoader: ImageLoader? = null
+
+/** One for the whole app, so every picture shares its cache. */
+private fun animatedImageLoader(context: android.content.Context): ImageLoader =
+    sharedLoader ?: synchronized(ImageLoader::class.java) {
+        sharedLoader ?: ImageLoader.Builder(context).components {
+            if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
+            // A still from a video (Notes).
+            add(coil.decode.VideoFrameDecoder.Factory())
+        }.build().also { sharedLoader = it }
+    }
 
 /**
  * Custom emoji (`<:name:id>`) drawn inside message text, as on the web: each
@@ -195,7 +206,7 @@ fun StickerMessage(id: String, name: String?) {
  * once; an emoji goes into the message as `:name:` (sent as `<:name:id>`, so
  * it shows in any chat).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ExpressionPickerSheet(
     onDismiss: () -> Unit,
@@ -208,7 +219,9 @@ fun ExpressionPickerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var stickersTab by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
     LaunchedEffect(Unit) { ExpressionStore.loadMySpaces() }
+    LaunchedEffect(Unit) { ExpressionStore.loadStickerPrefs(context) }
     val q = query.trim().lowercase()
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = palette.background) {
@@ -254,33 +267,58 @@ fun ExpressionPickerSheet(
             )
 
             if (stickersTab) {
-                val groups = ExpressionStore.stickerSpaces().map { (space, list) ->
-                    space to list.filter { q.isEmpty() || it.name.lowercase().contains(q) || (it.tags ?: "").lowercase().contains(q) }
-                }.filter { it.second.isNotEmpty() }
-                if (groups.isEmpty()) Empty(
-                    if (q.isEmpty()) "None of your spaces have stickers yet. A space's owner can add them on the web, in its settings."
-                    else "No stickers match “$query”.",
-                )
+                val packs = ExpressionStore.stickerSpaces()
+                val byId = packs.flatMap { it.second }.associateBy { it.id }
+                // Favourites and recents first, then each pack, as on the web.
+                val groups: List<Pair<ExpressionStore.Space, List<ExpressionStore.SpaceSticker>>> =
+                    if (q.isEmpty()) listOf(
+                        ExpressionStore.Space("favourites", "Favourites") to ExpressionStore.favourites.mapNotNull { byId[it] },
+                        ExpressionStore.Space("recent", "Recently used") to ExpressionStore.recent.mapNotNull { byId[it] },
+                    ).filter { it.second.isNotEmpty() } + packs
+                    else packs.map { (space, list) ->
+                        space to list.filter { it.name.lowercase().contains(q) || (it.tags ?: "").lowercase().contains(q) }
+                    }.filter { it.second.isNotEmpty() }
+                if (groups.isEmpty()) Empty("No stickers match “$query”.")
                 // Lazy, so a long list only draws the rows on screen.
                 LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     groups.forEach { (space, stickers) ->
                         item(key = "h-${space.id}", span = { GridItemSpan(maxLineSpan) }) { SpaceHeader(space) }
-                        items(stickers, key = { it.id }) { sticker ->
-                            AsyncImage(
-                                model = sticker.url,
-                                imageLoader = loader,
-                                contentDescription = sticker.name,
-                                modifier = Modifier
+                        items(stickers, key = { "${space.id}:${it.id}" }) { sticker ->
+                            val favourite = sticker.id in ExpressionStore.favourites
+                            Box(
+                                Modifier
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onSticker(sticker)
-                                        onDismiss()
-                                    }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .combinedClickable(
+                                        onLongClickLabel = if (favourite) "Remove from favourites" else "Add to favourites",
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            ExpressionStore.toggleFavourite(context, sticker.id)
+                                        },
+                                        onClick = {
+                                            ExpressionStore.recordUse(context, sticker.id)
+                                            onSticker(sticker)
+                                            onDismiss()
+                                        },
+                                    )
                                     .padding(4.dp),
-                            )
+                            ) {
+                                AsyncImage(
+                                    model = ExpressionStore.still(sticker),
+                                    imageLoader = loader,
+                                    contentDescription = sticker.name,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (favourite) androidx.compose.material3.Icon(
+                                    Icons.Filled.Star, contentDescription = "Favourite", tint = com.wsgpolar.disband.core.Brand.idle,
+                                    modifier = Modifier.align(Alignment.TopEnd).size(14.dp),
+                                )
+                            }
                         }
+                    }
+                    item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
+                        Text("Hold a sticker to add it to your favourites.", color = palette.textMuted, fontSize = 12.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp))
                     }
                 }
             } else {

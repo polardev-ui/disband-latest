@@ -1,0 +1,34 @@
+/* Candy Cane Carousel. See candyCaneCarousel.tsx. Groups are centred on the
+   photo, so every turn is about 0 0. */
+
+/* At rest the two canes lean back and forth a degree or two, out of step. */
+.ccc-rock { animation: ccc-rock calc(3.9s * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(-1.95s * var(--deco-slow, 1)) infinite alternate; }
+.ccc-rock-b { animation-duration: calc(4.7s * var(--deco-slow, 1)); animation-delay: calc(-2.35s * var(--deco-slow, 1)); animation-direction: alternate-reverse; }
+@keyframes ccc-rock { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
+
+/* A little pull back, one easy turn, a small overshoot, home. Depth is its own
+   animation, so the turn never pauses on the way: the front cane comes towards
+   you and the back one sinks away behind the photo. */
+.ccc-play .ccc-turn { animation: ccc-turn calc(2450ms * var(--deco-slow, 1)) both; }
+.ccc-play .ccc-turn-b { animation-delay: calc(110ms * var(--deco-slow, 1)); }
+@keyframes ccc-turn {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  14% { transform: rotate(-13deg); animation-timing-function: cubic-bezier(.48, 0, .32, 1); }
+  76% { transform: rotate(366deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  89% { transform: rotate(358.5deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  100% { transform: rotate(360deg); }
+}
+.ccc-play .ccc-lean { animation: ccc-lean calc(2450ms * var(--deco-slow, 1)) cubic-bezier(.45, 0, .55, 1) both; }
+@keyframes ccc-lean { 0%, 10% { transform: scale(1); } 42% { transform: scale(1.085); } 76%, 100% { transform: scale(1); } }
+.ccc-play .ccc-sink { animation: ccc-sink calc(2450ms * var(--deco-slow, 1)) cubic-bezier(.45, 0, .55, 1) calc(110ms * var(--deco-slow, 1)) both; }
+@keyframes ccc-sink { 0%, 10% { transform: scale(1); } 42% { transform: scale(.85); } 76%, 100% { transform: scale(1); } }
+
+.ccc-sheen { opacity: .16; transition: opacity calc(450ms * var(--deco-slow, 1)) ease; }
+.deco-candy-cane-carousel[data-hover="true"] .ccc-sheen { opacity: .3; }
+
+.ccc-sugar { opacity: 0; animation: ccc-sugar calc(760ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes ccc-sugar {
+  0% { transform: scale(0) rotate(-30deg); opacity: 0; animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  35% { transform: scale(1) rotate(10deg); opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .7, 1); }
+  100% { transform: scale(0) rotate(60deg) translateY(6px); opacity: 0; }
+}

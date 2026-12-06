@@ -33,8 +33,8 @@ android {
         applicationId = "com.wsgpolar.disband"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "1.24.0"
+        versionCode = 30
+        versionName = "1.26.0"
 
         vectorDrawables { useSupportLibrary = true }
 
@@ -132,6 +132,10 @@ dependencies {
     implementation(libs.webrtc.sdk)
 
     implementation(libs.firebase.messaging)
+
+    // Google Play's external content links: the information screen before
+    // the Stripe checkout opens, and the token each purchase is reported with.
+    implementation(libs.play.billing)
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

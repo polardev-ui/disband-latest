@@ -1057,12 +1057,6 @@ img.twemoji {
 }
 .error-pop-in { animation: error-pop-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .error-pop-out { animation: error-pop-out 0.16s ease-in both; }
-/* Disband's mark in any colour: give it a size and a background. The artwork
-   fills about half its square, so it is drawn larger than the box. */
-.official-mark {
-  -webkit-mask: url(/logo.png) center / 172% no-repeat;
-  mask: url(/logo.png) center / 172% no-repeat;
-}
 .error-pop-sticker { animation: error-pop-sticker 0.62s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.06s both; }
 .error-pop-scrim { animation: error-pop-scrim 0.2s ease-out both; }
 .error-pop-scrim-out { animation: error-pop-scrim 0.16s ease-in reverse both; }
@@ -2339,7 +2333,10 @@ img.twemoji {
 .chat-scroll::-webkit-scrollbar-track { background: transparent; }
 .chat-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 35%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 12px; min-height: 40px; }
 .chat-scroll::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-muted) 55%, transparent); border: 3px solid transparent; background-clip: padding-box; }
-@media (prefers-reduced-motion: reduce) { .menu-pop { animation: none; } }
+/* Both classes are on while it closes; the way out has to win. */
+.menu-pop.pop-out { animation: pop-out 0.16s cubic-bezier(0.4, 0, 1, 1) forwards; }
+@media (prefers-reduced-motion: reduce) { .menu-pop, .menu-pop.pop-out { animation: none; } }
+[data-motion="reduced"] .menu-pop.pop-out { animation: none; }
 
 /* Classic modal entrance: a quick scale-up from 0.9 with a slight overshoot,
    over a fading backdrop. */

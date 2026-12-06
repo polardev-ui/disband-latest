@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
-import { authenticateBot, botJsonError } from "@/lib/bot-auth";
-import { checkBotRateLimit, botRateLimited } from "@/lib/bot-gateway-guard";
+import { botJsonError } from "@/lib/bot-auth";
+import { authenticateBotForBucket } from "@/lib/bot-gateway-guard";
 import { resolveMessageId } from "@/lib/bot-ids";
 
 type Params = { params: Promise<{ channelId: string; messageId: string; emoji: string }> };
@@ -15,15 +15,12 @@ function statusFor(error: { message?: string }): number {
 /** Who reacted with this emoji, earliest first (messages.read). `?limit=` 1–100. */
 export async function GET(request: NextRequest, { params }: Params) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
-
-    const { channelId, messageId, emoji } = await params;
     const service = getServiceSupabase();
     if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "read");
+    if (bot instanceof Response) return bot;
 
-    const gate = await checkBotRateLimit(service, "read", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
+    const { channelId, messageId, emoji } = await params;
 
     const id = await resolveMessageId(service, messageId, channelId);
     if (!id) return NextResponse.json({ error: "Message not found" }, { status: 404 });
@@ -47,15 +44,12 @@ export async function GET(request: NextRequest, { params }: Params) {
 /** Add the bot's reaction (messages.react + add_reactions in that channel). */
 export async function PUT(request: NextRequest, { params }: Params) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
-
-    const { channelId, messageId, emoji } = await params;
     const service = getServiceSupabase();
     if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "write");
+    if (bot instanceof Response) return bot;
 
-    const gate = await checkBotRateLimit(service, "write", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
+    const { channelId, messageId, emoji } = await params;
 
     const id = await resolveMessageId(service, messageId, channelId);
     if (!id) return NextResponse.json({ error: "Message not found" }, { status: 404 });
@@ -78,15 +72,12 @@ export async function PUT(request: NextRequest, { params }: Params) {
 /** Remove the bot's own reaction. Idempotent: removing a missing reaction is fine. */
 export async function DELETE(request: NextRequest, { params }: Params) {
   try {
-    const bot = await authenticateBot(request);
-    if (!bot) return NextResponse.json({ error: "Invalid bot token" }, { status: 401 });
-
-    const { channelId, messageId, emoji } = await params;
     const service = getServiceSupabase();
     if (!service) return NextResponse.json({ error: "Service not available" }, { status: 500 });
+    const bot = await authenticateBotForBucket(request, service, "write");
+    if (bot instanceof Response) return bot;
 
-    const gate = await checkBotRateLimit(service, "write", bot.botId);
-    if (gate.limited) return botRateLimited(gate.retryAfterSeconds);
+    const { channelId, messageId, emoji } = await params;
 
     const id = await resolveMessageId(service, messageId, channelId);
     if (!id) return NextResponse.json({ error: "Message not found" }, { status: 404 });

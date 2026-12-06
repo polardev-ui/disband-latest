@@ -1,5 +1,7 @@
 package com.wsgpolar.disband.ui.main
 
+import androidx.compose.foundation.layout.defaultMinSize
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -89,14 +91,18 @@ fun ConversationRow(
 
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                com.wsgpolar.disband.ui.components.DisplayNameText(
-                    profile,
-                    text = if (profile == null) name else null,
-                    fontSize = 16.sp,
-                    fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
-                GuildTagView(userId = userId, size = GuildTagBadgeSize.Small)
+                // The tag sits beside the name, and only the time is pushed right.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    com.wsgpolar.disband.ui.components.DisplayNameText(
+                        profile,
+                        text = if (profile == null) name else null,
+                        fontSize = 16.sp,
+                        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    GuildTagView(userId = userId, size = GuildTagBadgeSize.Small)
+                }
                 Spacer(Modifier.width(8.dp))
                 if (!time.isNullOrEmpty()) {
                     Text(
@@ -122,9 +128,11 @@ fun ConversationRow(
                     Spacer(Modifier.width(6.dp))
                     Box(
                         Modifier
-                            .clip(CircleShape)
+                            .clip(Squircle)
                             .background(Brand.danger)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                            .padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             if (unread > 99) "99+" else "$unread",

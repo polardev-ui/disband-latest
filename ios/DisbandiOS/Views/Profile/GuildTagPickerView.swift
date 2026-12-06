@@ -16,9 +16,9 @@ struct GuildTagPickerView: View {
                 ProgressView().tint(Brand.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List {
+                AppForm {
                     if options.isEmpty {
-                        Section {
+                        AppSection {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("You're not in a space with a guild tag yet.")
                                     .font(.subheadline.weight(.semibold))
@@ -29,38 +29,29 @@ struct GuildTagPickerView: View {
                             }
                             .padding(.vertical, 6)
                         }
-                        .listRowBackground(Brand.surface)
                     } else {
-                        Section {
-                            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                                if index > 0 { SettingsDivider().padding(.leading, 8) }
-                                row(option)
-                            }
+                        AppSection {
+                            ForEach(options) { option in row(option) }
                         } footer: {
                             Text("You can wear one tag at a time. Wearing is always free; spaces need Catalyst Level 3 to create a tag.")
                         }
-                        .listRowBackground(Brand.surface)
                     }
 
                     if let error {
-                        Section {
+                        AppSection {
                             Label(error, systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
                                 .foregroundStyle(Brand.dnd)
                             Button("Try again") { Task { await load() } }
                                 .font(.footnote.weight(.semibold))
                         }
-                        .listRowBackground(Brand.surface)
                     }
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
             }
         }
         .background(Brand.background)
         .navigationTitle("Guild tag")
         .navigationBarTitleDisplayMode(.inline)
-        .solidNavigationBar()
         .task { await load() }
         .refreshable { await load() }
     }
@@ -91,7 +82,7 @@ struct GuildTagPickerView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .frame(height: 30)
-                        .background(Brand.elevated, in: Capsule())
+                        .background(Brand.elevated, in: Squircle())
                         .foregroundStyle(Brand.textPrimary)
                 }
                 .buttonStyle(.plain)
@@ -104,7 +95,7 @@ struct GuildTagPickerView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(Brand.accent, in: Capsule())
+                        .background(Brand.accent, in: Squircle())
                         .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)

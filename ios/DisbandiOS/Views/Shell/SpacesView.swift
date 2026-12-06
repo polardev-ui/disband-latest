@@ -14,7 +14,6 @@ struct SpacesView: View {
     @State private var servers: [Server] = []
     @State private var selection: SpaceSelection = .inbox
     @State private var path = NavigationPath()
-    @State private var showJoin = false
     @State private var showCreate = false
     @State private var showDiscover = false
 
@@ -56,7 +55,6 @@ struct SpacesView: View {
         .onChange(of: selection) { _, next in
             if case .server(let id) = next { lastSpace = id } else { lastSpace = "" }
         }
-        .sheet(isPresented: $showJoin) { JoinServerSheet { await loadServers() } }
         .sheet(isPresented: $showCreate) { CreateServerSheet { await loadServers() } }
         .sheet(isPresented: $showDiscover) {
             DiscoverServersSheet(joinedIds: Set(servers.map(\.id)),
@@ -79,6 +77,7 @@ struct SpacesView: View {
                     .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, style: .continuous))
                     .ignoresSafeArea(edges: .bottom)
             }
+            .aboveDock()
             .background(Brand.background)
             // While a conversation is pushed, the channel list under it takes
             // no touches at all. A tap that reached it (during a half-made back
@@ -106,6 +105,7 @@ struct SpacesView: View {
                     .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, style: .continuous))
                     .ignoresSafeArea(edges: .bottom)
             }
+            .aboveDock()
             .background(Brand.background)
             .environment(\.openSpacesRoute) { route in
                 // Replace the open conversation in one step, without the
@@ -148,10 +148,11 @@ struct SpacesView: View {
             voiceServerId: voiceServerId,
             unreadServerIds: ChannelUnreadStore.shared.unreadServers,
             serverMentions: ChannelUnreadStore.shared.serverMentionCounts,
-            onJoin: { showJoin = true },
             onCreate: { showCreate = true },
             onDiscover: { showDiscover = true }
         )
+        // Over the panel, so a space being moved shows beside the finger.
+        .zIndex(1)
     }
 
     @ViewBuilder private func destination(_ route: SpacesRoute) -> some View {

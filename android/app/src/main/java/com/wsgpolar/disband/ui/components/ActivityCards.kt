@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.components
 
+import com.wsgpolar.disband.core.Squircle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -140,7 +141,7 @@ fun ListeningCard(listening: Listening, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { if (total > 0) elapsed.toFloat() / total else 0f },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(Squircle),
                 color = palette.textPrimary,
                 trackColor = palette.elevated,
                 drawStopIndicator = {},
@@ -180,15 +181,7 @@ fun GameActivityCard(activity: ProfileActivity, modifier: Modifier = Modifier) {
                     Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(palette.elevated),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // No art from the player's client: look it up by name, so
-                    // every viewer still sees the game's picture.
-                    val found by androidx.compose.runtime.produceState<String?>(null, activity.name, activity.largeImage) {
-                        val n = activity.name
-                        value = if (activity.largeImage == null && (activity.kind ?: "playing") == "playing" && !n.isNullOrBlank()) {
-                            GameArt.lookup(n, activity.applicationId)
-                        } else null
-                    }
-                    val large = safeUrl(activity.largeImage ?: found)
+                    val large = rememberGameArt(activity)
                     if (large != null) {
                         AsyncImage(model = large, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {
@@ -237,6 +230,44 @@ fun GameActivityCard(activity: ProfileActivity, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+/**
+ * The game's picture: the one the player's client sent, else one found by
+ * name. (Some send the name of a picture instead, which only Discord can look up.)
+ */
+@Composable
+private fun rememberGameArt(activity: ProfileActivity): String? {
+    val sent = safeUrl(activity.largeImage)
+    val found by androidx.compose.runtime.produceState<String?>(null, activity.name, sent) {
+        val name = activity.name
+        value = if (sent == null && (activity.kind ?: "playing") == "playing" && !name.isNullOrBlank()) {
+            GameArt.lookup(name, activity.applicationId)
+        } else null
+    }
+    return sent ?: safeUrl(found)
+}
+
+/**
+ * The one-line "Playing Roblox" under a name in a member list, with the game's
+ * own picture, or a controller for a game without one.
+ */
+@Composable
+fun ActivityLine(activity: ProfileActivity, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    val art = rememberGameArt(activity)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (art != null) {
+            AsyncImage(
+                model = art, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(15.dp).clip(RoundedCornerShape(4.dp)),
+            )
+        } else {
+            Icon(Icons.Filled.SportsEsports, contentDescription = null, tint = Color(0xFF3BA55C), modifier = Modifier.size(15.dp))
+        }
+        Spacer(Modifier.width(5.dp))
+        Text("${activity.verb} ${activity.name ?: ""}", color = palette.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

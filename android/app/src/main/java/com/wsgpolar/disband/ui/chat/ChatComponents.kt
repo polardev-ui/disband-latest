@@ -1,5 +1,10 @@
 package com.wsgpolar.disband.ui.chat
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -223,6 +228,9 @@ fun ChatScaffold(
     onToggleReaction: (String, String) -> Unit = { _, _ -> },
     onOpenAttachment: (StoredAttachment) -> Unit = {},
     onMessageLongPress: (ChatRow) -> Unit = {},
+    /** Swiping a message left: part way replies, all the way edits (your own only). */
+    onSwipeReply: ((ChatRow) -> Unit)? = null,
+    onSwipeEdit: ((ChatRow) -> Unit)? = null,
     editingRow: ChatRow? = null,
     onEditDismiss: (() -> Unit)? = null,
     /** Staged images, and the caption-and-send that flushes them. */
@@ -248,45 +256,46 @@ fun ChatScaffold(
     BackHandler(onBack = onBack)
     var viewing by remember { mutableStateOf<StoredAttachment?>(null) }
     viewing?.let { a -> MediaViewer(a, onDismiss = { viewing = null }, onOpenExternally = { onOpenAttachment(a) }) }
-    var followLatest by rememberSaveable(conversationKey) { mutableStateOf(true) }
-    var previousLastId by rememberSaveable(conversationKey) { mutableStateOf<String?>(null) }
-    val showJumpToBottom by remember { derivedStateOf {
-        listState.canScrollForward && !followLatest
-    } }
+    // The list is drawn from the bottom up, so the newest message stays put
+    // by itself: pictures loading, edits, the keyboard and older pages all
+    // grow upwards. Only someone else's new message while you're reading
+    // further up needs a decision, and that is the reader's: it's counted on
+    // the button instead of dragging them down.
+    var following by rememberSaveable(conversationKey) { mutableStateOf(true) }
+    var missed by rememberSaveable(conversationKey) { mutableStateOf(0) }
+    var previousLastId by remember(conversationKey) { mutableStateOf<String?>(null) }
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
-            .collect { (scrolling, canScroll) ->
-                if (scrolling) followLatest = !canScroll
-            }
+        snapshotFlow {
+            listState.isScrollInProgress to
+                (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120)
+        }.collect { (scrolling, atEnd) ->
+            if (scrolling) following = atEnd
+            if (atEnd) missed = 0
+        }
     }
     LaunchedEffect(rows.lastOrNull()?.id) {
         val last = rows.lastOrNull() ?: return@LaunchedEffect
-        val firstLoad = previousLastId == null
-        if (firstLoad || followLatest || (last.id != previousLastId && last.authorId == ownUserId)) {
-            if (firstLoad) listState.scrollToItem(rows.size + 1)
-            else listState.animateScrollToItem(rows.size + 1)
-            followLatest = true
-        }
+        val previous = previousLastId
         previousLastId = last.id
+        if (previous == null) return@LaunchedEffect
+        if (following || last.authorId == ownUserId) {
+            following = true
+            listState.animateScrollToItem(0)
+        } else {
+            val since = rows.indexOfLast { it.id == previous }
+            if (since >= 0) missed += rows.size - 1 - since
+        }
     }
-
-    val keyboardBottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
-    LaunchedEffect(keyboardBottom) {
-        if (followLatest && rows.isNotEmpty()) listState.scrollToItem(rows.size + 1)
+    val toLatest: () -> Unit = {
+        following = true
+        missed = 0
+        // From far up, jump close first so it doesn't fly past everything.
+        scope.launch {
+            if (listState.firstVisibleItemIndex > 30) listState.scrollToItem(12)
+            listState.animateScrollToItem(0)
+        }
     }
-    // Pictures, embeds and the "Today" divider grow the list after it has
-    // been pinned, which left the newest message below the fold with
-    // following still on. Only a reader's own scroll turns it off, so pull
-    // the end back into view whenever content grows underneath.
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.canScrollForward }
-            .collect { canScroll ->
-                if (canScroll && followLatest && !listState.isScrollInProgress) {
-                    val end = listState.layoutInfo.totalItemsCount - 1
-                    if (end >= 0) listState.scrollToItem(end)
-                }
-            }
-    }
+    val showJumpToBottom by remember { derivedStateOf { !following && listState.firstVisibleItemIndex > 2 } }
 
     Column(
         Modifier
@@ -339,6 +348,8 @@ fun ChatScaffold(
                     onToggleReaction = onToggleReaction,
                     onOpenAttachment = { a -> if (a.opensInViewer()) viewing = a else onOpenAttachment(a) },
                     onLongPress = onMessageLongPress,
+                    onSwipeReply = onSwipeReply.takeIf { sendEnabled },
+                    onSwipeEdit = onSwipeEdit.takeIf { sendEnabled },
                     onAuthorClick = { row ->
                         (row.author ?: row.authorId?.let { Profile(id = it) })?.let { profileFor = it }
                     },
@@ -359,26 +370,27 @@ fun ChatScaffold(
                 TypingBubble(users = typingUsers, palette = palette)
             }
             androidx.compose.animation.AnimatedVisibility(
-                visible = showJumpToBottom,
+                visible = showJumpToBottom || missed > 0,
                 enter = fadeIn() + scaleIn(initialScale = 0.8f),
                 exit = fadeOut() + scaleOut(targetScale = 0.8f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp),
             ) {
-                androidx.compose.material3.FloatingActionButton(
-                    onClick = {
-                        followLatest = true
-                        scope.launch { listState.animateScrollToItem(rows.size + 1) }
-                    },
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    containerColor = palette.elevated,
-                    contentColor = palette.textPrimary,
+                Row(
+                    Modifier
+                        .heightIn(min = 42.dp)
+                        .clip(Squircle)
+                        .background(if (missed > 0) palette.accent else palette.elevated)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Jump to latest messages", onClick = toLatest)
+                        .padding(horizontal = if (missed > 0) 14.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Jump to latest messages",
-                        modifier = Modifier.size(22.dp),
+                    val ink = if (missed > 0) Color.White else palette.textPrimary
+                    if (missed > 0) Text(
+                        if (missed == 1) "New message" else "$missed new messages",
+                        color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     )
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Jump to latest messages", tint = ink, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -437,7 +449,7 @@ private fun ChatTopBar(
         Box(
             Modifier
                 .size(48.dp)
-                .clip(CircleShape)
+                .clip(Squircle)
                 .background(palette.elevated)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Back", onClick = onBack),
             contentAlignment = Alignment.Center,
@@ -478,56 +490,43 @@ private fun MessageList(
     onToggleReaction: (String, String) -> Unit = { _, _ -> },
     onOpenAttachment: (StoredAttachment) -> Unit = {},
     onLongPress: (ChatRow) -> Unit = {},
+    onSwipeReply: ((ChatRow) -> Unit)? = null,
+    onSwipeEdit: ((ChatRow) -> Unit)? = null,
     onAuthorClick: (ChatRow) -> Unit = {},
     hasOlder: Boolean,
     loadingOlder: Boolean,
     onLoadOlder: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     // Looked up once per list rather than per row: a reply preview needs the
     // message it points at, and scanning the whole list for each row is
     // quadratic on a long channel.
     val byId = remember(rows) { rows.associateBy { it.id } }
     val days = remember(rows) { rows.map { TimeFormat.parse(it.createdAt)?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate() } }
 
-    // The header is the list's first item, so older rows prepended after it
-    // left the reader at the top of the new page. Remember which message was
-    // first on screen (and how far down) and put it back once rows change.
-    var anchor by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    val firstId = rows.firstOrNull()?.id
-    LaunchedEffect(firstId, loadingOlder) {
-        val a = anchor ?: return@LaunchedEffect
-        val index = rows.indexOfFirst { it.id == a.first }
-        if (index >= 0 && firstId != null && listState.layoutInfo.visibleItemsInfo.none { it.key == a.first && it.offset == a.second }) {
-            listState.scrollToItem(index + 1, listState.layoutInfo.beforeContentPadding - a.second)
-        }
-        if (!loadingOlder) anchor = null
-    }
-    val loadOlder: () -> Unit = {
-        anchor = listState.layoutInfo.visibleItemsInfo
-            .firstOrNull { it.key != "history" }
-            ?.let { (it.key as? String)?.to(it.offset) }
-        onLoadOlder()
+    // Older messages load by themselves as you near the top.
+    val nearTop by remember { derivedStateOf {
+        val info = listState.layoutInfo
+        info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
+    } }
+    LaunchedEffect(nearTop, hasOlder, loadingOlder, rows.size) {
+        if (nearTop && hasOlder && !loadingOlder && rows.isNotEmpty()) onLoadOlder()
     }
 
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
+        reverseLayout = true,
         // No gap: a run of messages from one person should read as one block,
         // and the row adds its own spacing when a run breaks.
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.Bottom),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
     ) {
-        item(key = "history", contentType = "history") {
-            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
-                if (loadingOlder) CircularProgressIndicator(Modifier.size(20.dp), color = palette.accent, strokeWidth = 2.dp)
-                else if (hasOlder) androidx.compose.material3.TextButton(onClick = loadOlder) {
-                    Text("Load earlier messages", color = palette.accent, fontSize = 13.sp)
-                }
-            }
-        }
-        itemsIndexed(rows, key = { _, row -> row.id }, contentType = { _, _ -> "message" }) { index, row ->
-            Column(Modifier.animateItem()) {
+        items(rows.size, key = { rows[rows.lastIndex - it].id }, contentType = { "message" }) { fromEnd ->
+            val index = rows.lastIndex - fromEnd
+            val row = rows[index]
+            Column(Modifier.animateItem(fadeInSpec = tween(140), placementSpec = null, fadeOutSpec = tween(120))) {
             val day = days[index]
             if (day != null && day != days.getOrNull(index - 1)) {
                 val today = java.time.LocalDate.now()
@@ -538,15 +537,13 @@ private fun MessageList(
                 }
                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                     Text(label, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(CircleShape).background(palette.surface).padding(horizontal = 12.dp, vertical = 5.dp))
+                        modifier = Modifier.clip(Squircle).background(palette.surface).padding(horizontal = 12.dp, vertical = 5.dp))
                 }
             }
-            MessageRow(
-                // A message arriving pops into place with no transition,
-                // which reads as a jump when the list is already at the
-                // bottom. Keyed items let Compose tween the insertion, and
-                // the same animation covers a message being deleted.
-                modifier = Modifier,
+            SwipeActions(
+                onReply = onSwipeReply?.let { { it(row) } },
+                onEdit = onSwipeEdit?.takeIf { row.authorId == ownUserId && row.content.isNotBlank() && !row.pending }?.let { { it(row) } },
+            ) { MessageRow(
                 row = row,
                 palette = palette,
                 grouped = day == days.getOrNull(index - 1) && row.groupsWith(rows.getOrNull(index - 1)),
@@ -554,12 +551,87 @@ private fun MessageList(
                 onToggleReaction = { emoji -> onToggleReaction(row.id, emoji) },
                 onOpenAttachment = onOpenAttachment,
                 onLongPress = { onLongPress(row) },
+                onDoubleTap = {
+                    DoubleTapReaction.emoji(context)?.takeIf { !row.pending }?.let { onToggleReaction(row.id, it) }
+                },
                 onAuthorClick = { onAuthorClick(row) },
-            )
+            ) }
             }
         }
-        // The true end, below the last row's reactions and embeds.
-        item(key = "bottom", contentType = "bottom") { Spacer(Modifier.height(1.dp)) }
+        item(key = "history", contentType = "history") {
+            Box(Modifier.fillMaxWidth().heightIn(min = 12.dp).padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                if (loadingOlder || hasOlder) CircularProgressIndicator(Modifier.size(20.dp), color = palette.accent, strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+/**
+ * Swipe a message left to reply. Keep going and the arrow becomes a pencil,
+ * with a tick you can feel: let go there to edit it (your own messages only).
+ */
+@Composable
+private fun SwipeActions(onReply: (() -> Unit)?, onEdit: (() -> Unit)?, content: @Composable () -> Unit) {
+    if (onReply == null) { content(); return }
+    val palette = LocalPalette.current
+    val haptics = LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val replyAt = with(density) { 56.dp.toPx() }
+    val editAt = with(density) { 132.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    // 0: nothing yet, 1: reply, 2: edit.
+    var stage by remember { mutableStateOf(0) }
+    val reply by androidx.compose.runtime.rememberUpdatedState(onReply)
+    val edit by androidx.compose.runtime.rememberUpdatedState(onEdit)
+    Box(
+        Modifier.fillMaxWidth().pointerInput(Unit) {
+            fun settle() { scope.launch { offset.animateTo(0f, spring(stiffness = 600f)) } }
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    when (stage) { 1 -> reply(); 2 -> edit?.invoke() }
+                    stage = 0
+                    settle()
+                },
+                onDragCancel = { stage = 0; settle() },
+            ) { change, dx ->
+                val limit = if (edit != null) editAt * 1.2f else replyAt * 1.4f
+                val next = (offset.value + dx).coerceIn(-limit, 0f)
+                if (next != 0f) change.consume()
+                scope.launch { offset.snapTo(next) }
+                val now = when {
+                    edit != null && -next >= editAt -> 2
+                    -next >= replyAt -> 1
+                    else -> 0
+                }
+                if (now != stage) {
+                    if (now > stage) haptics.performHapticFeedback(
+                        if (now == 2) HapticFeedbackType.LongPress else HapticFeedbackType.SegmentTick,
+                    )
+                    stage = now
+                }
+            }
+        },
+    ) {
+        if (offset.value < -4f) {
+            Box(
+                Modifier.matchParentSize().padding(end = 18.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    Modifier.size(34.dp).clip(Squircle).background(if (stage > 0) palette.accent else palette.elevated),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (stage == 2) Icons.Filled.Edit else Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = null,
+                        tint = if (stage > 0) Color.White else palette.textMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(offset.value.toInt(), 0) }) { content() }
     }
 }
 
@@ -620,13 +692,15 @@ private fun EditBanner(row: ChatRow, onDismiss: () -> Unit) {
 
 /**
  * Long-press actions for a message, mirroring iOS reaction tray + context
- * menu: quick reactions, Reply, Copy, Edit (own), Delete (own).
+ * menu: quick reactions, Reply, Copy, Edit (own), Delete (own, or anyone's
+ * for someone who can manage messages).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MessageActionSheet(
     row: ChatRow,
     isOwn: Boolean,
+    canModerate: Boolean = false,
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
     onReply: () -> Unit,
@@ -643,17 +717,17 @@ fun MessageActionSheet(
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = palette.surface,
     ) {
-        Column(Modifier.padding(bottom = 28.dp).navigationBarsPadding()) {
-            // Quick reactions.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("❤️", "👍", "😂", "😮", "😢", "🙏").forEach { emoji ->
                     Box(
                         Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(Squircle)
                             .background(palette.elevated)
                             .clickable(
                                 role = androidx.compose.ui.semantics.Role.Button,
@@ -666,29 +740,40 @@ fun MessageActionSheet(
                     }
                 }
             }
-            androidx.compose.material3.HorizontalDivider(color = palette.divider)
-            SheetAction("Reply", Icons.AutoMirrored.Filled.Reply, palette) { onReply(); onDismiss() }
-            SheetAction("Copy text", Icons.Filled.ContentCopy, palette) { onCopy(); onDismiss() }
-            if (onForward != null) {
-                SheetAction("Forward", Icons.AutoMirrored.Filled.Forward, palette) { onForward(); onDismiss() }
-            }
-            if (chatContext != null && !row.pending) {
-                MessageToolActions(chatContext, row, onDismiss) { label, icon, click ->
-                    SheetAction(label, icon, palette) { click() }
+            SheetGroup {
+                if (isOwn && row.content.isNotBlank()) {
+                    SheetAction("Edit message", Icons.Filled.Edit, palette) { onEdit(); onDismiss() }
+                }
+                SheetAction("Reply", Icons.AutoMirrored.Filled.Reply, palette) { onReply(); onDismiss() }
+                if (onForward != null) {
+                    SheetAction("Forward", Icons.AutoMirrored.Filled.Forward, palette) { onForward(); onDismiss() }
                 }
             }
-            if (isOwn && row.content.isNotBlank()) {
-                SheetAction("Edit", Icons.Filled.Edit, palette) { onEdit(); onDismiss() }
+            SheetGroup {
+                if (row.content.isNotBlank()) {
+                    SheetAction("Copy text", Icons.Filled.ContentCopy, palette) { onCopy(); onDismiss() }
+                }
+                if (chatContext != null && !row.pending) {
+                    MessageToolActions(chatContext, row, onDismiss) { label, icon, click ->
+                        SheetAction(label, icon, palette) { click() }
+                    }
+                }
             }
-            if (isOwn) {
-                SheetAction("Delete", Icons.Filled.Delete, palette, destructive = true) { onDelete() }
+            if (isOwn || canModerate) SheetGroup {
+                SheetAction("Delete message", Icons.Filled.Delete, palette, destructive = true) { onDelete(); onDismiss() }
             }
         }
     }
 }
 
+/** A rounded card of actions inside a drawer. */
 @Composable
-private fun SheetAction(
+internal fun SheetGroup(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LocalPalette.current.elevated)) { content() }
+}
+
+@Composable
+internal fun SheetAction(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     palette: Palette,
@@ -700,7 +785,7 @@ private fun SheetAction(
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -725,7 +810,7 @@ private fun TypingBubble(users: List<Profile>, palette: Palette) {
     Row(
         Modifier
             .padding(start = 16.dp, bottom = 6.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(Squircle)
             .background(palette.elevated)
             .padding(start = 6.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -735,7 +820,7 @@ private fun TypingBubble(users: List<Profile>, palette: Palette) {
         // cover the conversation it sits on.
         Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
             users.take(3).forEach { person ->
-                Box(Modifier.border(2.dp, palette.elevated, RoundedCornerShape(50))) {
+                Box(Modifier.border(2.dp, palette.elevated, Squircle)) {
                     AvatarImage(url = person.avatarUrl, name = person.name, size = 22.dp)
                 }
             }
@@ -763,7 +848,7 @@ private fun TypingDots(palette: Palette) {
             Box(
                 Modifier
                     .size(6.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(Squircle)
                     .background(palette.textMuted.copy(alpha = alpha))
             )
         }
@@ -811,6 +896,16 @@ private fun Composer(
     var showExpressions by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { com.wsgpolar.disband.data.ExpressionStore.loadMySpaces() }
+    val picker = attachments?.let {
+        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_ATTACHMENTS)) { uris ->
+            if (uris.isNotEmpty()) it.stage(uris)
+        }
+    }
+    if (attachMenu) AttachSheet(
+        onDismiss = { attachMenu = false },
+        onPhotos = { picker?.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        onPoll = { showPoll = true },
+    )
     if (showExpressions && attachments != null) {
         ExpressionPickerSheet(
             onDismiss = { showExpressions = false },
@@ -848,11 +943,6 @@ private fun Composer(
     val haptic = LocalHapticFeedback.current
     val hasStaged = attachments?.staged?.isNotEmpty() == true && editingRow == null
     val canSend = enabled && !sending && (text.isNotBlank() || hasStaged)
-    val picker = attachments?.let {
-        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_ATTACHMENTS)) { uris ->
-            if (uris.isNotEmpty()) it.stage(uris)
-        }
-    }
     val border by androidx.compose.animation.animateColorAsState(
         if (focused) palette.accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.07f), label = "composerFocus",
     )
@@ -885,40 +975,6 @@ private fun Composer(
                     modifier = Modifier.size(width = 44.dp, height = 52.dp),
                 ) {
                     Icon(Icons.Filled.Add, "Add attachment", tint = palette.textSecondary, modifier = Modifier.size(24.dp))
-                }
-                androidx.compose.material3.DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Photo or video") },
-                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                        onClick = {
-                            attachMenu = false
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                        },
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("GIF") },
-                        leadingIcon = { Icon(Icons.Filled.Gif, contentDescription = null) },
-                        onClick = {
-                            attachMenu = false
-                            showGifs = true
-                        },
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Poll") },
-                        leadingIcon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
-                        onClick = {
-                            attachMenu = false
-                            showPoll = true
-                        },
-                    )
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Gift") },
-                        leadingIcon = { Icon(Icons.Filled.CardGiftcard, contentDescription = null) },
-                        onClick = {
-                            attachMenu = false
-                            showGift = true
-                        },
-                    )
                 }
             } else Spacer(Modifier.width(12.dp))
             BasicTextField(
@@ -978,6 +1034,14 @@ private fun Composer(
             if (text.isBlank() && !hasStaged && picker != null && editingRow == null) {
                 Box(
                     Modifier
+                        .size(width = 38.dp, height = 52.dp)
+                        .clickable(enabled = enabled && !sending, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Send a gift") { showGift = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.CardGiftcard, "Send a gift", tint = palette.textSecondary, modifier = Modifier.size(21.dp))
+                }
+                Box(
+                    Modifier
                         .size(width = 42.dp, height = 52.dp)
                         .clickable(enabled = enabled && !sending, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Send a GIF") { showGifs = true },
                     contentAlignment = Alignment.Center,
@@ -1008,13 +1072,28 @@ private fun Composer(
     }
 }
 
+/** What the + button opens. GIFs, gifts and stickers have their own buttons beside the message. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AttachSheet(onDismiss: () -> Unit, onPhotos: () -> Unit, onPoll: () -> Unit) {
+    val palette = LocalPalette.current
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = palette.surface) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp).navigationBarsPadding()) {
+            SheetGroup {
+                SheetAction("Photos and videos", Icons.Filled.Image, palette) { onDismiss(); onPhotos() }
+                SheetAction("Poll", Icons.Filled.BarChart, palette) { onDismiss(); onPoll() }
+            }
+        }
+    }
+}
+
 /**
  * Lets the keyboard hand over images and GIFs (Gboard's GIF tab, a copied
  * screenshot in its clipboard): they're staged like picked photos. Text in
  * the same paste still goes into the field.
  */
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.pastedMedia(attachments: AttachmentSender?, androidContext: android.content.Context): Modifier {
+internal fun Modifier.pastedMedia(attachments: AttachmentSender?, androidContext: android.content.Context): Modifier {
     if (attachments == null) return this
     return contentReceiver { content ->
         if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
@@ -1059,7 +1138,7 @@ private fun StagedStrip(attachments: AttachmentSender, palette: Palette) {
                     Box(
                         Modifier
                             .size(20.dp)
-                            .clip(RoundedCornerShape(50))
+                            .clip(Squircle)
                             .background(Color.Black.copy(alpha = 0.6f)),
                         contentAlignment = Alignment.Center,
                     ) {

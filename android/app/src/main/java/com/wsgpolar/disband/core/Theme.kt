@@ -1,5 +1,11 @@
 package com.wsgpolar.disband.core
 
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import android.content.Context
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -72,6 +78,9 @@ data class Palette(
     val divider: Color,
     val isDark: Boolean,
 )
+
+/** The accent, lifted where it is too dark to read as words. The same mix as iOS. */
+val Palette.accentText: Color get() = androidx.compose.ui.graphics.lerp(accent, textPrimary, 0.55f)
 
 data class ThemeDefinition(
     val id: ThemeId,
@@ -322,9 +331,32 @@ fun DisbandTheme(content: @Composable () -> Unit) {
     ) {
         androidx.compose.material3.MaterialTheme(
             colorScheme = disbandColorScheme(palette),
+            typography = AppTypography,
             content = content,
         )
     }
+}
+
+/**
+ * Material's defaults give every label a 24sp line and wide letter spacing,
+ * whatever its size: that is what cut off badges and guild tags, made unread
+ * counts tall ovals and left words in the middle of nowhere. Lines here
+ * follow the text's own size.
+ */
+private val AppTypography = androidx.compose.material3.Typography().run {
+    fun TextStyle.even() = copy(
+        lineHeight = 1.3.em,
+        letterSpacing = 0.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
+    copy(
+        displayLarge = displayLarge.even(), displayMedium = displayMedium.even(), displaySmall = displaySmall.even(),
+        headlineLarge = headlineLarge.even(), headlineMedium = headlineMedium.even(), headlineSmall = headlineSmall.even(),
+        titleLarge = titleLarge.even(), titleMedium = titleMedium.even(), titleSmall = titleSmall.even(),
+        bodyLarge = bodyLarge.even(), bodyMedium = bodyMedium.even(), bodySmall = bodySmall.even(),
+        labelLarge = labelLarge.even(), labelMedium = labelMedium.even(), labelSmall = labelSmall.even(),
+    )
 }
 
 /** Presence/destructive/badge colours are fixed; they must not drift per theme. */
@@ -380,6 +412,11 @@ object ShellMetrics {
     /** Extra bottom clearance every list carries so the floating dock never covers content. */
     val listBottomMargin = 84.dp
 }
+
+/** What a list leaves free at the end, so its last row clears the dock on any phone, buttons or gestures. */
+@Composable
+fun dockClearance(): androidx.compose.ui.unit.Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + ShellMetrics.listBottomMargin
 
 fun UserStatus.color(palette: Palette): Color = when (this) {
     UserStatus.Online -> Brand.online

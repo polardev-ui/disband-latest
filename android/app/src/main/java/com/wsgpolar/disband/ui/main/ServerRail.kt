@@ -1,7 +1,34 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import com.wsgpolar.disband.data.SpaceDrop
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wsgpolar.disband.core.AppConfig
 import com.wsgpolar.disband.core.Brand
 import com.wsgpolar.disband.core.LocalPalette
 import com.wsgpolar.disband.core.Radii
@@ -58,7 +86,6 @@ import com.wsgpolar.disband.data.ServerFolder
 import com.wsgpolar.disband.data.ServerFolders
 import com.wsgpolar.disband.data.ServerListState
 import com.wsgpolar.disband.data.UserStatus
-import com.wsgpolar.disband.ui.AvatarImage
 
 private val RAIL_WIDTH = 72.dp
 private val ICON_SIZE = 48.dp
@@ -88,12 +115,56 @@ fun ServerRail(
     val serverMentions by com.wsgpolar.disband.data.ChannelUnreads.serverMentions.collectAsState()
     val badgeFor: (String) -> Int = { id -> (serverMentions[id] ?: 0) + unreadForServer(id) }
 
+    // Folders and order come from the account, so they match the web and
+    // desktop. Until they load (or if they can't), spaces show as before.
+    var saved by remember { mutableStateOf<Pair<List<ServerFolder>, List<ServerListState>>?>(null) }
+    LaunchedEffect(servers.map { it.id }) {
+        runCatching { ServerFolders.load() }.getOrNull()?.let { saved = it }
+    }
+    val layout = remember(servers, saved) {
+        saved?.let { (folders, states) -> ServerFolders.layout(servers, folders, states) } ?: RailLayout(servers, emptyList())
+    }
+
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    // Press and hold a space, then drag it to where it should go.
+    val tiles = remember { RailTiles() }
+    var held by remember { mutableStateOf<Server?>(null) }
+    var heldY by remember { mutableFloatStateOf(0f) }
+    val drop = held?.let { space ->
+        scroll.value // scrolling under a still finger changes it too
+        tiles.drop(space.id, heldY, layout, with(LocalDensity.current) { 8.dp.toPx() })
+    }
+    LaunchedEffect(drop) { if (drop != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    val move by rememberUpdatedState { space: Server, target: SpaceDrop ->
+        val before = saved
+        ServerFolders.move(space.id, target, layout)?.let { slots ->
+            val ids = slots.map { it.serverId }.toSet()
+            saved = before?.first.orEmpty() to before?.second.orEmpty().filter { it.serverId !in ids } + slots
+            scope.launch { runCatching { ServerFolders.save(slots) }.onFailure { saved = before } }
+        }
+        Unit
+    }
+    val latestDrop by rememberUpdatedState(drop)
+    val edge = with(LocalDensity.current) { 110.dp.toPx() }
+    val step = when {
+        held == null -> 0
+        heldY < edge / 2 -> -1
+        heldY > tiles.height - edge -> 1
+        else -> 0
+    }
+    LaunchedEffect(step) {
+        while (step != 0) { scroll.scrollBy(step * 14f); withFrameNanos { } }
+    }
+
+    Box(modifier.width(RAIL_WIDTH).fillMaxHeight().zIndex(1f).onGloballyPositioned { tiles.rail = it }) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .width(RAIL_WIDTH)
             .fillMaxHeight()
             .background(palette.background)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -139,15 +210,6 @@ fun ServerRail(
                 .background(palette.divider),
         )
 
-        // Folders and order come from the account, so they match the web and
-        // desktop. Until they load (or if they can't), spaces show as before.
-        var saved by remember { mutableStateOf<Pair<List<ServerFolder>, List<ServerListState>>?>(null) }
-        LaunchedEffect(servers.map { it.id }) {
-            runCatching { ServerFolders.load() }.getOrNull()?.let { saved = it }
-        }
-        val layout = remember(servers, saved) {
-            saved?.let { (folders, states) -> ServerFolders.layout(servers, folders, states) } ?: RailLayout(servers, emptyList())
-        }
         var expanded by remember { mutableStateOf(setOf<String>()) }
 
         // Shared read state (0229): the small white pill for a space with
@@ -161,6 +223,39 @@ fun ServerRail(
                 badge = badgeFor(server.id),
                 unread = server.id in unreadServers,
                 onClick = { onServerSelected(server) },
+                tile = Modifier
+                    .onGloballyPositioned { tiles.places[server.id] = it }
+                    .alpha(if (held?.id == server.id) 0.3f else 1f)
+                    .pointerInput(server.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { at ->
+                                heldY = tiles.top(server.id) + at.y
+                                held = server
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                heldY = tiles.top(server.id) + change.position.y
+                            },
+                            onDragEnd = {
+                                latestDrop?.let { move(server, it) }
+                                held = null
+                            },
+                            onDragCancel = { held = null },
+                        )
+                    }
+                    .semantics {
+                        val list = layout.folders.firstOrNull { f -> f.second.any { it.id == server.id } }?.second ?: layout.top
+                        val index = list.indexOfFirst { it.id == server.id }
+                        customActions = listOfNotNull(
+                            list.getOrNull(index - 1)?.let { above ->
+                                CustomAccessibilityAction("Move up") { move(server, SpaceDrop.Beside(above.id, true)); true }
+                            },
+                            list.getOrNull(index + 1)?.let { below ->
+                                CustomAccessibilityAction("Move down") { move(server, SpaceDrop.Beside(below.id, false)); true }
+                            },
+                        )
+                    },
             ) {
                 ServerIcon(server, ICON_SIZE)
             }
@@ -184,6 +279,13 @@ fun ServerRail(
                     badge = if (open) 0 else members.sumOf { badgeFor(it.id) },
                     unread = !open && members.any { it.id in unreadServers },
                     onClick = { expanded = if (open) expanded - folder.id else expanded + folder.id },
+                    tile = Modifier
+                        .onGloballyPositioned { tiles.places[tileKey(folder)] = it }
+                        .then(
+                            if (drop == SpaceDrop.Folder(folder.id)) {
+                                Modifier.border(3.dp, palette.accent, RoundedCornerShape(Radii.railSquircle))
+                            } else Modifier,
+                        ),
                 ) {
                     Box(
                         Modifier.size(ICON_SIZE).background(tint.copy(alpha = if (open) 0.9f else 0.35f)),
@@ -228,11 +330,60 @@ fun ServerRail(
         // Clears the floating dock so the last space is never trapped under it.
         Spacer(Modifier.height(80.dp))
     }
+
+    // The held space beside the finger, and a line where it will land.
+    held?.let { space ->
+        tiles.lineY(drop, layout, with(LocalDensity.current) { 5.dp.toPx() })?.let { y ->
+            Box(
+                Modifier.offset { IntOffset(8.dp.roundToPx(), (y - 2.dp.toPx()).roundToInt()) }
+                    .size(56.dp, 4.dp).clip(CircleShape).background(Color.White),
+            )
+        }
+        Box(
+            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                .offset { IntOffset(68.dp.roundToPx(), (heldY - 42.dp.toPx()).roundToInt()) }
+                .shadow(12.dp, RoundedCornerShape(Radii.railSquircle)),
+        ) { ServerIcon(space, 52.dp) }
+    }
+    }
+}
+
+private fun tileKey(folder: ServerFolder) = "folder:${folder.id}"
+
+/** Where each space and folder is on the rail, in the rail's own coordinates. */
+private class RailTiles {
+    var rail: LayoutCoordinates? = null
+    val places = mutableMapOf<String, LayoutCoordinates>()
+    val height: Float get() = rail?.size?.height?.toFloat() ?: 0f
+
+    private fun bounds(key: String): Rect? {
+        val rail = rail?.takeIf { it.isAttached } ?: return null
+        return places[key]?.takeIf { it.isAttached }?.let { rail.localBoundingBoxOf(it, clipBounds = false) }
+    }
+
+    fun top(key: String): Float = bounds(key)?.top ?: 0f
+
+    fun drop(id: String, y: Float, layout: RailLayout, slack: Float): SpaceDrop? {
+        val (key, at) = places.keys.mapNotNull { k -> bounds(k)?.let { k to it } }
+            .minByOrNull { kotlin.math.abs(it.second.center.y - y) } ?: return null
+        val folder = layout.folders.firstOrNull { tileKey(it.first) == key }?.first
+        if (folder != null) {
+            // Just above the first folder is the end of the loose spaces.
+            val first = folder.id == layout.folders.first().first.id
+            return if (first && y < at.top + slack) SpaceDrop.TopEnd else SpaceDrop.Folder(folder.id)
+        }
+        return if (key == id) null else SpaceDrop.Beside(key, before = y < at.center.y)
+    }
+
+    fun lineY(drop: SpaceDrop?, layout: RailLayout, gap: Float): Float? = when (drop) {
+        is SpaceDrop.Beside -> bounds(drop.id)?.let { if (drop.before) it.top - gap else it.bottom + gap }
+        SpaceDrop.TopEnd -> layout.folders.firstOrNull()?.let { bounds(tileKey(it.first)) }?.let { it.top - gap }
+        is SpaceDrop.Folder, null -> null
+    }
 }
 
 /**
- * One space. Squircle when selected, circle otherwise, with the white pill on
- * the leading edge — the same morph the desktop and iOS rails use. Pressing
+ * One space: a squircle with the white marker on the leading edge. Pressing
  * scales the tile to 0.92, matching the iOS spring.
  */
 @Composable
@@ -242,13 +393,10 @@ private fun RailButton(
     onClick: () -> Unit,
     badge: Int = 0,
     unread: Boolean = false,
+    tile: Modifier = Modifier,
     icon: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val corner by animateDpAsState(
-        if (selected) Radii.railSquircle else ICON_SIZE / 2,
-        label = "railCorner",
-    )
     val pillHeight by animateDpAsState(if (selected) 38.dp else if (unread) 8.dp else 0.dp, label = "railPill")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -270,11 +418,12 @@ private fun RailButton(
         Box(
             Modifier
                 .size(ICON_SIZE)
+                .then(tile)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .clip(RoundedCornerShape(corner))
+                .clip(RoundedCornerShape(Radii.railSquircle))
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -283,14 +432,15 @@ private fun RailButton(
                 ),
         ) {
             icon()
-            if (badge > 0) {
-                RailBadge(count = badge, strokeColor = palette.background)
-            }
+        }
+        // Outside the clipped tile, so the count isn't cut off with it.
+        if (badge > 0) {
+            Box(Modifier.size(ICON_SIZE)) { RailBadge(count = badge, strokeColor = palette.background) }
         }
     }
 }
 
-/** Circular action tile (add / explore) sitting on a surface circle. */
+/** Action tile (add / explore) on the surface colour. */
 @Composable
 private fun RailActionButton(
     label: String,
@@ -310,7 +460,7 @@ private fun RailActionButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(palette.surface)
             .clickable(
                 interactionSource = interaction,
@@ -324,21 +474,20 @@ private fun RailActionButton(
     }
 }
 
-/**
- * Unread badge: a #DA373C capsule, minimum 20dp wide, with a 3dp stroke in
- * the rail's background colour so it reads as cut out of the tile.
- */
+/** Unread count on a tile's corner, with a ring in the rail's colour so it reads as cut out. */
 @Composable
 private fun BoxScope.RailBadge(count: Int, strokeColor: Color) {
     Box(
         Modifier
             .align(Alignment.BottomEnd)
-            .offset(x = 5.dp, y = 5.dp)
-            .clip(CircleShape)
+            .offset(x = 7.dp, y = 5.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(strokeColor)
+            .padding(3.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(Brand.dnd)
-            .border(3.dp, strokeColor, CircleShape)
-            .padding(horizontal = 5.dp)
-            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp),
+            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -346,7 +495,6 @@ private fun BoxScope.RailBadge(count: Int, strokeColor: Color) {
             color = Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
             maxLines = 1,
         )
     }
@@ -355,10 +503,16 @@ private fun BoxScope.RailBadge(count: Int, strokeColor: Color) {
 @Composable
 private fun ServerIcon(server: Server, size: androidx.compose.ui.unit.Dp) {
     if (server.iconUrl != null) {
-        AvatarImage(url = server.iconUrl, name = server.name, size = size)
+        AsyncImage(
+            model = AppConfig.iconThumb(server.iconUrl),
+            imageLoader = com.wsgpolar.disband.ui.chat.rememberAnimatedImageLoader(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(Squircle),
+        )
     } else {
         Box(
-            Modifier.size(size).clip(CircleShape).background(Color.seeded(server.id)),
+            Modifier.size(size).clip(Squircle).background(Color.seeded(server.id)),
             contentAlignment = Alignment.Center,
         ) {
             Text(

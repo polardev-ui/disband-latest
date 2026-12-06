@@ -8,7 +8,7 @@ import { GuildTag } from "@/components/ui/GuildTag";
 import { PlatformBadge } from "@/components/ui/PlatformBadge";
 import { displayName } from "@/lib/utils";
 import { NAME_FONT_CLASS, type NameFontId } from "@/lib/nameFonts";
-import { roleGradientTextStyle, roleIsGradientAnimated } from "@/lib/profileColor";
+import { nameColorStyle, roleGradientTextStyle, roleIsGradientAnimated } from "@/lib/profileColor";
 import { memberIconRole } from "@/lib/role-icons";
 import { listeningFor } from "@/lib/presence";
 import type { Listening } from "@/lib/music-presence";
@@ -463,18 +463,7 @@ function Row({
             whatever still doesn't fit fades out instead of being cut off. */}
         <FadeText
           className={`min-w-0 ${gradStyle && roleIsGradientAnimated(gradRole) ? "animate-role-gradient" : ""} ${nameFontClass}`}
-          style={
-            (p.name_color || p.name_color_2)
-              ? p.name_color_2
-                ? {
-                    backgroundImage: `linear-gradient(${p.name_gradient_dir || "135deg"}, ${p.name_color || "#ffffff"}, ${p.name_color_2})`,
-                    WebkitBackgroundClip: "text",
-                    backgroundClip: "text",
-                    color: "transparent",
-                  }
-                : { color: p.name_color ?? undefined }
-              : gradStyle ?? undefined
-          }
+          style={nameColorStyle(p) ?? gradStyle ?? undefined}
         >
           {displayName(p)}
         </FadeText>

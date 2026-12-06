@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.calls
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -48,7 +49,7 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wsgpolar.disband.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -57,9 +58,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.wsgpolar.disband.ui.components.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -181,7 +182,7 @@ private fun Lobby(app: AppState, voice: VoiceSession, channel: Channel, onBack: 
                 onClick = join,
                 enabled = !joining,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = CircleShape,
+                shape = Squircle,
                 colors = ButtonDefaults.buttonColors(containerColor = Brand.online, contentColor = Color.White),
             ) {
                 if (joining) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
@@ -390,7 +391,7 @@ private fun StageBody(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (stage.isLive) {
                         Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black,
-                            modifier = Modifier.clip(CircleShape).background(Brand.online).padding(horizontal = 7.dp, vertical = 2.dp))
+                            modifier = Modifier.clip(Squircle).background(Brand.online).padding(horizontal = 7.dp, vertical = 2.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text("${speakers.size} speaking · ${audience.size} listening",
@@ -431,7 +432,7 @@ private fun StageBody(
                     if (stage.isModerator) {
                         Button(
                             onClick = { editingTopic = true },
-                            shape = CircleShape,
+                            shape = Squircle,
                             colors = ButtonDefaults.buttonColors(containerColor = Brand.online, contentColor = Color.White),
                         ) { Text("Start the Stage", fontWeight = FontWeight.SemiBold) }
                     }
@@ -449,7 +450,7 @@ private fun StageBody(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TextButton(onClick = { voice.respondToInvite(false) }, modifier = Modifier.weight(1f)) { Text("Decline") }
                     Button(
-                        onClick = { voice.respondToInvite(true) }, modifier = Modifier.weight(1f), shape = CircleShape,
+                        onClick = { voice.respondToInvite(true) }, modifier = Modifier.weight(1f), shape = Squircle,
                         colors = ButtonDefaults.buttonColors(containerColor = Brand.online, contentColor = Color.White),
                     ) { Text("Accept") }
                 }
@@ -485,7 +486,7 @@ private fun StageBody(
                             modifier = Modifier.weight(1f))
                         TextButton(onClick = { voice.moveToAudience(member.userId) }) { Text("Dismiss") }
                         Button(
-                            onClick = { voice.inviteToSpeak(member.userId) }, shape = CircleShape,
+                            onClick = { voice.inviteToSpeak(member.userId) }, shape = Squircle,
                             colors = ButtonDefaults.buttonColors(containerColor = Brand.online, contentColor = Color.White),
                         ) { Text("Invite") }
                     }
@@ -664,7 +665,7 @@ private fun ControlButton(
         else -> palette.surfaceRaised
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.then(if (dimmed) Modifier.background(Color.Transparent) else Modifier)) {
-        IconButton(onClick = onClick, modifier = Modifier.size(size).clip(CircleShape).background(background.copy(alpha = if (dimmed) 0.45f else 1f))) {
+        IconButton(onClick = onClick, modifier = Modifier.size(size).clip(Squircle).background(background.copy(alpha = if (dimmed) 0.45f else 1f))) {
             Icon(icon, contentDescription = label, tint = if (alert || highlight) Color.White else palette.textPrimary,
                 modifier = Modifier.size(24.dp))
         }

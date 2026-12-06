@@ -1,5 +1,7 @@
 package com.wsgpolar.disband.ui.chat
 
+import com.wsgpolar.disband.ui.components.TextButton
+import com.wsgpolar.disband.ui.components.Button
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn

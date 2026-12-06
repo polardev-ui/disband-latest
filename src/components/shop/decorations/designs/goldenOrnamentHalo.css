@@ -1,0 +1,39 @@
+/* Golden Ornament Halo. See goldenOrnamentHalo.tsx. Each bauble hangs from
+   0 0 in its own group, so every rotation is a swing about its thread. */
+
+.go-sway { animation: go-sway calc(var(--t) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(var(--o) * var(--deco-slow, 1)) infinite alternate; }
+@keyframes go-sway { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+
+/* A damped pendulum: three full swings, each 0.62 of the last. --ms is one
+   swing, so a long thread really is slower than a short one. */
+.go-play .go-swing { animation: go-swing calc(var(--ms) * 3 * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes go-swing {
+  0% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.35, .3, .6, 1); }
+  8.33% { transform: rotate(var(--a)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  25% { transform: rotate(calc(var(--a) * -.79)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  41.66% { transform: rotate(calc(var(--a) * .6)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  58.33% { transform: rotate(calc(var(--a) * -.42)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  75% { transform: rotate(calc(var(--a) * .24)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  90% { transform: rotate(calc(var(--a) * -.07)); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  100% { transform: rotate(0deg); }
+}
+
+/* The big one turns a third of the way round and back. The pattern repeats
+   every 1.44, so moving by exactly that ends on the same picture. */
+.go-play .go-spin { animation: go-spin calc(2700ms * var(--deco-slow, 1)) both; }
+@keyframes go-spin {
+  0% { transform: translateX(0); animation-timing-function: cubic-bezier(.45, 0, .3, 1); }
+  88%, 100% { transform: translateX(1.44px); }
+}
+
+/* A band of light over every glass, in turn. Off the glass at both ends. */
+.go-pass { transform: translateX(-2px); opacity: .34; }
+.go-play .go-pass { animation: go-pass calc(1500ms * var(--deco-slow, 1)) cubic-bezier(.45, 0, .55, 1) calc((200ms + var(--d, 0ms) * 4) * var(--deco-slow, 1)) both; }
+@keyframes go-pass { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+
+.go-glint { transform: scale(0); animation: go-glint calc(800ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes go-glint { 0% { transform: scale(0) rotate(0deg); } 40% { transform: scale(1) rotate(30deg); } 100% { transform: scale(0) rotate(75deg); } }
+
+.go-loop { animation: go-loop calc(3.1s * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+.go-loop-l { animation-duration: calc(3.7s * var(--deco-slow, 1)); animation-direction: alternate-reverse; }
+@keyframes go-loop { from { transform: rotate(-2deg); } to { transform: rotate(3deg); } }

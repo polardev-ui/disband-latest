@@ -1,6 +1,6 @@
 [package]
 name = "disband"
-version = "2.33.394"
+version = "2.33.410"
 description = "Disband — one codebase, every platform."
 authors = ["Disband"]
 edition = "2021"
@@ -24,7 +24,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-notification = "~2.5"
 # Desktop auto-update. Minor-frozen for the same reason as `tauri` above: the
 # crate and its NPM half must agree on major/minor or Tauri refuses to build.
-tauri-plugin-updater = "~2.13"
+tauri-plugin-updater = "~2.14"
 tauri-plugin-process = "~2.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

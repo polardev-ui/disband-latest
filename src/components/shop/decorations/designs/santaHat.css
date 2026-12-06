@@ -1,0 +1,55 @@
+/* Santa Hat. See santaHat.tsx. */
+
+/* At rest the tail breathes, each joint a little behind the one above. */
+.sh-sway { animation: sh-sway calc(3.6s * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(var(--i) * -.22s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes sh-sway { from { transform: rotate(-1.5deg); } to { transform: rotate(1.7deg); } }
+
+/* Tipped, held a moment, dropped back on. */
+.sh-play .sh-hat { animation: sh-hat calc(2600ms * var(--deco-slow, 1)) both; }
+@keyframes sh-hat {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1, 1); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  10% { transform: translate(0, 1px) rotate(1.4deg) scale(1.03, .92); animation-timing-function: cubic-bezier(.3, 0, .25, 1); }
+  26% { transform: translate(-3px, -11px) rotate(-10deg) scale(.98, 1.04); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  40% { transform: translate(-2.4px, -9.4px) rotate(-7.6deg) scale(1, 1); animation-timing-function: cubic-bezier(.6, 0, .85, .6); }
+  51% { transform: translate(0, .8px) rotate(1deg) scale(1.045, .9); animation-timing-function: cubic-bezier(.25, .5, .5, 1); }
+  62% { transform: translate(0, -.4px) rotate(-.6deg) scale(.985, 1.035); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  74% { transform: translate(0, 0) rotate(.2deg) scale(1.006, .99); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  86%, 100% { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
+}
+
+/* The same turn at every joint, each a moment later, so it runs down the tail. */
+.sh-play .sh-joint { animation: sh-joint calc(2980ms * var(--deco-slow, 1)) calc(var(--i) * 26ms * var(--deco-slow, 1)) both; }
+@keyframes sh-joint {
+  0%, 100% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  9% { transform: rotate(-1.6deg); animation-timing-function: cubic-bezier(.4, 0, .5, 1); }
+  18% { transform: rotate(2.6deg); animation-timing-function: cubic-bezier(.45, 0, .4, 1); }
+  33% { transform: rotate(-12deg); animation-timing-function: cubic-bezier(.45, 0, .6, 1); }
+  49% { transform: rotate(3.2deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  61% { transform: rotate(-3.4deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  73% { transform: rotate(1.7deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  85% { transform: rotate(-.6deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+/* The pom-pom stretches as it flies and squashes as it comes to a stop. */
+.sh-play .sh-pom { animation: sh-pom calc(3000ms * var(--deco-slow, 1)) calc(230ms * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) both; }
+@keyframes sh-pom {
+  0%, 16%, 80%, 100% { transform: scale(1, 1); }
+  27% { transform: scale(1.1, .93); }
+  36% { transform: scale(.95, 1.04); }
+  44% { transform: scale(1.1, .92); }
+  53% { transform: scale(.93, 1.06); }
+  66% { transform: scale(1.03, .98); }
+}
+
+.sh-thread { opacity: .8; }
+.sh-play .sh-thread { animation: sh-thread calc(900ms * var(--deco-slow, 1)) calc((560ms + var(--i) * 130ms) * var(--deco-slow, 1)) ease-in-out both; }
+@keyframes sh-thread { 0%, 100% { stroke: #ffd98a; opacity: .8; } 40% { stroke: #fffbe6; opacity: 1; } }
+
+.sh-puff { opacity: 0; animation: sh-puff calc(1150ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes sh-puff {
+  0% { transform: translate(0, 0) scale(.5); opacity: 0; animation-timing-function: cubic-bezier(.15, .7, .4, 1); }
+  12% { opacity: .95; }
+  48% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(40deg); opacity: .9; animation-timing-function: cubic-bezier(.5, 0, .9, .7); }
+  100% { transform: translate(calc(var(--dx) * 1.35), calc(var(--dy) + 24px)) scale(.75) rotate(100deg); opacity: 0; }
+}
+.sh-spark { opacity: 0; animation: sh-spark calc(760ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) both; }
+@keyframes sh-spark { 0%, 100% { transform: scale(0) rotate(0deg); opacity: 0; } 45% { transform: scale(1) rotate(22deg); opacity: 1; } }

@@ -10,41 +10,37 @@ struct StaffToolsView: View {
     let isManager: Bool
 
     var body: some View {
-        List {
-            Section {
-                NavigationLink { StaffReportsView() } label: {
-                    Label("Reports", systemImage: "flag.fill")
+        AppForm {
+            AppSection {
+                RowLink { StaffReportsView() } label: {
+                    SpaceSettingsRow(title: "Reports", symbol: "flag.fill", tint: Color(hex: 0xE5484D))
                 }
-                NavigationLink { StaffStrikeView() } label: {
-                    Label("Issue a strike", systemImage: "exclamationmark.triangle.fill")
+                RowLink { StaffStrikeView() } label: {
+                    SpaceSettingsRow(title: "Issue a strike", symbol: "exclamationmark.triangle.fill", tint: Color(hex: 0xE8890C))
                 }
-                NavigationLink { StaffBanView() } label: {
-                    Label("Platform bans", systemImage: "hand.raised.fill")
+                RowLink { StaffBanView() } label: {
+                    SpaceSettingsRow(title: "Platform bans", symbol: "hand.raised.fill", tint: Color(hex: 0xC62F6B))
                 }
-                NavigationLink { StaffAppealsView() } label: {
-                    Label("Ban appeals", systemImage: "envelope.open.fill")
+                RowLink { StaffAppealsView() } label: {
+                    SpaceSettingsRow(title: "Ban appeals", symbol: "envelope.open.fill", tint: Color(hex: 0x2F80ED))
                 }
             } header: {
                 Text("Moderation")
             }
-            .listRowBackground(Brand.surface)
 
             if isManager {
-                Section {
-                    NavigationLink { StaffTeamView() } label: {
-                        Label("Team", systemImage: "person.3.fill")
+                AppSection {
+                    RowLink { StaffTeamView() } label: {
+                        SpaceSettingsRow(title: "Team", symbol: "person.3.fill", tint: Color(hex: 0x4641D9))
                     }
-                    NavigationLink { StaffSuspendView() } label: {
-                        Label("Suspend a space", systemImage: "pause.circle.fill")
+                    RowLink { StaffSuspendView() } label: {
+                        SpaceSettingsRow(title: "Suspend a space", symbol: "pause.circle.fill", tint: Color(hex: 0x4E5058))
                     }
                 } header: {
                     Text("Management")
                 }
-                .listRowBackground(Brand.surface)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
         .navigationTitle("Disband Staff")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -111,7 +107,6 @@ private struct Notice: View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(ok ? Brand.online : Brand.dnd)
-            .listRowBackground(Color.clear)
     }
 }
 
@@ -161,14 +156,14 @@ struct StaffReportsView: View {
     @State private var note = ""
 
     var body: some View {
-        List {
+        AppForm {
             if let notice { Notice(text: notice.0, ok: notice.1) }
             if loading {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else if reports.isEmpty {
-                Text("No open reports.").foregroundStyle(Brand.textMuted).listRowBackground(Brand.surface)
+                Text("No open reports.").foregroundStyle(Brand.textMuted)
             }
-            ForEach(reports) { report in
+            AppSection { ForEach(reports) { report in
                 VStack(alignment: .leading, spacing: 6) {
                     Text([report.targetType, report.targetSurface, report.reason].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline.weight(.semibold))
@@ -191,25 +186,23 @@ struct StaffReportsView: View {
                     }
                     HStack {
                         Button("Dismiss") { Task { await resolve(report, action: "dismiss", decision: "Dismissed by staff.") } }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(AppButtonStyle(filled: false))
                         Button("Take action") { note = ""; acting = report }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(AppButtonStyle())
                             .tint(Brand.dnd)
                     }
                     .font(.footnote.weight(.semibold))
                     .padding(.top, 2)
                 }
                 .padding(.vertical, 4)
-                .listRowBackground(Brand.surface)
-            }
+            } }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Reports")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
-        .alert("Take action on this report", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } })) {
+        .dialog("Take action on this report", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } })) {
             TextField("What was done and why", text: $note)
             Button("Cancel", role: .cancel) { acting = nil }
             Button("Confirm", role: .destructive) {
@@ -271,19 +264,17 @@ struct StaffStrikeView: View {
     @State private var notice: (String, Bool)?
 
     var body: some View {
-        Form {
-            Section {
+        AppForm {
+            AppSection {
                 TextField("Username", text: $username)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Picker("Severity", selection: $severity) {
-                    Text("Minor (1)").tag(1); Text("Serious (2)").tag(2); Text("Severe (3)").tag(3)
-                }
+                ChoiceRow(title: "Severity", selection: $severity,
+                          options: [(1, "Minor (1)"), (2, "Serious (2)"), (3, "Severe (3)")])
                 TextField("Reason the person will read", text: $reason, axis: .vertical)
             } footer: {
                 Text("Strikes last 90 days and move the person's Account Standing.")
             }
-            .listRowBackground(Brand.surface)
-            Section("Also restrict") {
+            AppSection("Also restrict") {
                 ForEach(Self.restrictions, id: \.0) { id, label in
                     Toggle(label, isOn: Binding(
                         get: { restrict.contains(id) },
@@ -291,20 +282,26 @@ struct StaffStrikeView: View {
                     ))
                 }
                 if !restrict.isEmpty {
-                    Stepper("For \(restrictDays) \(restrictDays == 1 ? "day" : "days")", value: $restrictDays, in: 1...365)
+                    HStack(spacing: 8) {
+                        Text("For \(restrictDays) \(restrictDays == 1 ? "day" : "days")")
+                        Spacer(minLength: 8)
+                        Button { restrictDays = max(1, restrictDays - 1) } label: { Image(systemName: "minus") }
+                            .accessibilityLabel("Fewer days")
+                        Button { restrictDays = min(365, restrictDays + 1) } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("More days")
+                    }
+                    .buttonStyle(AppButtonStyle(filled: false))
+                    .buttonRepeatBehavior(.enabled)
                 }
             }
-            .listRowBackground(Brand.surface)
-            Section {
+            AppSection {
                 Button(busy ? "Issuing…" : "Issue strike", role: .destructive) { Task { await strike() } }
                     .disabled(busy || username.trimmingCharacters(in: .whitespaces).isEmpty
                               || reason.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .listRowBackground(Brand.surface)
             if let notice { Notice(text: notice.0, ok: notice.1) }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Issue a strike")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -357,8 +354,8 @@ struct StaffBanView: View {
     @State private var notice: (String, Bool)?
 
     var body: some View {
-        Form {
-            Section {
+        AppForm {
+            AppSection {
                 TextField("Username", text: $username)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Reason", text: $reason, axis: .vertical)
@@ -367,9 +364,8 @@ struct StaffBanView: View {
             } footer: {
                 Text("A banned account can't sign in to Disband anywhere. They can appeal.")
             }
-            .listRowBackground(Brand.surface)
             if let notice { Notice(text: notice.0, ok: notice.1) }
-            Section("Banned") {
+            AppSection("Banned") {
                 if bans.isEmpty { Text("No one is banned.").foregroundStyle(Brand.textMuted) }
                 ForEach(bans) { ban in
                     HStack {
@@ -379,20 +375,18 @@ struct StaffBanView: View {
                         }
                         Spacer()
                         Button("Unban") { Task { await unban(ban) } }
-                            .font(.footnote.weight(.semibold))
+                            .buttonStyle(AppButtonStyle(filled: false))
                             .disabled(busy)
                     }
                 }
             }
-            .listRowBackground(Brand.surface)
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Platform bans")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
-        .confirmationDialog("Ban @\(username.replacingOccurrences(of: "@", with: "")) from Disband?",
+        .dialog("Ban @\(username.replacingOccurrences(of: "@", with: "")) from Disband?",
                             isPresented: $confirmBan, titleVisibility: .visible) {
             Button("Ban", role: .destructive) { Task { await ban() } }
         }
@@ -454,30 +448,28 @@ struct StaffAppealsView: View {
     @State private var notice: (String, Bool)?
 
     var body: some View {
-        List {
+        AppForm {
             if let notice { Notice(text: notice.0, ok: notice.1) }
             if loading {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else if appeals.isEmpty {
-                Text("No appeals waiting.").foregroundStyle(Brand.textMuted).listRowBackground(Brand.surface)
+                Text("No appeals waiting.").foregroundStyle(Brand.textMuted)
             }
-            ForEach(appeals) { appeal in
+            AppSection { ForEach(appeals) { appeal in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(appeal.profile?.label ?? "Unknown").font(.subheadline.weight(.semibold))
                     Text(StaffReportsView.date(appeal.createdAt)).font(.caption).foregroundStyle(Brand.textMuted)
                     Text(appeal.reason ?? "").font(.footnote).foregroundStyle(Brand.textSecondary)
                     HStack {
-                        Button("Deny") { Task { await decide(appeal, approve: false) } }.buttonStyle(.bordered)
-                        Button("Lift the ban") { Task { await decide(appeal, approve: true) } }.buttonStyle(.borderedProminent)
+                        Button("Deny") { Task { await decide(appeal, approve: false) } }.buttonStyle(AppButtonStyle(filled: false))
+                        Button("Lift the ban") { Task { await decide(appeal, approve: true) } }.buttonStyle(AppButtonStyle())
                     }
                     .font(.footnote.weight(.semibold))
                 }
                 .padding(.vertical, 4)
-                .listRowBackground(Brand.surface)
-            }
+            } }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Ban appeals")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -532,23 +524,19 @@ struct StaffTeamView: View {
     private static let labels = ["owner": "Owner", "manager": "Manager", "staff": "Staff", "moderator": "Moderator"]
 
     var body: some View {
-        Form {
-            Section {
+        AppForm {
+            AppSection {
                 TextField("Username", text: $username)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Picker("Role", selection: $role) {
-                    if isOwner { Text("Manager").tag("manager") }
-                    Text("Staff").tag("staff")
-                    Text("Moderator").tag("moderator")
-                }
+                ChoiceRow(title: "Role", selection: $role,
+                          options: (isOwner ? [("manager", "Manager")] : []) + [("staff", "Staff"), ("moderator", "Moderator")])
                 Button("Grant") { Task { await grant() } }
                     .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty)
             } footer: {
                 Text(isOwner ? "Appoint managers, staff and moderators." : "Appoint staff and moderators. Only the owner appoints managers.")
             }
-            .listRowBackground(Brand.surface)
             if let notice { Notice(text: notice.0, ok: notice.1) }
-            Section("Team") {
+            AppSection("Team") {
                 ForEach(team) { member in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(member.displayName ?? member.username ?? "Unknown").font(.subheadline.weight(.semibold))
@@ -565,7 +553,7 @@ struct StaffTeamView: View {
                                     }
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Brand.elevated, in: Capsule())
+                                    .background(Brand.elevated, in: Squircle())
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(!removable)
@@ -575,10 +563,8 @@ struct StaffTeamView: View {
                     }
                 }
             }
-            .listRowBackground(Brand.surface)
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Team")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -628,30 +614,27 @@ struct StaffSuspendView: View {
     @State private var notice: (String, Bool)?
 
     var body: some View {
-        Form {
-            Section {
+        AppForm {
+            AppSection {
                 TextField("Space ID or invite link", text: $space)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Reason (required to suspend)", text: $reason, axis: .vertical)
             } footer: {
                 Text("A suspended space is read-only, hidden from Discover and closed to new members. To have Sentinel review everyone who spoke there, suspend it from the web.")
             }
-            .listRowBackground(Brand.surface)
-            Section {
+            AppSection {
                 Button("Suspend space", role: .destructive) { confirm = true }
                     .disabled(busy || space.trimmingCharacters(in: .whitespaces).isEmpty
                               || reason.trimmingCharacters(in: .whitespaces).isEmpty)
                 Button("Lift suspension") { Task { await suspend(false) } }
                     .disabled(busy || space.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .listRowBackground(Brand.surface)
             if let notice { Notice(text: notice.0, ok: notice.1) }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Suspend a space")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Suspend this space?", isPresented: $confirm, titleVisibility: .visible) {
+        .dialog("Suspend this space?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Suspend", role: .destructive) { Task { await suspend(true) } }
         } message: {
             Text("It becomes read-only and closed to new members.")

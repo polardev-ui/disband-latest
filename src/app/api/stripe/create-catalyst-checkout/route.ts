@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import type Stripe from "stripe";
 import { createCheckoutSession, getCatalystPriceId, getStripe } from "@/lib/stripe";
 import { getRouteUser } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { formatCents } from "@/lib/catalysts";
+import { playLinkFromRequest } from "@/lib/google-play-links";
 
 export async function GET() {
   try {
@@ -22,11 +24,20 @@ export async function POST(req: Request) {
     const user = await getRouteUser(req);
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const { server_id, quantity } = (await req.json()) as {
+    const body = (await req.json()) as {
       server_id?: unknown;
       quantity?: unknown;
+      from?: unknown;
+      platform?: unknown;
+      play_token?: unknown;
     };
-    if (typeof server_id !== "string" || !server_id) {
+    const { server_id, quantity, from } = body;
+    const fromApp = from === "app";
+    // The Android app links out through Google Play, with a token the
+    // purchase is reported to Google with (google-play-links.ts).
+    const play = fromApp ? playLinkFromRequest(body) : null;
+    if (play && "error" in play) return NextResponse.json({ error: play.error }, { status: 400 });
+    if (typeof server_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(server_id)) {
       return NextResponse.json({ error: "Pick a space." }, { status: 400 });
     }
     const qty = typeof quantity === "number" ? Math.floor(quantity) : NaN;
@@ -59,19 +70,37 @@ export async function POST(req: Request) {
     }
     const unitAmount = price.unit_amount ?? 0;
 
-    const session = await createCheckoutSession({
-      ui_mode: "elements",
+    const order = {
       mode: "payment",
       customer_email: user.email,
       allow_promotion_codes: true,
       line_items: [{ price: priceId, quantity: qty }],
-      return_url: `${origin}/app?catalysts=${server_id}`,
       metadata: {
         kind: "catalyst",
         user_id: user.id,
         server_id,
         quantity: String(qty),
+        ...play?.metadata,
       },
+      // A refund is reported to Google too, so the payment keeps the mark.
+      ...(play ? { payment_intent_data: { metadata: { kind: "catalyst", play_link: "1" } } } : {}),
+    } satisfies Stripe.Checkout.SessionCreateParams;
+
+    // The phone apps open a page Stripe hosts in the browser, which comes
+    // back to /shop/purchased to add the Catalysts and reopen the app.
+    if (fromApp) {
+      const session = await createCheckoutSession({
+        ...order,
+        success_url: `${origin}/shop/purchased?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/shop/purchased?cancelled=1`,
+      });
+      return NextResponse.json({ url: session.url, total: formatCents(unitAmount * qty) });
+    }
+
+    const session = await createCheckoutSession({
+      ...order,
+      ui_mode: "elements",
+      return_url: `${origin}/app?catalysts=${server_id}`,
     });
 
     return NextResponse.json({

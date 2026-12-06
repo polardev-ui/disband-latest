@@ -36,8 +36,8 @@ struct ServersTab: View {
                 ChannelListView(server: srv, onChanged: { await load() })
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
+                BarItem(placement: .topBarTrailing) {
+                    DrawerMenu {
                         Button { showJoin = true } label: { Label("Join with Invite", systemImage: "link") }
                         Button { showCreate = true } label: { Label("Create Server", systemImage: "plus") }
                         Button { showDiscover = true } label: { Label("Discover", systemImage: "safari") }
@@ -154,7 +154,7 @@ struct ChannelListView: View {
         .background(Brand.background)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
+            BarItem(placement: .principal) {
                 HStack(spacing: 4) {
                     Text(server.name)
                     if server.verified == true {
@@ -165,8 +165,8 @@ struct ChannelListView: View {
                 }
                 .font(.headline)
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+            BarItem(placement: .topBarTrailing) {
+                DrawerMenu {
                     Button { showInvite = true } label: { Label("Invite People", systemImage: "person.badge.plus") }
                     NavigationLink { ServerMembersView(server: server) } label: { Label("Members", systemImage: "person.2") }
                     if isOwner {
@@ -183,7 +183,7 @@ struct ChannelListView: View {
         }
         .sheet(isPresented: $showInvite) { InviteSheet(server: server) }
         .sheet(isPresented: $showSettings) { ServerSettingsSheet(server: server) { await onChanged() } }
-        .confirmationDialog("Leave \(server.name)?", isPresented: $showLeaveConfirm, titleVisibility: .visible) {
+        .dialog("Leave \(server.name)?", isPresented: $showLeaveConfirm, titleVisibility: .visible) {
             Button("Leave Server", role: .destructive) { leave() }
         }
         .task { await load() }

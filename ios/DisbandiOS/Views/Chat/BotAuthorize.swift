@@ -218,7 +218,7 @@ struct BotAuthorizeSheet: View {
             .padding(20)
         }
         .background(Brand.background)
-        .presentationDetents([.large])
+        .sheetDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Brand.background)
         .task { await load() }
@@ -249,7 +249,7 @@ struct BotAuthorizeSheet: View {
                     Text("You need to own a space, or have Manage Space in one, to add apps.")
                         .font(.system(size: 14)).foregroundStyle(Brand.textMuted)
                 } else {
-                    Menu {
+                    DrawerMenu {
                         ForEach(spaces) { space in
                             Button {
                                 spaceId = space.id

@@ -59,7 +59,7 @@ struct VoiceStageView: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 44)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(Color.black.opacity(0.55), in: Squircle())
             .frame(maxWidth: .infinity)
 
             glassButton(voice.speakerOn ? "speaker.wave.2.fill" : "iphone",
@@ -172,7 +172,7 @@ struct VoiceStageView: View {
 
         ZStack(alignment: .bottomLeading) {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(.ultraThinMaterial)
+                .fill(Color.black.opacity(0.55))
                 .overlay(
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .fill(Color(seed: tile.member.userId).opacity(0.18))
@@ -203,7 +203,7 @@ struct VoiceStageView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(.black.opacity(0.35), in: Capsule())
+            .background(.black.opacity(0.35), in: Squircle())
             .padding(10)
 
             // Someone can be present without a usable audio path. Show that
@@ -220,7 +220,7 @@ struct VoiceStageView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(.black.opacity(0.45), in: Capsule())
+                .background(.black.opacity(0.45), in: Squircle())
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -265,8 +265,8 @@ struct VoiceStageView: View {
             leaveButton
         }
         .padding(8)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .background(Color.black.opacity(0.55), in: Squircle())
+        .overlay(Squircle().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
     }
 
     /// On a stage, speakers get the mic and the audience gets a hand.
@@ -304,8 +304,8 @@ struct VoiceStageView: View {
             leaveButton
         }
         .padding(8)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .background(Color.black.opacity(0.55), in: Squircle())
+        .overlay(Squircle().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
     }
 
     private var leaveButton: some View {
@@ -317,7 +317,7 @@ struct VoiceStageView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 58)
-                .background(Brand.dnd, in: Capsule())
+                .background(Brand.dnd, in: Squircle())
         }
         .accessibilityLabel("Leave")
     }
@@ -345,7 +345,7 @@ struct VoiceStageView: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
+                .background(Color.black.opacity(0.55), in: Circle())
         }
         .accessibilityLabel(label)
     }

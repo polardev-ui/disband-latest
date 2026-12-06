@@ -4,7 +4,6 @@ import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Check, Moon, Pause, Play, Sun } from "lucide-react";
 import { CosmeticAvatar, CosmeticProfile } from "@/components/shop/CosmeticPreview";
-import { ShopModal } from "@/components/shop/ShopModal";
 import { CosmeticMotionContext } from "@/components/shop/AnimatedCosmetic";
 import { formatPrice, shopItem, decorationItems, skinItems } from "@/lib/shop";
 import "./gallery.css";
@@ -15,7 +14,6 @@ export default function ShopGalleryPage() {
   const [playing, setPlaying] = useState(true);
   const [light, setLight] = useState(false);
   const [name, setName] = useState("polar");
-  const [shopOpen, setShopOpen] = useState(false);
   const ringCollections = decorationItems().map((item) => ({
     id: item.id,
     name: item.name,
@@ -89,7 +87,7 @@ export default function ShopGalleryPage() {
             <h2>{collection.name}</h2>
             <p className="studio-tagline">{collection.line}</p>
             {collection.description !== collection.line && <p className="studio-description">{collection.description}</p>}
-            <div className="studio-purchase"><button type="button" className="studio-primary" onClick={() => setShopOpen(true)}>Open shop <ArrowUpRight size={17} /></button><span>{formatPrice(item.priceCents)}<small>One-time purchase</small></span></div>
+            <div className="studio-purchase"><Link href={`/app?shop=${category}`} className="studio-primary">Open shop <ArrowUpRight size={17} /></Link><span>{formatPrice(item.priceCents)}<small>One-time purchase</small></span></div>
           </div>
 
           <div className="studio-in-context">
@@ -108,6 +106,5 @@ export default function ShopGalleryPage() {
       </div>
       <footer className="studio-footer"><span>Make yourself at home.</span><span>DISBAND SHOP</span></footer>
     </div>
-    {shopOpen && <ShopModal open={shopOpen} onClose={() => setShopOpen(false)} self={self} initialCategory={category} />}
   </main></CosmeticMotionContext.Provider>;
 }

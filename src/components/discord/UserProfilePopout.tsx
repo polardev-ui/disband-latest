@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { AuthorizeAppButton } from "@/components/ui/AuthorizeAppButton";
 import { OverflowMenu } from "@/components/modals/UserProfileModal";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -22,7 +23,7 @@ import { IconClose, IconEdit, IconUserPlus } from "@/components/icons";
 import { displayName } from "@/lib/utils";
 import { NAME_FONT_CLASS, type NameFontId } from "@/lib/nameFonts";
 import { safeImageUrl } from "@/lib/safe-url";
-import { getAccentBackground, getProfileCardTheme, usesCustomAccent } from "@/lib/profileColor";
+import { getAccentBackground, getProfileCardTheme, nameColorStyle, usesCustomAccent } from "@/lib/profileColor";
 import { activeStatusNote, listeningFor, presenceStatusFor } from "@/lib/presence";
 import { OVERLAY_Z } from "@/lib/overlay";
 import { ArtPanel, ProfileOverlay, SkinFloor, usesRoomAbove } from "@/components/shop/ProfileOverlay";
@@ -284,6 +285,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
               so only the top half could be clicked. */}
           <button
             type="button"
+            data-deco-hover
             onClick={onOpenFullProfile}
             aria-label={t("View full profile")}
             className={`group/avatar absolute left-4 z-20 rounded-full p-1.5 ${theme ? "" : "bg-bg-floating"}`}
@@ -317,7 +319,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
             <div className="flex items-center gap-1">
               <h2
                 className={`min-w-0 truncate text-[22px] font-bold leading-7 text-header-primary ${NAME_FONT_CLASS[(p.name_font as NameFontId) ?? "default"] ?? ""}`}
-                style={p.name_color ? (p.name_color_2 ? { backgroundImage: `linear-gradient(135deg, ${p.name_color}, ${p.name_color_2})`, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" } : { color: p.name_color }) : undefined}
+                style={nameColorStyle(p)}
               >
                 {displayName(p)}
               </h2>
@@ -329,7 +331,7 @@ export function UserProfilePopout(props: UserProfilePopoutProps) {
             </div>
             <p className="text-[14px] leading-[18px] text-header-primary">
               {p.username ?? ""}
-              {p.pronouns?.trim() && <span className="text-header-secondary"> • {p.pronouns.trim()}</span>}
+              {shownPronouns(p.pronouns) && <span className="text-header-secondary"> • {shownPronouns(p.pronouns)}</span>}
             </p>
             {badgeCount > HEADER_BADGE_LIMIT && (
               <UserBadges userId={p.id} plan={isSelf ? plan : undefined} size={22} variant="full" className="mt-2" />

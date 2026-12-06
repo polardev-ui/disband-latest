@@ -50,7 +50,12 @@ class MessagingService : FirebaseMessagingService() {
         val title = data["title"] ?: "Disband"
         val body = data["body"] ?: data["message"] ?: data["content"] ?: "New message"
         // Do Not Disturb: still delivered, but silently, so nothing is missed.
-        showMessageNotification(title, body, source, quiet = data["quiet"] == "1")
+        val quiet = data["quiet"] == "1"
+        // With the app open, our own card drops in instead, and the system's
+        // list keeps a silent copy.
+        val inApp = !quiet && MessageBanners.onScreen
+        if (inApp) MessageBanners.show(this, title, body, source)
+        showMessageNotification(title, body, source, quiet = quiet || inApp)
     }
 
     override fun onNewToken(token: String) {
@@ -152,9 +157,9 @@ class MessagingService : FirebaseMessagingService() {
                 setSound(pop, audio)
             },
         )
-        // While you're on Do Not Disturb: listed, never heard.
+        // On Do Not Disturb, or already shown in the app: listed, never heard.
         manager.createNotificationChannel(
-            NotificationChannel(QUIET_CHANNEL_ID, "Messages while on Do Not Disturb", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(QUIET_CHANNEL_ID, "Silent messages", NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
                 enableVibration(false)
             },

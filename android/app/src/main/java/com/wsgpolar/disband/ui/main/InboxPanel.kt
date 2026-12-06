@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Search
@@ -169,7 +170,7 @@ fun InboxPanel(
                 Box(
                     Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
+                        .clip(Squircle)
                         .background(palette.elevated)
                         .clickable(onClickLabel = "New message", onClick = onCompose),
                     contentAlignment = Alignment.Center,
@@ -198,7 +199,7 @@ fun InboxPanel(
                     Box(
                         Modifier
                             .height(32.dp)
-                            .clip(CircleShape)
+                            .clip(Squircle)
                             .background(fill)
                             .selectable(selected = selected,
                                 role = androidx.compose.ui.semantics.Role.Tab,
@@ -228,7 +229,7 @@ fun InboxPanel(
             item(key = "error") {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(loadError, color = palette.textMuted, fontSize = 13.sp)
-                    androidx.compose.material3.TextButton(onClick = onRetry) { Text("Try again", color = palette.accent) }
+                    com.wsgpolar.disband.ui.components.TextButton(onClick = onRetry) { Text("Try again", color = palette.accent) }
                 }
             }
         }
@@ -252,7 +253,7 @@ fun InboxPanel(
                         Spacer(Modifier.height(4.dp))
                         Box(
                             Modifier
-                                .clip(CircleShape)
+                                .clip(Squircle)
                                 .background(palette.accent)
                                 .clickable(
                                     role = androidx.compose.ui.semantics.Role.Button,

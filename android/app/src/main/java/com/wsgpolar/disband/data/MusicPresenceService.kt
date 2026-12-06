@@ -52,6 +52,10 @@ class MusicPresenceService(
     private val _current = MutableStateFlow<Listening?>(null)
     val current: StateFlow<Listening?> = _current.asStateFlow()
 
+    private val _limited = MutableStateFlow(false)
+    /** Linked, but Spotify refuses to say what this account is playing. */
+    val limited: StateFlow<Boolean> = _limited.asStateFlow()
+
     private var loop: Job? = null
     private var lastPublished: Listening? = null
     private var userId: String? = null
@@ -95,7 +99,11 @@ class MusicPresenceService(
 
     /** One poll. Returns how long to wait before the next one, in seconds. */
     private suspend fun tick(): Long {
-        val result = fetchNowPlaying() ?: return 15 // network or Spotify trouble
+        val result = fetchNowPlaying() ?: run {
+            if (!_limited.value) return 15 // network or Spotify trouble
+            _connected.value = true
+            return 300
+        }
         _connected.value = result.connected == true
         // Nothing linked: ask rarely. A connection made on another device
         // still shows up within a few minutes, or straight away from Settings.
@@ -149,6 +157,7 @@ class MusicPresenceService(
             val res = ApiHttp.client.post("${AppConfig.WEB_APP_URL}/api/music/spotify/now-playing") {
                 header("Authorization", "Bearer $token")
             }
+            _limited.value = res.status.value == 403
             if (!res.status.isSuccess()) return null
             ApiHttp.json.decodeFromString(NowPlaying.serializer(), res.bodyAsText())
         }.getOrNull()

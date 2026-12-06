@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.calls
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -305,7 +306,7 @@ private fun RoundControl(
             onClick = onClick,
             modifier = Modifier
                 .size(if (big) 64.dp else 52.dp)
-                .clip(CircleShape)
+                .clip(Squircle)
                 .background(color),
         ) {
             icon()

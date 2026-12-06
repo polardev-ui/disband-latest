@@ -28,6 +28,12 @@ class NotesService(private val scope: CoroutineScope) {
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private var hasLoadedOnce = false
+    /**
+     * How far back the paged history reaches. Kept apart from [notes], which
+     * also holds older notes that were pinned or found by searching.
+     */
+    private var oldestPaged: String? = null
+    private var loadingMore = false
     private var watchJob: Job? = null
     private var changeJob: Job? = null
     private var userId: String? = null
@@ -37,6 +43,9 @@ class NotesService(private val scope: CoroutineScope) {
         stop()
         this.userId = userId
         hasLoadedOnce = false
+        oldestPaged = null
+        _hasMore.value = false
+        _error.value = null
         _notes.value = emptyList()
         if (userId == null) {
             _loading.value = false
@@ -75,8 +84,11 @@ class NotesService(private val scope: CoroutineScope) {
         try {
             val rows = Database.fetchNotes(uid, limit = 50)
             _notes.value = rows
+            oldestPaged = rows.lastOrNull()?.createdAt
             _hasMore.value = rows.size == 50
             hasLoadedOnce = true
+            // Pinned notes sit at the top whatever their age.
+            if (rows.size == 50) runCatching { merge(Database.pinnedNotes(uid)) }
         } catch (e: Exception) {
             _error.value = friendlyMessage(e)
         } finally {
@@ -84,18 +96,51 @@ class NotesService(private val scope: CoroutineScope) {
         }
     }
 
-    suspend fun loadMore() {
+    /** Adds notes fetched outside the paged history, keeping newest first. */
+    private fun merge(rows: List<Note>) {
+        val known = _notes.value.map { it.id }.toSet()
+        val new = rows.filter { it.id !in known }
+        if (new.isNotEmpty()) _notes.value = (_notes.value + new).sortedByDescending { it.createdAt.orEmpty() }
+    }
+
+    /**
+     * Looks through every note, not just the ones loaded so far. Matches join
+     * [notes], so the screen only has to filter that.
+     */
+    suspend fun search(query: String) {
         val uid = userId ?: return
         if (!_hasMore.value) return
-        val oldest = _notes.value.lastOrNull()?.createdAt ?: return
+        val rows = try {
+            Database.searchNotes(uid, query)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (userId == uid) merge(rows)
+    }
+
+    suspend fun loadMore() {
+        val uid = userId ?: return
+        if (!_hasMore.value || loadingMore) return
+        val oldest = oldestPaged ?: return
+        loadingMore = true
         try {
             val rows = Database.fetchNotes(uid, limit = 50, before = oldest)
-            val known = _notes.value.map { it.id }.toSet()
-            _notes.value = _notes.value + rows.filter { it.id !in known }
+            merge(rows)
+            oldestPaged = rows.lastOrNull()?.createdAt ?: oldest
             _hasMore.value = rows.size == 50
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             _error.value = friendlyMessage(e)
+        } finally {
+            loadingMore = false
         }
+    }
+
+    fun report(message: String?) {
+        _error.value = message
     }
 
     /** True when the note was saved. */
@@ -103,6 +148,7 @@ class NotesService(private val scope: CoroutineScope) {
         val uid = userId ?: return false
         val trimmed = content.trim()
         if (trimmed.isEmpty() && attachment == null) return false
+        _error.value = null
         return try {
             val note = Database.insertNote(uid, trimmed, attachment) ?: return false
             if (_notes.value.none { it.id == note.id }) {
@@ -117,17 +163,21 @@ class NotesService(private val scope: CoroutineScope) {
         }
     }
 
-    suspend fun edit(note: Note, content: String) {
+    /** Null once saved, otherwise what went wrong. */
+    suspend fun edit(note: Note, content: String): String? {
         val trimmed = content.trim()
-        if (trimmed.isEmpty() && note.attachmentUrl == null) return
+        if (trimmed.isEmpty() && note.attachmentUrl == null) return "A note can't be empty."
         val stamp = TimeFormat.nowStamp()
-        try {
+        return try {
             Database.updateNoteContent(note.id, trimmed, stamp)
             _notes.value = _notes.value.map {
                 if (it.id == note.id) it.copy(content = trimmed, editedAt = stamp) else it
             }
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            _error.value = friendlyMessage(e)
+            friendlyMessage(e)
         }
     }
 

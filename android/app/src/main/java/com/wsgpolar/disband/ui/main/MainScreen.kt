@@ -1,5 +1,8 @@
 package com.wsgpolar.disband.ui.main
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import android.Manifest
 import android.content.Context
@@ -449,6 +452,11 @@ fun MainScreen(
                                         name = member.name,
                                         avatarUrl = member.profile?.avatarUrl,
                                         speaking = member.userId in voiceSpeaking,
+                                        muted = member.muted,
+                                        deafened = member.deafened,
+                                        camera = "camera" in member.sfuTracks,
+                                        sharing = "screen" in member.sfuTracks,
+                                        profile = member.profile,
                                         onStage = channel.isStage != true || member.stageSpeaker,
                                     )
                                 }
@@ -524,10 +532,10 @@ fun MainScreen(
                                     if (waiting) "Opening conversation…" else "This conversation couldn't be opened.",
                                     color = palette.textSecondary,
                                 )
-                                if (!waiting) androidx.compose.material3.TextButton(onClick = { retryVersion++ }) {
+                                if (!waiting) com.wsgpolar.disband.ui.components.TextButton(onClick = { retryVersion++ }) {
                                     androidx.compose.material3.Text("Try again")
                                 }
-                                androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text("Back") }
+                                com.wsgpolar.disband.ui.components.TextButton(onClick = close) { androidx.compose.material3.Text("Back") }
                             }
                         }
                     }
@@ -536,12 +544,23 @@ fun MainScreen(
             } else Box(Modifier.fillMaxSize())
         }
 
-        // The dock sits above the shell but below an open chat, and slides away
         // Offline indicator, overlaid at the very top of the shell.
         com.wsgpolar.disband.core.OfflineBanner(Modifier.align(Alignment.TopCenter).statusBarsPadding())
 
-        // whenever a conversation takes the screen or the keyboard appears. It
-        // floats: a ~6dp inset above the navigation bar, not edge-attached.
+        // Rows fade out behind the dock instead of showing above and below it.
+        AnimatedVisibility(
+            visible = shellChrome.dockVisible, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().height(com.wsgpolar.disband.core.dockClearance() + 12.dp)
+                    .background(Brush.verticalGradient(0f to palette.background.copy(alpha = 0f), 0.6f to palette.background)),
+            )
+        }
+
+        // The dock sits above the shell but below an open chat, and slides away
+        // whenever a conversation takes the screen. It floats: a small inset
+        // above the navigation bar, not edge-attached.
         AnimatedVisibility(
             visible = shellChrome.dockVisible,
             enter = slideInVertically { it } + fadeIn(),
@@ -597,6 +616,7 @@ fun MainScreen(
         com.wsgpolar.disband.ui.calls.GroupCallOverlay(app, open = groupCallOpen, onOpenChange = { groupCallOpen = it })
         CallOverlay(app, shellChrome = shellChrome)
         com.wsgpolar.disband.ui.calls.GroupRingBanner(app, Modifier.align(Alignment.TopCenter))
+        MessageBannerHost(onOpen = ::openNotificationSource, modifier = Modifier.align(Alignment.TopCenter))
     }
 
     // The rail's + and Explore, and an invite link that opened the app.

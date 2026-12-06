@@ -7,7 +7,8 @@ import Supabase
  loose in join order, so folders made on the desktop never showed here.
  Layout follows the web's `computeRailLayout`: loose spaces first by their
  saved position, then each folder (by position) with its spaces.
- Read-only here: folders are still made and arranged on the desktop.
+ Spaces can be moved here too (`move`), in and out of folders; folders
+ themselves are still made on the desktop.
  */
 enum ServerFolders {
     struct Folder: Decodable, Hashable, Sendable {
@@ -71,5 +72,73 @@ enum ServerFolders {
             return members.isEmpty ? nil : (folder, members)
         }
         return Layout(top: top, folders: grouped.map { (folder: $0.0, servers: $0.1) })
+    }
+
+    // MARK: - Moving a space
+
+    enum Drop: Hashable {
+        case space(String, before: Bool)
+        /// The end of a folder.
+        case folder(String)
+        /// The end of the loose spaces.
+        case topEnd
+    }
+
+    /// The new slots after dropping a space: the web's `resolveServerDrop`.
+    /// Nil when that leaves everything where it was.
+    static func move(_ id: String, to drop: Drop, in layout: Layout) -> [Slot]? {
+        let top = layout.top.map(\.id)
+        let members = Dictionary(uniqueKeysWithValues: layout.folders.map { ($0.folder.id, $0.servers.map(\.id)) })
+        func folder(of id: String) -> String? { members.first { $0.value.contains(id) }?.key }
+        func ids(_ folder: String?) -> [String] { folder.map { members[$0] ?? [] } ?? top }
+
+        let source = folder(of: id)
+        let target: String?
+        var list: [String]
+        switch drop {
+        case .space(let other, let before):
+            guard other != id else { return nil }
+            target = folder(of: other)
+            list = ids(target).filter { $0 != id }
+            let index = list.firstIndex(of: other) ?? list.endIndex
+            list.insert(id, at: before ? index : min(index + 1, list.endIndex))
+        case .folder(let folder):
+            target = folder
+            list = ids(folder).filter { $0 != id } + [id]
+        case .topEnd:
+            target = nil
+            list = top.filter { $0 != id } + [id]
+        }
+        if source == target, list == ids(source) { return nil }
+
+        func slots(_ ids: [String], _ folder: String?) -> [Slot] {
+            ids.enumerated().map { Slot(serverId: $1, position: $0, folderId: folder) }
+        }
+        return slots(list, target) + (source == target ? [] : slots(ids(source).filter { $0 != id }, source))
+    }
+
+    static func save(_ slots: [Slot], userId: String) async throws {
+        struct Row: Encodable {
+            let userId: String
+            let slot: Slot
+            let updatedAt: String
+
+            enum CodingKeys: String, CodingKey {
+                case userId = "user_id", serverId = "server_id", position, folderId = "folder_id", updatedAt = "updated_at"
+            }
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(userId, forKey: .userId)
+                try c.encode(slot.serverId, forKey: .serverId)
+                try c.encode(slot.position ?? 0, forKey: .position)
+                try c.encode(slot.folderId, forKey: .folderId)  // null takes it out of its folder
+                try c.encode(updatedAt, forKey: .updatedAt)
+            }
+        }
+        let now = ISO8601DateFormatter().string(from: Date())
+        try await SupabaseManager.client.from("server_list_state")
+            .upsert(slots.map { Row(userId: userId, slot: $0, updatedAt: now) }, onConflict: "user_id,server_id")
+            .execute()
     }
 }

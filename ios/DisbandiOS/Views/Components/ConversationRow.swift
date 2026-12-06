@@ -74,7 +74,7 @@ struct ConversationRow: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Capsule().fill(Brand.danger))
+                            .background(Squircle().fill(Brand.danger))
                             .contentTransition(.numericText())
                             .transition(.scale.combined(with: .opacity))
                     }

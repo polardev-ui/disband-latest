@@ -46,6 +46,7 @@ class PresenceService(private val scope: CoroutineScope) {
     private var channel: RealtimeChannel? = null
     private var ownUserId: String? = null
     private var trackJob: kotlinx.coroutines.Job? = null
+    private var teardown: kotlinx.coroutines.Job? = null
 
     /** Live clients by presence ref. One person can have several (web + phone). */
     private val sessions = mutableMapOf<String, Pair<String, UserStatus>>()
@@ -81,34 +82,44 @@ class PresenceService(private val scope: CoroutineScope) {
     }
 
     fun start(userId: String?, status: UserStatus) {
+        // Already running for them: only the status may have changed.
+        if (userId != null && userId == ownUserId && trackJob?.isActive == true) {
+            if (status != ownStatus) update(status)
+            return
+        }
         stop()
         if (userId == null) return
         ownUserId = userId
         ownStatus = status
-        val channel = client.channel("presence:global") { presence { } }
-        this.channel = channel
-
+        val previous = teardown
         trackJob = scope.launch {
-            channel.presenceChangeFlow().collect { action ->
-                // One bad entry used to throw out of collect and freeze the
-                // roster, so every friend read as offline from then on.
-                for (presence in action.leaves.values) sessions.remove(presence.presenceRef)
-                for (presence in action.joins.values) {
-                    entryOf(presence.state)?.let { sessions[presence.presenceRef] = it }
+            // The old channel has the same name, and leaving it closes whichever
+            // one is open under that name. Done in the wrong order, the new one
+            // died at birth and everybody read as offline.
+            previous?.join()
+            val channel = client.channel("presence:global") { presence { } }
+            this@PresenceService.channel = channel
+            launch {
+                channel.presenceChangeFlow().collect { action ->
+                    // One bad entry used to throw out of collect and freeze the
+                    // roster, so every friend read as offline from then on.
+                    for (presence in action.leaves.values) sessions.remove(presence.presenceRef)
+                    for (presence in action.joins.values) {
+                        entryOf(presence.state)?.let { sessions[presence.presenceRef] = it }
+                    }
+                    publish()
                 }
-                publish()
             }
-        }
-
-        scope.launch {
-            try {
-                channel.subscribe()
-                try {
-                    channel.track(PresencePayload(userId = userId, status = status, listening = ownListening))
-                } catch (_: Exception) {
+            launch {
+                // Announced again after every reconnect: the server forgets you
+                // the moment the connection drops.
+                channel.status.collect { state ->
+                    if (state != RealtimeChannel.Status.SUBSCRIBED) return@collect
+                    val mine = ownStatus ?: return@collect
+                    runCatching { channel.track(PresencePayload(userId = userId, status = mine, listening = ownListening)) }
                 }
-            } catch (_: Exception) {
             }
+            runCatching { channel.subscribe() }
         }
     }
 
@@ -145,11 +156,10 @@ class PresenceService(private val scope: CoroutineScope) {
         trackJob = null
         val ch = channel
         channel = null
-        scope.launch {
-            try {
-                ch?.untrack()
-                ch?.leave()
-            } catch (_: Exception) {
+        if (ch != null) {
+            teardown = scope.launch {
+                runCatching { ch.untrack() }
+                runCatching { ch.leave() }
             }
         }
         sessions.clear()

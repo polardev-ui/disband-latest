@@ -19,13 +19,14 @@ import {
 import { extractPreviewUrls, removeUrlsFromText } from "@/lib/link-preview";
 import { areLinkPreviewsEnabled } from "@/lib/user-settings";
 import { isEmojiOnlyMessage, emojiOnlySizeClass } from "@/lib/emoji";
-import { getUsernameStyle } from "@/lib/profileColor";
+import { getUsernameStyle, nameColorStyle } from "@/lib/profileColor";
 import { NAME_FONT_CLASS, type NameFontId } from "@/lib/nameFonts";
 import { RoleIcon } from "@/components/ui/RoleIcon";
 import { summarizeReactions, toReplyAuthor, type ReactionSummary } from "@/lib/messages";
 import { useProfiles } from "@/lib/profile-store";
 import { Avatar } from "@/components/ui/Avatar";
 import { IconVerified } from "@/components/icons";
+import { DisbandMark } from "@/components/ui/Logo";
 import { BotTag } from "@/components/ui/BotTag";
 import { GuildTag } from "@/components/ui/GuildTag";
 import { PlatformBadge } from "@/components/ui/PlatformBadge";
@@ -631,19 +632,8 @@ function ChatMessageImpl({
       : author
         ? getUsernameStyle(author)
         : undefined;
-  const nameStart = author?.name_color || (author?.name_color_2 ? "#ffffff" : null);
-  const nameStyle =
-    nameStart && !webhook
-      ? author?.name_color_2
-        ? {
-            ...(baseNameStyle ?? {}),
-            backgroundImage: `linear-gradient(${author?.name_gradient_dir || "135deg"}, ${nameStart}, ${author.name_color_2})`,
-            WebkitBackgroundClip: "text",
-            backgroundClip: "text",
-            color: "transparent",
-          }
-        : { ...(baseNameStyle ?? {}), color: nameStart }
-      : baseNameStyle;
+  const ownNameColor = webhook ? undefined : nameColorStyle(author);
+  const nameStyle = ownNameColor ? { ...(baseNameStyle ?? {}), ...ownNameColor } : baseNameStyle;
   const nameFontClass = !webhook ? NAME_FONT_CLASS[(author?.name_font as NameFontId) ?? "default"] ?? "" : "";
   const canOpenProfile = !!shownAuthor && !!onAuthorClick && !webhook;
   const body = normalizeMessageContent(message.content);
@@ -853,7 +843,7 @@ function ChatMessageImpl({
         {!compact && (
           <>
             <span aria-hidden className="absolute left-4 top-1 flex h-10 w-10 items-center justify-center rounded-xl bg-brand">
-              <span className="official-mark h-7 w-7 bg-white" />
+              <DisbandMark className="h-7 w-7 text-white" />
             </span>
             <h3 className="flex min-h-[22px] items-center gap-x-1 leading-[22px]">
               <span className="text-[16px] font-medium text-header-primary">Disband</span>
@@ -875,7 +865,7 @@ function ChatMessageImpl({
               )}
             </div>
             {/* Sized from the card, so it is whole at any width; a phone's narrow card leaves the room to the words. */}
-            <span aria-hidden className="official-mark pointer-events-none aspect-square w-[clamp(44px,15cqw,76px)] shrink-0 bg-brand opacity-25 @max-[300px]:hidden" />
+            <DisbandMark className="pointer-events-none aspect-square w-[clamp(44px,15cqw,76px)] shrink-0 text-brand opacity-25 @max-[300px]:hidden" />
           </div>
         </div>
         {attachment}

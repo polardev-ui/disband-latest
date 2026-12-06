@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { useEffect, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { Avatar } from "@/components/ui/Avatar";
@@ -91,6 +92,7 @@ export function DmProfileRail({ friend, onOpenFullProfile }: DmProfileRailProps)
           </div>
           <button
             type="button"
+            data-deco-hover
             onClick={onOpenFullProfile}
             aria-label={t("View full profile")}
             className={`group/avatar absolute left-4 top-[76px] z-10 rounded-full p-1.5 ${theme ? "" : "bg-bg-secondary-alt"}`}
@@ -121,7 +123,7 @@ export function DmProfileRail({ friend, onOpenFullProfile }: DmProfileRailProps)
           </div>
           <p className="text-[14px] leading-[18px] text-header-primary">
             {friend.username ?? ""}
-            {friend.pronouns?.trim() && <span className="text-header-secondary"> • {friend.pronouns.trim()}</span>}
+            {shownPronouns(friend.pronouns) && <span className="text-header-secondary"> • {shownPronouns(friend.pronouns)}</span>}
           </p>
           {badgeCount > HEADER_BADGE_LIMIT && (
             <UserBadges userId={friend.id} size={22} variant="full" className="mt-2" />

@@ -13,19 +13,44 @@ export interface RoleGradientFields {
   gradient_animated?: boolean;
 }
 
+/**
+ * Both ends of a gradient role, as checked #rrggbb colours, or null. Role
+ * colours go into a CSS `background-image`, and anyone with Manage Roles
+ * could save any text there (`red, red), url(https://…` would make every
+ * viewer load that address), so only real hex colours are used.
+ */
+function roleGradientEnds(role: RoleGradientFields | null | undefined): [string, string] | null {
+  const from = nameHex(role?.color);
+  const to = nameHex(role?.gradient_to?.trim());
+  return from && to ? [from, to] : null;
+}
+
 export function roleGradientTextStyle(role: RoleGradientFields | null | undefined): CSSProperties | undefined {
-  if (!role?.gradient_to?.trim()) return undefined;
+  const ends = roleGradientEnds(role);
+  if (!ends) return undefined;
   return {
-    backgroundImage: `linear-gradient(90deg, ${role.color}, ${role.gradient_to.trim()})`,
-    backgroundSize: role.gradient_animated ? "200% 100%" : undefined,
+    backgroundImage: `linear-gradient(90deg, ${ends[0]}, ${ends[1]})`,
+    backgroundSize: role?.gradient_animated ? "200% 100%" : undefined,
     WebkitBackgroundClip: "text",
     backgroundClip: "text",
     color: "transparent",
   };
 }
 
+/** The tinted background of a role chip: the role's gradient or colour, faint. */
+export function roleChipStyle(role: RoleGradientFields | null | undefined): CSSProperties {
+  const ends = roleGradientEnds(role);
+  if (ends) {
+    return {
+      backgroundImage: `linear-gradient(90deg, ${ends[0]}24, ${ends[1]}24)`,
+      backgroundSize: role?.gradient_animated ? "200% 100%" : undefined,
+    };
+  }
+  return { backgroundColor: `${nameHex(role?.color) ?? DEFAULT_ACCENT}1c` };
+}
+
 export function roleIsGradientAnimated(role: RoleGradientFields | null | undefined): boolean {
-  return !!role?.gradient_to?.trim() && !!role.gradient_animated;
+  return !!roleGradientEnds(role) && !!role?.gradient_animated;
 }
 
 export function normalizeHex(color: string): string {
@@ -46,6 +71,42 @@ export function sanitizeHex(color: string | null | undefined, fallback = DEFAULT
   if (!color) return fallback;
   const n = normalizeHex(color);
   return HEX_COLOR.test(n) ? n : fallback;
+}
+
+export interface NameColorFields {
+  name_color?: string | null;
+  name_color_2?: string | null;
+  name_gradient_dir?: string | null;
+}
+
+/** The directions Settings offers for a gradient name. */
+export const NAME_GRADIENT_DIRS = ["0deg", "45deg", "90deg", "135deg", "180deg", "225deg", "270deg", "315deg"] as const;
+
+function nameHex(color: string | null | undefined): string | null {
+  if (!color) return null;
+  const n = normalizeHex(color);
+  return HEX_COLOR.test(n) ? n : null;
+}
+
+/**
+ * The colour or gradient someone gave their display name, for a `style`.
+ * Anyone can set one, and the values go into CSS, so only real hex colours
+ * and the offered directions are used: anything else (say a gradient with a
+ * `url()` slipped in, which would make every viewer load it) is dropped.
+ */
+export function nameColorStyle(profile: NameColorFields | null | undefined): CSSProperties | undefined {
+  const end = nameHex(profile?.name_color_2);
+  const start = nameHex(profile?.name_color) ?? (end ? "#ffffff" : null);
+  if (!start) return undefined;
+  if (!end) return { color: start };
+  const dir = profile?.name_gradient_dir;
+  const angle = dir && (NAME_GRADIENT_DIRS as readonly string[]).includes(dir) ? dir : "135deg";
+  return {
+    backgroundImage: `linear-gradient(${angle}, ${start}, ${end})`,
+    WebkitBackgroundClip: "text",
+    backgroundClip: "text",
+    color: "transparent",
+  };
 }
 
 export function isProfileGradient(profile: ProfileAccentFields): boolean {

@@ -9,9 +9,7 @@ struct AvatarView: View {
     /// Optional gradient ring drawn around the avatar (e.g. a profile's accent gradient).
     var ringColors: [Color]? = nil
     var ringWidth: CGFloat = 0
-    /// An equipped avatar decoration (shop item id). Its art is exported from
-    /// the web at twice the photo's size, centred on it, so it can reach past
-    /// the photo on every side the way it does on desktop.
+    /// An equipped avatar decoration (shop item id).
     var decoration: String? = nil
 
     var body: some View {
@@ -27,11 +25,8 @@ struct AvatarView: View {
                     }
                 }
                 .overlay {
-                    if let art = decorationURL {
-                        RemoteImage(url: art, contentMode: .fit) { Color.clear }
-                            .frame(width: size * 2, height: size * 2)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                    if let decoration, !decoration.isEmpty {
+                        AvatarDecoration(item: decoration, avatarSize: size).id(decoration)
                     }
                 }
             if let status {
@@ -42,11 +37,6 @@ struct AvatarView: View {
                     .offset(x: size * 0.02, y: size * 0.02)
             }
         }
-    }
-
-    private var decorationURL: String? {
-        guard let decoration, !decoration.isEmpty else { return nil }
-        return AppConfig.webAppURL.appendingPathComponent("decorations/\(decoration).png").absoluteString
     }
 
     @ViewBuilder private var avatar: some View {
@@ -67,6 +57,38 @@ struct AvatarView: View {
 
     /// Two characters, as the web draws them (`initials()` in `utils.ts`).
     private var initials: String { Profile.initials(of: name) }
+}
+
+/// An avatar decoration over its photo, in art exported from the web and
+/// centred on the photo, so it reaches past it on every side as on desktop.
+/// Profile-sized avatars play a film of the decoration's hover performance,
+/// where it has one; everywhere else it's a still.
+private struct AvatarDecoration: View {
+    let item: String
+    let avatarSize: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var filmReady = false
+
+    private var playsFilm: Bool { avatarSize >= 80 && !reduceMotion }
+
+    var body: some View {
+        ZStack {
+            RemoteImage(url: art("png"), contentMode: .fit) { Color.clear }
+                .frame(width: avatarSize * 2, height: avatarSize * 2)
+                .opacity(playsFilm && filmReady ? 0 : 1)
+            if playsFilm {
+                // Pieces swing out further than the still reaches, so it's a wider picture.
+                StickerImage(url: art("webp")) { filmReady = true }
+                    .frame(width: avatarSize * 8 / 3, height: avatarSize * 8 / 3)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func art(_ kind: String) -> String {
+        AppConfig.webAppURL.appendingPathComponent("decorations/\(item).\(kind)").absoluteString
+    }
 }
 
 /// Generic loading / empty / error placeholder.
@@ -116,7 +138,7 @@ struct StateView: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 18)
                         .frame(height: 40)
-                        .background(Brand.elevated, in: .capsule)
+                        .background(Brand.elevated, in: Squircle())
                         .foregroundStyle(Brand.textPrimary)
                     }
                     .buttonStyle(.plain)

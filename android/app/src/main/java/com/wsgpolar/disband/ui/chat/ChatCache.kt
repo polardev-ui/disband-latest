@@ -21,6 +21,7 @@ import java.security.MessageDigest
  */
 object ChatCache {
     private const val KEEP = 50
+    private const val FOLDER = "chat-cache-2"
     private const val MEMORY_CONVERSATIONS = 40
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -34,7 +35,10 @@ object ChatCache {
     @Volatile private var dir: File? = null
 
     fun init(context: Context) {
-        if (dir == null) dir = File(context.filesDir, "chat-cache").apply { mkdirs() }
+        if (dir != null) return
+        dir = File(context.filesDir, FOLDER).apply { mkdirs() }
+        // Copies saved before 1.25 can have messages missing from the middle.
+        scope.launch { runCatching { File(context.filesDir, "chat-cache").deleteRecursively() } }
     }
 
     /** Synchronous, for the first frame. */
@@ -70,7 +74,7 @@ object ChatCache {
     fun clear(context: Context) {
         synchronized(memory) { memory.clear() }
         synchronized(writes) { writes.values.forEach { it.cancel() }; writes.clear() }
-        val folder = dir ?: File(context.filesDir, "chat-cache")
+        val folder = dir ?: File(context.filesDir, FOLDER)
         scope.launch { runCatching { folder.listFiles()?.forEach { it.delete() } } }
     }
 

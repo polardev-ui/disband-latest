@@ -149,33 +149,37 @@ struct PixelGuildIcon: View {
 enum GuildTagBadgeSize {
     case small, medium
 
-    var height: CGFloat { self == .small ? 16 : 18 }
-    var icon: CGFloat { self == .small ? 11 : 12 }
-    var fontSize: CGFloat { self == .small ? 10 : 11 }
-    var horizontalPadding: CGFloat { self == .small ? 4 : 5 }
+    var height: CGFloat { self == .small ? 18 : 20 }
+    var icon: CGFloat { 12 }
+    var fontSize: CGFloat { self == .small ? 11 : 12 }
+    var horizontalPadding: CGFloat { self == .small ? 5 : 6 }
 }
 
+/// The web's look: a quiet grey tag in the text colour, with only the icon
+/// carrying the tag's colour.
 struct GuildTagBadge: View {
     let tag: GuildTag
     var size: GuildTagBadgeSize = .small
     var onTap: (() -> Void)? = nil
 
+    /// A near-black icon would vanish on the grey, so it takes the text colour.
+    private var iconColor: Color {
+        var (r, g, b): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+        UIColor(tag.backgroundColor).getRed(&r, green: &g, blue: &b, alpha: nil)
+        return r + g + b < 120 / 255 ? Brand.textPrimary : tag.backgroundColor
+    }
+
     private var badge: some View {
-        HStack(spacing: 3) {
-            PixelGuildIcon(icon: tag.icon, color: tag.foreground, size: size.icon)
-            Text(tag.tag.uppercased())
-                .font(.system(size: size.fontSize, weight: .bold))
-                .tracking(0.2)
+        HStack(spacing: 4) {
+            PixelGuildIcon(icon: tag.icon, color: iconColor, size: size.icon)
+            Text(tag.tag)
+                .font(.system(size: size.fontSize, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(tag.foreground)
+        .foregroundStyle(Brand.textPrimary)
         .padding(.horizontal, size.horizontalPadding)
         .frame(height: size.height)
-        .background(tag.backgroundColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .stroke(.white.opacity(0.1), lineWidth: 0.5)
-        )
+        .background(Brand.textPrimary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Guild tag \(tag.tag)")
         .accessibilityHint(onTap == nil ? "" : "Shows the space behind this tag")
@@ -265,12 +269,12 @@ struct GuildTagSpaceView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                BarItem(placement: .confirmationAction) {
+                    CloseButton { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .task { await load() }
     }
 
@@ -320,7 +324,7 @@ struct GuildTagSpaceView: View {
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(Brand.accent)
                             .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(Brand.accent.opacity(0.16), in: Capsule())
+                            .background(Brand.accent.opacity(0.16), in: Squircle())
                     }
                 }
                 Text(space.description?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false

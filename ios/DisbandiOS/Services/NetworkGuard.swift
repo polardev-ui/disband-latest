@@ -177,7 +177,7 @@ struct TurnstileSheet: View {
                 .foregroundStyle(Brand.textMuted)
         }
         .padding(24)
-        .presentationDetents([.height(300)])
+        .sheetDetents([.height(300)])
         .presentationBackground(Brand.elevated)
     }
 }

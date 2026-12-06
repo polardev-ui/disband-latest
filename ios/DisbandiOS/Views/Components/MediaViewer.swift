@@ -111,7 +111,7 @@ struct MediaViewer: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.black.opacity(0.45), in: .capsule)
+                        .background(.black.opacity(0.45), in: Squircle())
                 }
 
                 Spacer()
@@ -158,14 +158,14 @@ struct MediaViewer: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(Brand.online.opacity(0.9), in: .capsule)
+                .background(Brand.online.opacity(0.9), in: Squircle())
         case .failed(let message):
             Text(message)
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.red.opacity(0.85), in: .capsule)
+                .background(.red.opacity(0.85), in: Squircle())
                 .padding(.horizontal, 32)
         default:
             Button { Task { await save() } } label: {
@@ -174,7 +174,7 @@ struct MediaViewer: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(.black.opacity(0.5), in: .capsule)
+                    .background(.black.opacity(0.5), in: Squircle())
             }
             .disabled(saveState == .saving)
         }

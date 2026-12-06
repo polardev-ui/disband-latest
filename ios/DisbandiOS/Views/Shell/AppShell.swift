@@ -16,20 +16,18 @@ struct AppShell: View {
     @State private var visited: Set<ShellDestination> = [.home]
 
     var body: some View {
-        // The tab bar sits below the content in a plain stack, so every
-        // screen ends at its top edge. As a safe-area inset it was only
-        // honoured by some screens: the ones inside their own navigation
-        // stack (Notes, You) laid out under it, which hid the Notes text box
-        // and clipped the last row of the You page.
-        VStack(spacing: 0) {
-            ZStack {
-                ForEach(ShellDestination.allCases) { destination in
-                    if visited.contains(destination) {
-                        content(for: destination)
-                            .opacity(chrome.destination == destination ? 1 : 0)
-                            .allowsHitTesting(chrome.destination == destination)
-                            .accessibilityHidden(chrome.destination != destination)
-                    }
+        // The dock floats over the screens, and each top-level screen leaves
+        // room for it (`aboveDock`). A conversation pushed over them is full
+        // height from its first frame, with the dock sliding away underneath.
+        // When the dock took its own space, a chat opened short and its
+        // composer sat too high until the dock had gone, sometimes for good.
+        ZStack(alignment: .bottom) {
+            ForEach(ShellDestination.allCases) { destination in
+                if visited.contains(destination) {
+                    content(for: destination)
+                        .opacity(chrome.destination == destination ? 1 : 0)
+                        .allowsHitTesting(chrome.destination == destination)
+                        .accessibilityHidden(chrome.destination != destination)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,7 +107,7 @@ struct AppShell: View {
         .onChange(of: call.phase) { _, phase in
             if phase == .active, voice.isActive { Task { await voice.leave() } }
         }
-        .alert("Voice", isPresented: Binding(
+        .dialog("Voice", isPresented: Binding(
             get: { voice.error != nil },
             set: { if !$0 { voice.error = nil } }
         )) {
@@ -124,18 +122,13 @@ struct AppShell: View {
         case .home:
             SpacesView()
         case .friends:
-            FriendsTab().contentMargins(.bottom, dockMargin, for: .scrollContent)
+            FriendsTab()
         case .notes:
-            // Notes lifts its own composer above the dock.
             NotesTab()
         case .you:
-            ProfileTab().contentMargins(.bottom, dockMargin, for: .scrollContent)
+            ProfileTab()
         }
     }
-
-    /// Lets lists scroll their last rows clear of the floating dock — and
-    /// drops to zero when a pushed conversation has hidden it.
-    private var dockMargin: CGFloat { 0 }
 
     private func refreshFriendRequests() async {
         guard let uid = app.currentUserId else { chrome.friendRequests = 0; return }

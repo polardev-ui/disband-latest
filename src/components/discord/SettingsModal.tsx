@@ -1,5 +1,6 @@
 "use client";
 
+import { PRONOUNS_MAX } from "@/lib/pronouns";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 
 import { Tooltip } from "./Tooltip";
@@ -32,6 +33,7 @@ import {
   clearLastfmPending,
   disconnectSpotify,
   exchangeSpotifyCode,
+  fetchSpotifyNowPlaying,
   getSpotifyConnection,
   hasLegacySpotifyConnection,
   importLegacySpotifyConnection,
@@ -345,6 +347,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
   // Connections tab: Spotify tokens live server-side (see music-presence
   // lib); Last.fm is a username lookup and carries SoundCloud scrobbles.
   const [spotifyConnected, setSpotifyConnected] = useState(false);
+  const [spotifyLimited, setSpotifyLimited] = useState(false);
   const [spotifyChecking, setSpotifyChecking] = useState(true);
   const [legacySpotifyAvailable, setLegacySpotifyAvailable] = useState(false);
   const [legacySpotifyBusy, setLegacySpotifyBusy] = useState(false);
@@ -374,6 +377,18 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
     setLastfmNote(`Connected as ${name} — what you play on SoundCloud now shows on your profile.`);
     stopLastfmPoll();
   }, [user?.id, stopLastfmPoll]);
+
+  useEffect(() => {
+    if (!open || !spotifyConnected) return;
+    let live = true;
+    fetchSpotifyNowPlaying().then(
+      (res) => live && setSpotifyLimited(res.limited === true),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, spotifyConnected]);
 
   useEffect(() => {
     if (!open) return;
@@ -796,9 +811,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
         accent_color_2: useDefaultAccent ? null : accent2,
         status,
         name_font: nameFont === "default" ? null : nameFont,
-        name_color: subPlan === "aero" ? (nameColor || (nameColor2 ? "#ffffff" : null)) : null,
-        name_color_2: subPlan === "aero" ? (nameColor2 || null) : null,
-        name_gradient_dir: subPlan === "aero" ? (nameGradientDir || "135deg") : null,
+        name_color: nameColor || (nameColor2 ? "#ffffff" : null),
+        name_color_2: nameColor2 || null,
+        name_gradient_dir: nameGradientDir || "135deg",
       };
       if (usernameChanged) patch.username = sanitizedUsername;
       if (pendingAvatarFile && avatarUrl) {
@@ -1149,7 +1164,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                       <input
                         id="settings-pronouns"
                         value={pronouns}
-                        onChange={(e) => setPronouns(e.target.value.slice(0, 40))}
+                        onChange={(e) => setPronouns(e.target.value.slice(0, PRONOUNS_MAX))}
                         maxLength={40}
                         placeholder="e.g. she/her, they/them"
                         className={settingsInputClass}
@@ -1194,7 +1209,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
 
                   <SettingsSection
                     title={t("Name style (beta)")}
-                    description={t("Customize the font of your display name. Colour customization requires Disband Aero.")}
+                    description={t("Pick a font and colour for your display name.")}
                   >
                     <SettingRow label={t("Name font")} description={t("Choose a font for your display name. Spooky is available during Halloween.")} stacked>
                       <div className="flex flex-wrap gap-2">
@@ -1219,10 +1234,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
 
                     <SettingRow
                       label={t("Name colour")}
-                      description={subPlan === "aero" ? t("Pick a colour for your display name.") : t("Requires Disband Aero.")}
+                      description={t("Pick a colour for your display name.")}
                       stacked
                     >
-                      {subPlan === "aero" ? (
                         <div className="flex flex-wrap items-center gap-3">
                           <label className="flex flex-col gap-1 text-[12px] text-text-muted">
                             <span>{t("Start colour")}</span>
@@ -1267,9 +1281,6 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                             </select>
                           </label>
                         </div>
-                      ) : (
-                        <p className="text-[12px] text-text-muted">{t("Upgrade to Aero to customize your name colour.")}</p>
-                      )}
                     </SettingRow>
                   </SettingsSection>
 
@@ -1489,9 +1500,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                           avatar_url: removeAvatar ? null : avatarPreview ?? profile.avatar_url,
                           banner_url: removeBanner ? null : bannerPreview ?? profile.banner_url,
                           name_font: nameFont === "default" ? null : nameFont,
-                          name_color: subPlan === "aero" ? (nameColor || null) : null,
-                          name_color_2: subPlan === "aero" ? (nameColor2 || null) : null,
-                          name_gradient_dir: subPlan === "aero" ? (nameGradientDir || "135deg") : null,
+                          name_color: nameColor || null,
+                          name_color_2: nameColor2 || null,
+                          name_gradient_dir: nameGradientDir || "135deg",
                         }}
                         displayName={displayName}
                         username={username}
@@ -2073,8 +2084,16 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                   <ConnectionCard
                     icon={<SpotifyMark size={32} />}
                     name="Spotify"
-                    status={spotifyChecking ? "Checking…" : spotifyConnected ? "Connected · shows what you're playing" : "Not connected"}
-                    connected={spotifyConnected}
+                    status={
+                      spotifyChecking
+                        ? t("Checking…")
+                        : !spotifyConnected
+                          ? t("Not connected")
+                          : spotifyLimited
+                            ? t("Connected, but Spotify won't share your music")
+                            : t("Connected · shows what you're playing")
+                    }
+                    connected={spotifyConnected && !spotifyLimited}
                     actions={
                       spotifyChecking ? null : spotifyConnected ? (
                         <button type="button" onClick={() => void handleSpotifyDisconnect()} className="h-8 rounded-md px-3 text-[14px] font-medium text-white hover:underline">
@@ -2101,7 +2120,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                     }
                   >
                     <p className="text-[14px] text-header-secondary">
-                      {spotifyConnected
+                      {spotifyConnected && spotifyLimited
+                        ? t("Spotify only lets Disband read music for a few accounts, and yours isn't one of them yet. Last.fm works for everyone: turn on Spotify in your Last.fm settings, then connect Last.fm below.")
+                        : spotifyConnected
                         ? t("Checked every few seconds while Disband is open. On desktop it keeps working from the tray.")
                         : "Read-only: we only see the track you're playing. Nothing else is touched."}
                     </p>

@@ -117,12 +117,12 @@ struct VoiceLobbySheet: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 58)
-                .background(Brand.online.gradient, in: Capsule())
+                .background(Brand.online.gradient, in: Squircle())
             }
             .disabled(joining)
         }
         .padding(16)
-        .background(.ultraThinMaterial)
+        .background(Brand.elevated)
     }
 
     private func poll() async {

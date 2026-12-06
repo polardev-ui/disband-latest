@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.chat
 
+import com.wsgpolar.disband.core.Squircle
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -111,7 +112,7 @@ fun MediaViewer(attachment: StoredAttachment, onDismiss: () -> Unit, onOpenExter
 
 @Composable
 private fun ViewerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))) {
+    IconButton(onClick = onClick, modifier = Modifier.clip(Squircle).background(Color.Black.copy(alpha = 0.5f))) {
         Icon(icon, contentDescription = label, tint = Color.White)
     }
 }

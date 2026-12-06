@@ -33,12 +33,7 @@ struct GifPickerView: View {
                 .opacity(tab == .browse ? 1 : 0.4)
                 .disabled(tab == .favorites)
 
-                Picker("", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { t in
-                        Label(t.rawValue, systemImage: t == .favorites ? "star.fill" : "sparkles").tag(t)
-                    }
-                }
-                .pickerStyle(.segmented)
+                Segments(selection: $tab, options: Tab.allCases.map { ($0, $0.rawValue) })
                 .padding()
 
                 if tab == .favorites {
@@ -61,7 +56,7 @@ struct GifPickerView: View {
                                         .clipped()
                                         .clipShape(.rect(cornerRadius: 8))
                                     }
-                                    .contextMenu {
+                                    .holdMenu {
                                         if let full = gif.fullUrl {
                                             let starred = favorites.isFavorite(full)
                                             Button {
@@ -83,7 +78,7 @@ struct GifPickerView: View {
             .navigationTitle("GIFs")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
             }
         }
         .task { await search() }
@@ -112,7 +107,7 @@ struct GifPickerView: View {
                             .clipped()
                             .clipShape(.rect(cornerRadius: 8))
                         }
-                        .contextMenu {
+                        .holdMenu {
                             Button(role: .destructive) {
                                 Task { await favorites.toggle(fav.url) }
                             } label: { Label("Remove from Favourites", systemImage: "star.slash") }

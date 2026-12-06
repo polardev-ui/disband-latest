@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.chat
 
+import com.wsgpolar.disband.core.Squircle
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,7 +17,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +60,7 @@ fun CallActionButton(app: AppState, peer: Profile, enabled: Boolean = true) {
     Box(
         Modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(if (enabled) Brand.online else Brand.online.copy(alpha = 0.4f))
             .clickable(
                 enabled = enabled,
@@ -170,6 +171,8 @@ fun DmChatScreen(app: AppState, thread: DmThread, onBack: () -> Unit, onRequestC
         onReplyDismiss = { replyTo = null },
         editingRow = editingRow,
         onEditDismiss = { editingRow = null },
+        onSwipeReply = { editingRow = null; replyTo = it },
+        onSwipeEdit = { replyTo = null; editingRow = it },
         callAction = friend?.let { { CallActionButton(app, it) } },
         commandBar = if (incomingRequest || outgoingRequest) { _, _ ->
             MessageRequestBar(
@@ -373,16 +376,16 @@ private fun MessageRequestBar(
         )
         error?.let { Text(it, color = Brand.dnd, fontSize = 13.sp) }
         androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Button(
+            com.wsgpolar.disband.ui.components.Button(
                 enabled = !busy,
                 onClick = { run({ Database.respondMessageRequest(threadId, accept = true) }, leaveAfter = false) },
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
             ) { Text("Accept") }
-            androidx.compose.material3.OutlinedButton(
+            com.wsgpolar.disband.ui.components.OutlinedButton(
                 enabled = !busy,
                 onClick = { run({ Database.respondMessageRequest(threadId, accept = false) }, leaveAfter = true) },
             ) { Text("Ignore", color = palette.textPrimary) }
-            androidx.compose.material3.OutlinedButton(
+            com.wsgpolar.disband.ui.components.OutlinedButton(
                 enabled = !busy && peer != null,
                 onClick = { peer?.let { run({ Database.blockUser(it.id) }, leaveAfter = true) } },
             ) { Text("Block", color = Brand.dnd) }

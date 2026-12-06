@@ -1,5 +1,7 @@
 import asyncio
+import http.server
 import io
+import threading
 import unittest
 
 from disband_bot.client import Client
@@ -79,6 +81,65 @@ class TransportTests(unittest.TestCase):
 
         asyncio.run(emit_and_wait())
         self.assertEqual(errors, ["handler failed"])
+
+
+class _CountingHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        server = self.server
+        server.ports.add(self.client_address[1])
+        server.paths.append(self.path)
+        if self.path.startswith("/redirect"):
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = b'{"ok": true}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        # Drop the connection without saying so, as an idle proxy would.
+        if server.drop_after_each:
+            self.close_connection = True
+
+
+class KeepAliveTests(unittest.TestCase):
+    def setUp(self):
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CountingHandler)
+        self.server.ports = set()
+        self.server.paths = []
+        self.server.drop_after_each = False
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        port = self.server.server_address[1]
+        self.client = Client("token", base_url="http://127.0.0.1:%d" % port, allow_insecure_localhost=True)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_requests_share_one_connection(self):
+        for _ in range(3):
+            self.assertEqual(self.client._rest.get("/api/v1/gateway?timeout=1"), {"ok": True})
+        self.assertEqual(len(self.server.ports), 1)
+
+    def test_a_connection_the_server_dropped_is_replaced_transparently(self):
+        self.server.drop_after_each = True
+        for _ in range(3):
+            self.assertEqual(self.client._rest.get("/api/bot/me"), {"ok": True})
+        self.assertEqual(len(self.server.paths), 3)
+
+    def test_redirects_are_not_followed(self):
+        with self.assertRaises(HttpError) as caught:
+            self.client._rest.get("/redirect")
+        self.assertEqual(caught.exception.status, 302)
+        self.assertEqual(self.server.paths, ["/redirect"])
 
 
 if __name__ == "__main__":

@@ -170,13 +170,12 @@ struct PollCreateSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Question") {
+            AppForm {
+                AppSection("Question") {
                     TextField("What do you want to ask?", text: $question, axis: .vertical)
                         .onChange(of: question) { if question.count > 200 { question = String(question.prefix(200)) } }
                 }
-                .listRowBackground(Brand.surface)
-                Section {
+                AppSection {
                     ForEach(options.indices, id: \.self) { index in
                         HStack {
                             TextField("Answer \(index + 1)", text: $options[index])
@@ -202,22 +201,16 @@ struct PollCreateSheet: View {
                 } header: {
                     Text("Answers")
                 }
-                .listRowBackground(Brand.surface)
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(Brand.dnd)
-                        .listRowBackground(Color.clear)
-                }
+                FormError(text: error)
             }
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
             .navigationTitle("Create a poll")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                BarItem(placement: .cancellationAction) {
+                    CloseButton(label: "Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(creating ? "Posting…" : "Post") { Task { await create() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Post", busy: creating) { Task { await create() } }
                         .disabled(!canCreate)
                 }
             }

@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -85,17 +86,17 @@ fun FloatingDock(
                 .height(DOCK_HEIGHT)
                 .shadow(
                     elevation = 18.dp,
-                    shape = CircleShape,
+                    shape = Squircle,
                     ambientColor = Color.Black.copy(alpha = 0.40f),
                     spotColor = Color.Black.copy(alpha = 0.40f),
                 )
-                .clip(CircleShape)
+                .clip(Squircle)
                 .background(palette.surface)
                 .background(palette.elevated.copy(alpha = 0.55f))
                 .border(
                     1.dp,
                     Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.03f))),
-                    CircleShape,
+                    Squircle,
                 )
                 .padding(6.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -150,13 +151,13 @@ private fun DockItem(
                 .then(if (isSelected) Modifier else Modifier.fillMaxWidth())
                 .height(DOCK_ITEM)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(CircleShape)
+                .clip(Squircle)
                 .background(
                     Brush.linearGradient(
                         listOf(palette.accent.copy(alpha = fillAlpha), palette.accentSoft.copy(alpha = fillAlpha)),
                     ),
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.18f * fillAlpha), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.18f * fillAlpha), Squircle)
                 .selectable(
                     selected = isSelected, role = Role.Tab,
                     interactionSource = interaction, indication = null,
@@ -188,9 +189,9 @@ private fun DockItem(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = 4.dp, y = (-2).dp)
-                    .clip(CircleShape)
+                    .clip(Squircle)
                     .background(Brand.dnd)
-                    .border(2.dp, palette.surface, CircleShape)
+                    .border(2.dp, palette.surface, Squircle)
                     // Sized from the text so large font settings can't clip the count.
                     .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
                     .padding(horizontal = 4.dp),

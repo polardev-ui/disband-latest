@@ -1,0 +1,9 @@
+What's new in Disband 1.26
+
+• Visit the Shop: try any decoration on your picture, and put on or take off the ones you own.
+• Avatar decorations now play on profiles.
+• Name colours are free for everyone. Pick a colour or a gradient for your name.
+• Delete your own messages. Moderators can delete anyone's.
+• Your stickers now sync across your devices.
+• In the US, buy decorations, Aero and Catalysts on disband.dev, then come straight back.
+• Smoother popups, plus fixes for chat and voice.

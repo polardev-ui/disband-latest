@@ -1,0 +1,56 @@
+/* Frosted Winter Wreath. See frostedWinterWreath.tsx. */
+
+.fw-tail { animation: fw-tail calc(3.4s * var(--deco-slow, 1)) cubic-bezier(.37, 0, .63, 1) calc(-1.7s * var(--deco-slow, 1)) infinite alternate; }
+.fw-tail-l { animation-duration: calc(4.1s * var(--deco-slow, 1)); animation-delay: calc(-2.05s * var(--deco-slow, 1)); animation-direction: alternate-reverse; }
+@keyframes fw-tail { from { transform: rotate(-2.2deg); } to { transform: rotate(2.2deg); } }
+.fw-star { opacity: .9; animation: fw-star calc((2.6s + var(--i) * .5s) * var(--deco-slow, 1)) ease-in-out calc(var(--i) * -1.3s * var(--deco-slow, 1)) infinite alternate; }
+@keyframes fw-star { from { opacity: .84; } to { opacity: 1; } }
+
+/* A draught: loops lift, tails stream, everything finds its way back. */
+.fw-play .fw-loop { animation: fw-loop calc(2500ms * var(--deco-slow, 1)) both; }
+.fw-play .fw-loop-l { animation-name: fw-loop-l; animation-delay: calc(90ms * var(--deco-slow, 1)); }
+@keyframes fw-loop {
+  0%, 100% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  12% { transform: rotate(-8deg) scale(1.02, .95); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  27% { transform: rotate(3deg) scale(.98, 1.05); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  43% { transform: rotate(-6deg) scale(1.01, .97); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  60% { transform: rotate(2.4deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  78% { transform: rotate(-1.4deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+@keyframes fw-loop-l {
+  0%, 100% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  12% { transform: rotate(6deg) scale(1.02, .95); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  27% { transform: rotate(-4deg) scale(.98, 1.05); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  43% { transform: rotate(5deg) scale(1.01, .97); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  60% { transform: rotate(-2deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  78% { transform: rotate(1.2deg) scale(1); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+.fw-play .fw-gust { animation: fw-gust calc(2700ms * var(--deco-slow, 1)) calc(140ms * var(--deco-slow, 1)) both; }
+.fw-play .fw-gust-l { animation-delay: calc(60ms * var(--deco-slow, 1)); }
+/* Both tails stream the same way: it's one wind. */
+@keyframes fw-gust {
+  0%, 100% { transform: rotate(0deg) skewX(0deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  13% { transform: rotate(-16deg) skewX(8deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  25% { transform: rotate(-7deg) skewX(-7deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  38% { transform: rotate(-15deg) skewX(7deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  54% { transform: rotate(4deg) skewX(-5deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  71% { transform: rotate(-3deg) skewX(2.4deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  87% { transform: rotate(1deg) skewX(-.8deg); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+
+/* The shimmer: each twelfth brightens as it passes, and so do its berries. */
+.fw-frost { opacity: .72; }
+.fw-play .fw-frost { animation: fw-frost calc(900ms * var(--deco-slow, 1)) ease-in-out calc((250ms + var(--i) * 125ms) * var(--deco-slow, 1)) both; }
+@keyframes fw-frost { 0%, 100% { opacity: .72; stroke-width: 1.1px; } 45% { opacity: 1; stroke-width: 2.2px; } }
+.fw-lit { opacity: 0; }
+.fw-play .fw-lit { animation: fw-lit calc(800ms * var(--deco-slow, 1)) ease-in-out calc((300ms + var(--i) * 125ms) * var(--deco-slow, 1)) both; }
+@keyframes fw-lit { 0%, 100% { opacity: 0; transform: scale(1); } 45% { opacity: .5; transform: scale(1.1); } }
+
+.fw-fall { opacity: 0; transform: scale(var(--s)); animation: fw-fall calc(2000ms * var(--deco-slow, 1)) calc(var(--d) * var(--deco-slow, 1)) both; }
+@keyframes fw-fall {
+  0% { transform: translate(0, 0) rotate(0deg) scale(var(--s)); opacity: 0; animation-timing-function: cubic-bezier(.4, .1, .7, .8); }
+  12% { opacity: 1; }
+  50% { transform: translate(calc(var(--dx) * .9), calc(var(--dy) * .45)) rotate(80deg) scale(var(--s)); animation-timing-function: cubic-bezier(.3, .2, .6, .9); }
+  78% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(170deg) scale(var(--s)); opacity: 0; }
+}

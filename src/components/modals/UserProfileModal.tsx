@@ -1,5 +1,6 @@
 "use client";
 
+import { shownPronouns } from "@/lib/pronouns";
 import { AuthorizeAppButton } from "@/components/ui/AuthorizeAppButton";
 import { useOverlayDismiss } from "@/hooks/useOverlayDismiss";
 import { usePresence } from "@/hooks/usePresence";
@@ -14,7 +15,7 @@ import { RoleIcon } from "@/components/ui/RoleIcon";
 import { DisplayName } from "@/components/ui/DisplayName";
 import { RolePicker } from "@/components/ui/RolePicker";
 import { UnderlineTabs } from "@/components/ui/Tabs";
-import { getAccentBackground, getProfileCardTheme, roleIsGradientAnimated, usesCustomAccent } from "@/lib/profileColor";
+import { getAccentBackground, getProfileCardTheme, roleChipStyle, roleIsGradientAnimated, usesCustomAccent } from "@/lib/profileColor";
 import { displayName, serverInitials } from "@/lib/utils";
 import { safeImageUrl, thumbImageUrl } from "@/lib/safe-url";
 import { presenceStatusFor, activeStatusNote, statusExpiryLabel, listeningFor } from "@/lib/presence";
@@ -489,10 +490,10 @@ export function UserProfileModal({
 
             <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[14px] text-text-muted">
               {profile.username && <span>@{profile.username}</span>}
-              {profile.pronouns?.trim() && (
+              {shownPronouns(profile.pronouns) && (
                 <>
                   <span aria-hidden>·</span>
-                  <span>{profile.pronouns.trim()}</span>
+                  <span>{shownPronouns(profile.pronouns)}</span>
                 </>
               )}
               {isSelf && (
@@ -636,14 +637,7 @@ export function UserProfileModal({
                             <span
                               key={role.id}
                               className={`inline-flex items-center gap-1.5 rounded-md border border-divider py-0.5 pl-2 ${canManageRoles && onSetRoles ? "pr-1" : "pr-2"} text-[12px] font-medium ${roleIsGradientAnimated(role) ? "animate-role-gradient" : ""}`}
-                              style={
-                                role.gradient_to?.trim()
-                                  ? {
-                                      backgroundImage: `linear-gradient(90deg, ${role.color}24, ${role.gradient_to.trim()}24)`,
-                                      backgroundSize: role.gradient_animated ? "200% 100%" : undefined,
-                                    }
-                                  : { backgroundColor: `${role.color}1c` }
-                              }
+                              style={roleChipStyle(role)}
                             >
                               {role.icon && <RoleIcon icon={role.icon} name={role.name} size={14} />}
                               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: role.color }} />

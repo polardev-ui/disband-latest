@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -49,15 +50,17 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import com.wsgpolar.disband.ui.components.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,6 +91,8 @@ import com.wsgpolar.disband.core.Radii
 import com.wsgpolar.disband.core.Themes
 import com.wsgpolar.disband.core.TimeFormat
 import com.wsgpolar.disband.core.color
+import com.wsgpolar.disband.core.parseHexColor
+import com.wsgpolar.disband.core.profileTheme
 import com.wsgpolar.disband.data.BadgeDef
 import com.wsgpolar.disband.data.AwardedBadge
 import com.wsgpolar.disband.data.BadgeService
@@ -132,12 +137,16 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
     var showSaved by remember { mutableStateOf(false) }
     var showMyAccount by remember { mutableStateOf(false) }
     var showGuildTag by remember { mutableStateOf(false) }
+    var showShop by remember { mutableStateOf(false) }
     var showBadges by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
     var showNotificationInbox by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
+    var showDoubleTap by remember { mutableStateOf(false) }
+    var doubleTap by remember { mutableStateOf(com.wsgpolar.disband.ui.chat.DoubleTapReaction.emoji(context)) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val spotifyConnected by app.music.connected.collectAsStateValue()
+    val spotifyLimited by app.music.limited.collectAsStateValue()
     val spotifyError by app.music.connectError.collectAsStateValue()
     var confirmSpotifyDisconnect by remember { mutableStateOf(false) }
 
@@ -174,7 +183,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 132.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = com.wsgpolar.disband.core.dockClearance() + 16.dp),
         ) {
 
             Spacer(Modifier.height(16.dp))
@@ -240,6 +249,11 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
                         tint = Color(0xFFFAA61A), palette = palette,
                     ) { showStatus = true },
                     SettingsRow(
+                        Icons.Filled.ShoppingBag, "Shop",
+                        detail = "Avatar decorations",
+                        tint = Color(0xFF5865F2), palette = palette,
+                    ) { showShop = true },
+                    SettingsRow(
                         Icons.Filled.Tag, "Guild tag",
                         detail = null,
                         tint = Color(0xFF9B59B6), palette = palette,
@@ -283,6 +297,11 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
                         }
                         showNotificationSettings = true
                     },
+                    SettingsRow(
+                        Icons.Filled.TouchApp, "Double-tap reaction",
+                        tint = Color(0xFF3BA55C), palette = palette,
+                        trailing = doubleTap ?: "Off",
+                    ) { showDoubleTap = true },
                 ),
                 palette = palette,
             )
@@ -295,7 +314,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
                     SettingsRow(
                         Icons.Filled.MusicNote, "Spotify",
                         detail = spotifyError ?: when (spotifyConnected) {
-                            true -> "Connected"
+                            true -> if (spotifyLimited) "Spotify won't share your music. Last.fm works instead: connect it at disband.dev" else "Connected"
                             false -> "Show what you're listening to"
                             null -> null
                         },
@@ -383,6 +402,7 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
     if (showReferrals) ReferralsSheet(app) { showReferrals = false }
     if (showSaved) com.wsgpolar.disband.ui.chat.SavedMessagesSheet { showSaved = false }
     if (showGuildTag) GuildTagPickerScreen(app) { showGuildTag = false }
+    if (showShop) ShopScreen(app) { showShop = false }
     if (showBadges) BadgeSettingsScreen(app) { showBadges = false }
     if (showAppearance) AppearanceSheet(app) { showAppearance = false }
     if (showNotificationInbox) {
@@ -390,6 +410,13 @@ fun YouScreen(app: AppState, onOpenNotification: (String) -> Unit = {}) {
             app = app,
             onOpenSource = onOpenNotification,
             onDismiss = { showNotificationInbox = false },
+        )
+    }
+    if (showDoubleTap) {
+        com.wsgpolar.disband.ui.chat.DoubleTapReactionSheet(
+            chosen = doubleTap,
+            onChange = { doubleTap = it; com.wsgpolar.disband.ui.chat.DoubleTapReaction.set(context, it) },
+            onDismiss = { showDoubleTap = false },
         )
     }
     if (showNotificationSettings) {
@@ -442,7 +469,12 @@ private fun ProfileHeroCard(
     onEditBanner: () -> Unit,
     onStatusTap: () -> Unit,
 ) {
-    val palette = LocalPalette.current
+    val appPalette = LocalPalette.current
+    val theme = remember(appPalette, profile.accentColor, profile.accentColor2) {
+        appPalette.profileTheme(profile.accentColor, profile.accentColor2)
+    }
+    // The accent stays the app's own: white icons sit on it here.
+    val palette = theme?.palette?.copy(accent = appPalette.accent) ?: appPalette
     val badgeService = remember { BadgeService() }
     var badges by remember(profile.id) { mutableStateOf<List<AwardedBadge>>(emptyList()) }
     LaunchedEffect(profile.id) {
@@ -453,7 +485,7 @@ private fun ProfileHeroCard(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radii.hero))
-            .background(palette.surface)
+            .background(theme?.brush ?: androidx.compose.ui.graphics.SolidColor(palette.surface))
             .border(1.dp, palette.divider.copy(alpha = 0.5f), RoundedCornerShape(Radii.hero)),
     ) {
         Column {
@@ -474,7 +506,12 @@ private fun ProfileHeroCard(
                 } else {
                     Box(
                         Modifier.fillMaxSize().background(
-                            Brush.horizontalGradient(listOf(palette.accent, palette.accentSoft)),
+                            Brush.horizontalGradient(
+                                listOf(
+                                    parseHexColor(profile.accentColor) ?: palette.accent,
+                                    parseHexColor(profile.accentColor2) ?: palette.accentSoft,
+                                ),
+                            ),
                         ),
                     )
                 }
@@ -567,7 +604,7 @@ private fun ProfileHeroCard(
                 if (showBadgeList) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showBadgeList = false },
-                        confirmButton = { androidx.compose.material3.TextButton(onClick = { showBadgeList = false }) { Text("Done") } },
+                        confirmButton = { com.wsgpolar.disband.ui.components.TextButton(onClick = { showBadgeList = false }) { Text("Done") } },
                         title = { Text("Badges") },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -593,7 +630,7 @@ private fun ProfileHeroCard(
                     Modifier
                         .offset(y = if (shownBadges.isNotEmpty()) (-8).dp else (-16).dp)
                         .padding(top = 8.dp)
-                        .clip(CircleShape)
+                        .clip(Squircle)
                         .background(palette.elevated)
                         .clickable(role = Role.Button, onClickLabel = "Set status", onClick = onStatusTap)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -654,6 +691,9 @@ private fun PlanCard(app: AppState, palette: Palette) {
     val row = subs.subscription
     // A purchase made on the web shows up when you come back to this screen.
     LaunchedEffect(Unit) { subs.reload() }
+    // Only where Google Play allows linking out to the Stripe checkout.
+    val payOnWeb = rememberCanLinkOut()
+    val scope = rememberCoroutineScope()
 
     val detail = when {
         row == null && subs.giftUntil != null -> "Gifted · until ${TimeFormat.compact(subs.giftUntil)}"
@@ -710,7 +750,7 @@ private fun PlanCard(app: AppState, palette: Palette) {
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(Squircle)
                         .background(Brand.gold.copy(alpha = 0.2f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
@@ -722,11 +762,17 @@ private fun PlanCard(app: AppState, palette: Palette) {
                 color = palette.textSecondary,
                 fontSize = 14.sp,
             )
-            Spacer(Modifier.height(6.dp))
-            // A plain statement, not a link. Play's billing rules are the
-            // mirror of Apple's: pointing an in-app user at an outside
-            // checkout for a digital subscription is what gets an app pulled.
-            Text("Available on disband.dev", color = palette.textMuted, fontSize = 12.sp)
+            if (payOnWeb) {
+                // US: Stripe checkout in the browser (StripeCheckout.kt).
+                Spacer(Modifier.height(12.dp))
+                StripePlanPicker(palette) { scope.launch { subs.reload() } }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                // Outside the US, a plain statement, not a link: Play's rules
+                // there still forbid pointing an in-app user at an outside
+                // checkout for a digital subscription.
+                Text("Available on disband.dev", color = palette.textMuted, fontSize = 12.sp)
+            }
         }
     }
 }

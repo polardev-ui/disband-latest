@@ -49,14 +49,6 @@ enum RolePermissionCatalogue {
                           "#e67e22", "#9b59b6", "#1abc9c", "#95a5ba", "#ffffff"]
 }
 
-private extension View {
-    func settingsListStyle() -> some View {
-        listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Brand.background)
-    }
-}
-
 // MARK: - Members
 
 struct SpaceMembersAdminView: View {
@@ -81,9 +73,9 @@ struct SpaceMembersAdminView: View {
     }
 
     var body: some View {
-        List {
+        AppForm {
             if let results {
-                Section {
+                AppSection {
                     if results.isEmpty {
                         Text("No one matches \u{201C}\(query)\u{201D}.")
                             .foregroundStyle(Brand.textMuted)
@@ -92,22 +84,20 @@ struct SpaceMembersAdminView: View {
                         memberLink(profile, role: members.first { $0.userId == profile.id }?.role)
                     }
                 }
-                .listRowBackground(Brand.surface)
             } else if loading {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else {
-                Section("\(members.count) \(members.count == 1 ? "member" : "members")") {
+                AppSection("\(members.count) \(members.count == 1 ? "member" : "members")") {
                     ForEach(sorted) { member in
                         if let profile = member.profile { memberLink(profile, role: member.role) }
                     }
                 }
-                .listRowBackground(Brand.surface)
             }
         }
-        .settingsListStyle()
+        .solidNavigationBar()
         .navigationTitle("Members")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search members")
+        .searchBar($query, prompt: "Search members")
         .task { await load() }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
@@ -120,7 +110,7 @@ struct SpaceMembersAdminView: View {
     }
 
     private func memberLink(_ profile: Profile, role: MemberRole?) -> some View {
-        NavigationLink {
+        RowLink {
             MemberAdminView(server: server, profile: profile, permissions: permissions) {
                 members.removeAll { $0.userId == profile.id }
                 results?.removeAll { $0.id == profile.id }
@@ -133,7 +123,7 @@ struct SpaceMembersAdminView: View {
                     Text(role.rawValue.capitalized)
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background((role == .owner ? Brand.idle : Brand.accent).opacity(0.18), in: .capsule)
+                        .background((role == .owner ? Brand.idle : Brand.accent).opacity(0.18), in: Squircle())
                         .foregroundStyle(role == .owner ? Brand.idle : Brand.accent)
                 }
             }
@@ -185,22 +175,18 @@ struct MemberAdminView: View {
     private var assignable: [ServerAdmin.Role] { roles.filter { $0.isDefault != true } }
 
     var body: some View {
-        List {
-            Section {
-                HStack(spacing: 14) {
-                    AvatarView(url: profile.avatarUrl, name: profile.name, size: 56)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(profile.name).font(.title3.weight(.semibold)).foregroundStyle(Brand.textPrimary)
-                        Text("@\(profile.handle)").font(.subheadline).foregroundStyle(Brand.textMuted)
-                    }
+        AppForm {
+            HStack(spacing: 14) {
+                AvatarView(url: profile.avatarUrl, name: profile.name, size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile.name).font(.title3.weight(.semibold)).foregroundStyle(Brand.textPrimary)
+                    Text("@\(profile.handle)").font(.subheadline).foregroundStyle(Brand.textMuted)
                 }
-                .padding(.vertical, 4)
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            .padding(.horizontal, 4)
 
-            if !loading && canAct && can("manage_roles") && !assignable.isEmpty {
-                Section {
+            if can("manage_roles") && !assignable.isEmpty {
+                AppSection {
                     ForEach(assignable) { role in
                         Toggle(isOn: Binding(
                             get: { roleIds.contains(role.id) },
@@ -219,11 +205,10 @@ struct MemberAdminView: View {
                 } footer: {
                     Text("You can only hand out roles below your own highest role.")
                 }
-                .listRowBackground(Brand.surface)
             }
 
             if canAct && (can("timeout_members") || can("kick") || can("ban")) {
-                Section("Moderation") {
+                AppSection("Moderation") {
                     if can("timeout_members") {
                         if let ends = timeoutEnds {
                             HStack {
@@ -234,7 +219,7 @@ struct MemberAdminView: View {
                             }
                             Button("Remove Timeout") { run { try await ServerAdmin.removeTimeout(serverId: server.id, userId: profile.id); timeoutEnds = nil } }
                         } else {
-                            Menu {
+                            DrawerMenu {
                                 ForEach(Self.durations, id: \.seconds) { option in
                                     Button(option.label) {
                                         reason = ""
@@ -258,28 +243,20 @@ struct MemberAdminView: View {
                         }
                     }
                 }
-                .listRowBackground(Brand.surface)
             } else if isOwnerRow && !loading {
-                Section {
+                AppSection {
                     Text("The owner can't be moderated.").foregroundStyle(Brand.textMuted)
                 }
-                .listRowBackground(Brand.surface)
             }
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .settingsListStyle()
+        .solidNavigationBar()
         .navigationTitle(profile.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if busy { ProgressView().controlSize(.large) } }
         .task { await load() }
-        .alert("Time out \(profile.name)?", isPresented: $showTimeout) {
+        .dialog("Time out \(profile.name)?", isPresented: $showTimeout) {
             TextField("Reason (optional)", text: $reason)
             Button("Time Out", role: .destructive) {
                 guard let seconds = timeoutSeconds else { return }
@@ -293,7 +270,7 @@ struct MemberAdminView: View {
         } message: {
             Text("They can read but can't post, react or join voice until it ends.")
         }
-        .confirmationDialog("Kick \(profile.name)?", isPresented: $confirmKick, titleVisibility: .visible) {
+        .dialog("Kick \(profile.name)?", isPresented: $confirmKick, titleVisibility: .visible) {
             Button("Kick", role: .destructive) {
                 run {
                     try await ServerAdmin.kick(serverId: server.id, userId: profile.id)
@@ -304,7 +281,7 @@ struct MemberAdminView: View {
         } message: {
             Text("They can come back with an invite.")
         }
-        .alert("Ban \(profile.name)?", isPresented: $showBan) {
+        .dialog("Ban \(profile.name)?", isPresented: $showBan) {
             TextField("Reason (optional)", text: $reason)
             Button("Ban", role: .destructive) {
                 run {
@@ -326,23 +303,16 @@ struct MemberAdminView: View {
         let d = await detail
         memberRole = d?.role
         roleIds = Set(d?.roleIds ?? [])
-        let available = await loadedRoles
-        roles = d?.roleIds == nil ? [] : (available ?? [])
-        if can("manage_roles") && (d?.roleIds == nil || available == nil) {
-            error = "Couldn’t load member roles. Go back and try again."
-        }
+        roles = await loadedRoles ?? []
         timeoutEnds = await ends
         loading = false
     }
 
     private func toggle(_ roleId: String, on: Bool) {
-        guard !busy, !loading, canAct, can("manage_roles") else { return }
-        busy = true
         let before = roleIds
         if on { roleIds.insert(roleId) } else { roleIds.remove(roleId) }
         let next = Array(roleIds)
         Task {
-            defer { busy = false }
             do {
                 try await ServerAdmin.setMemberRoles(serverId: server.id, userId: profile.id, roleIds: next)
                 error = nil
@@ -384,7 +354,7 @@ struct RolesAdminView: View {
     @State private var roles: [ServerAdmin.Role] = []
     @State private var loading = true
     @State private var creating = false
-    @State private var pendingDelete: ServerAdmin.Role?
+    @State private var opened: ServerAdmin.Role?
     @State private var error: String?
 
     /// Highest first, without @everyone.
@@ -392,100 +362,74 @@ struct RolesAdminView: View {
     private var everyone: ServerAdmin.Role? { roles.first { $0.isDefault == true } }
 
     var body: some View {
+        // A list, because its rows can be held and dragged into order.
         List {
             if loading && roles.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60).looseRow()
             } else {
-                Section {
-                    if custom.isEmpty {
-                        Text("No roles yet. Add one to give people a colour and permissions.")
-                            .foregroundStyle(Brand.textMuted)
-                    }
-                    ForEach(custom) { role in
-                        NavigationLink {
-                            RoleEditorView(role: role) { await load() }
-                        } label: {
-                            roleRow(role)
-                        }
-                    }
+                Text(custom.isEmpty
+                     ? "Add a role to give people a colour and permissions."
+                     : "Higher roles outrank lower ones. Hold a role and drag it to move it.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Brand.textMuted)
+                    .padding(.horizontal, 4)
+                    .looseRow()
+                ForEach(custom) { role in roleRow(role).looseRow() }
                     .onMove(perform: move)
-                    .onDelete { offsets in
-                        if let i = offsets.first { pendingDelete = custom[i] }
-                    }
-                } header: {
-                    Text("Roles")
-                } footer: {
-                    Text("Higher roles outrank lower ones. Tap Edit to drag them into order.")
-                }
-                .listRowBackground(Brand.surface)
-
                 if let everyone {
-                    Section {
-                        NavigationLink {
-                            RoleEditorView(role: everyone) { await load() }
-                        } label: {
-                            roleRow(everyone)
-                        }
-                    } footer: {
-                        Text("Everyone in the space has this role.")
-                    }
-                    .listRowBackground(Brand.surface)
+                    Text("Everyone in the space has this role.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Brand.textMuted)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 14)
+                        .looseRow()
+                    roleRow(everyone).looseRow()
                 }
             }
-
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error).looseRow()
         }
-        .settingsListStyle()
+        .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 0)
+        .scrollContentBackground(.hidden)
+        .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Roles")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !custom.isEmpty { EditButton() }
-                Button(action: createRole) {
-                    if creating { ProgressView() } else { Image(systemName: "plus") }
-                }
-                .disabled(creating)
-                .accessibilityLabel("New role")
+            BarItem(placement: .topBarTrailing) {
+                ConfirmButton("New role", symbol: "plus", busy: creating, action: createRole)
             }
+        }
+        .navigationDestination(item: $opened) { role in
+            RoleEditorView(role: role) { await load() }
         }
         .task { await load() }
-        .confirmationDialog(
-            "Delete \(pendingDelete?.name ?? "role")?",
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Delete Role", role: .destructive) {
-                guard let role = pendingDelete else { return }
-                Task {
-                    do {
-                        try await ServerAdmin.deleteRole(roleId: role.id)
-                        roles.removeAll { $0.id == role.id }
-                        error = nil
-                    } catch { self.error = error.localizedDescription }
-                    await load()
-                }
-            }
-        } message: {
-            Text("Everyone who has it loses it.")
-        }
     }
 
     private func roleRow(_ role: ServerAdmin.Role) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: role.isDefault == true ? "person.3" : "shield.fill")
-                .foregroundStyle(role.isDefault == true ? Brand.textSecondary
-                                 : (Color(hexString: role.color) ?? Brand.textSecondary))
-                .frame(width: 24)
-            Text(role.isDefault == true ? "@everyone" : role.name)
-                .foregroundStyle(Brand.textPrimary)
-                .lineLimit(1)
+        let colour = role.isDefault == true ? Brand.textSecondary : Color(hexString: role.color) ?? Brand.textSecondary
+        return Button { opened = role } label: {
+            HStack(spacing: 12) {
+                Image(systemName: role.isDefault == true ? "person.3.fill" : "shield.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(colour)
+                    .frame(width: 32, height: 32)
+                    .background(colour.opacity(0.16), in: Squircle())
+                Text(role.isDefault == true ? "@everyone" : role.name)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Brand.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Brand.textMuted.opacity(0.7))
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 54)
+            .background(Brand.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     private func load() async {
@@ -553,21 +497,19 @@ struct RoleEditorView: View {
     }
 
     var body: some View {
-        List {
+        AppForm {
             if !isEveryone {
-                Section("Name") {
+                AppSection("Name") {
                     TextField("Role name", text: $role.name)
                 }
-                .listRowBackground(Brand.surface)
 
-                Section("Colour") {
+                AppSection("Colour") {
                     colourPicker
                 }
-                .listRowBackground(Brand.surface)
             }
 
             ForEach(RolePermissionCatalogue.groups) { group in
-                Section(group.title) {
+                AppSection(group.title) {
                     ForEach(group.permissions) { permission in
                         let locked = isEveryone && !RolePermissionCatalogue.everyoneAllowed.contains(permission.key)
                         Toggle(isOn: Binding(
@@ -584,35 +526,25 @@ struct RoleEditorView: View {
                         .disabled(locked)
                     }
                 }
-                .listRowBackground(Brand.surface)
             }
 
             if !isEveryone {
-                Section {
+                AppSection {
                     Button("Delete Role", role: .destructive) { confirmDelete = true }
                 }
-                .listRowBackground(Brand.surface)
             }
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .settingsListStyle()
+        .solidNavigationBar()
         .navigationTitle(isEveryone ? "@everyone" : (original.name.isEmpty ? "Role" : original.name))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                if busy { ProgressView() } else {
-                    Button("Save", action: save).disabled(!canSave)
-                }
+            BarItem(placement: .confirmationAction) {
+                ConfirmButton("Save", busy: busy, action: save).disabled(!canSave)
             }
         }
-        .confirmationDialog("Delete \(original.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .dialog("Delete \(original.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Role", role: .destructive, action: delete)
         } message: {
             Text("Everyone who has it loses it.")
@@ -691,47 +623,31 @@ struct BansAdminView: View {
     @State private var error: String?
 
     var body: some View {
-        List {
+        AppForm {
             if loading && bans.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
             } else if bans.isEmpty {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(systemName: "nosign").font(.title2).foregroundStyle(Brand.textMuted)
-                        Text("No one is banned").font(.headline).foregroundStyle(Brand.textSecondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                AppSection {
+                    FormEmptyState(symbol: "nosign", title: "No one is banned")
                 }
-                .listRowBackground(Brand.surface)
             } else {
-                Section {
+                AppSection {
                     ForEach(bans) { ban in
                         Button { pending = ban } label: { banRow(ban) }
-                            .swipeActions {
-                                Button("Lift Ban") { pending = ban }.tint(Brand.accent)
-                            }
                     }
                 } footer: {
-                    Text("Banned people can't rejoin until you lift their ban.")
+                    Text("Banned people can't rejoin. Tap someone to lift their ban.")
                 }
-                .listRowBackground(Brand.surface)
             }
 
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Brand.dnd)
-                }
-                .listRowBackground(Brand.surface)
-            }
+            FormError(text: error)
         }
-        .settingsListStyle()
+        .solidNavigationBar()
         .navigationTitle("Bans")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
-        .confirmationDialog(
+        .dialog(
             "Lift the ban on \(pending?.profile?.name ?? "this person")?",
             isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
             titleVisibility: .visible

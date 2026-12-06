@@ -4,10 +4,10 @@ import UIKit
 
 /// Someone's profile, as the desktop's profile popout: the banner, the avatar
 /// sitting on its edge with a ring (tap it to see it full size), the name and
-/// badges, a row of action tiles (Message, Call, Add Friend), and one inset
-/// panel with About Me, Member Since, what they're playing or listening to,
-/// the friends and spaces you share, and a "Message @them" field that sends
-/// straight to their DMs. Opens at half height; drag up for the rest.
+/// badges, a row of action tiles (Message, Call, Add Friend), then cards for
+/// what they're playing or listening to, their words and roles, the friends
+/// and spaces you share, and a "Message @them" field that sends straight to
+/// their DMs. Opens at half height; drag up for the rest.
 struct ProfileDetailView: View {
     let profile: Profile
     /// The signed-in user, handed in by the presenter.
@@ -48,8 +48,7 @@ struct ProfileDetailView: View {
     /// Friends and spaces the viewer shares with them.
     @State private var mutualFriends: [MutualPerson] = []
     @State private var mutualSpaces: [MutualSpace] = []
-    @State private var showMutualFriends = false
-    @State private var showMutualSpaces = false
+    @State private var openMutuals: Mutuals?
     @State private var viewingAvatar = false
     @FocusState private var messageFocused: Bool
     /// Their roles in `serverId`, highest first. Nil while loading or when
@@ -77,6 +76,12 @@ struct ProfileDetailView: View {
         presence?.status(for: profile.id, fallback: isSelf ? profile.status : .offline) ?? (isSelf ? profile.status : .offline)
     }
 
+    private enum Mutuals: String, Identifiable {
+        case friends, spaces
+        var id: String { rawValue }
+    }
+
+    private var theme: ProfileTheme? { ProfileTheme(shown.accentColor, shown.accentColor2) }
     private var bannerHeight: CGFloat { shown.bannerUrl == nil ? 72 : 124 }
     private let avatarSize: CGFloat = 84
     private let ringWidth: CGFloat = 6
@@ -95,29 +100,32 @@ struct ProfileDetailView: View {
                             .padding(.top, 14)
                             .riseIn(delay: 0.03)
                     }
-                    panel
+                    cards
                         .padding(.horizontal, 14)
-                        .padding(.top, 12)
+                        .padding(.top, 14)
                         .padding(.bottom, 28)
                         .riseIn(delay: 0.08)
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .background(Brand.surface)
+            .background {
+                if let theme { theme.gradient.ignoresSafeArea() } else { Brand.background.ignoresSafeArea() }
+            }
+            .environment(\.profileTheme, theme)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $openedDm) { source in
                 ChatView(source: source, callPeer: profile)
             }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(24)
-        .presentationBackground(Brand.surface)
         .task { await loadRelation() }
         .onAppear { ProfileLive.shared.watch([profile.id]) }
         .task(id: profile.id) { await loadMutuals() }
         .task(id: profile.id) { await loadRoles() }
+        .sheet(item: $openMutuals) { mutualList($0) }
         .sheet(isPresented: $reporting) {
             ReportSheet(target: .profile(id: profile.id, name: shown.name))
         }
@@ -142,6 +150,7 @@ struct ProfileDetailView: View {
     private var top: some View {
         VStack(spacing: 0) {
             BannerImage(url: shown.bannerUrl, height: bannerHeight) { accentGradient }
+                .overlay { theme?.bannerTint }
             HStack(spacing: 8) {
                 Spacer(minLength: avatarSize + ringWidth * 2 + 24)
                 moreMenu
@@ -155,7 +164,7 @@ struct ProfileDetailView: View {
                        status: liveStatus, ringColors: accentColors, ringWidth: 4,
                        decoration: shown.equippedRingEffect)
                 .padding(ringWidth)
-                .background(Circle().fill(Brand.surface))
+                .background(Circle().fill(theme?.top ?? Brand.background))
                 .padding(.leading, 12)
                 .padding(.top, bannerHeight - (avatarSize + ringWidth * 2) / 2)
                 .contentShape(Circle())
@@ -171,7 +180,7 @@ struct ProfileDetailView: View {
 
     @ViewBuilder private var moreMenu: some View {
         if !isSelf {
-            Menu {
+            DrawerMenu {
                 if let handle = shown.username {
                     Button {
                         UIPasteboard.general.string = handle
@@ -243,17 +252,17 @@ struct ProfileDetailView: View {
             VStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(primary ? Color.white : (tint ?? Brand.textPrimary))
+                    .foregroundStyle(primary ? theme?.onPrimary ?? .white : (tint ?? Brand.textPrimary))
                     .frame(height: 22)
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(primary ? Color.white : Brand.textSecondary)
+                    .foregroundStyle(primary ? theme?.onPrimary ?? .white : Brand.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 62)
-            .background(primary ? Brand.accent : Brand.elevated, in: .rect(cornerRadius: 16))
+            .background(primary ? theme?.primary ?? Brand.accent : theme?.card ?? Brand.surface, in: .rect(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(primary ? 0.14 : 0.05)))
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -266,7 +275,7 @@ struct ProfileDetailView: View {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Brand.textPrimary)
             .frame(width: 36, height: 36)
-            .background(Brand.elevated, in: Circle())
+            .background(theme?.card ?? Brand.surface, in: Circle())
     }
 
     private var accentColors: [Color] {
@@ -278,61 +287,47 @@ struct ProfileDetailView: View {
         LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    // MARK: - Panel
+    // MARK: - Cards
 
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                if let bio = shown.bio?.trimmingCharacters(in: .whitespacesAndNewlines), !bio.isEmpty {
-                    section("About Me") {
-                        Text(bio)
-                            .font(.system(size: 15))
-                            .foregroundStyle(Brand.textPrimary.opacity(0.9))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                    }
-                }
-                if let since = memberSince {
-                    section("Member Since") {
-                        HStack(spacing: 8) {
-                            Image("DisbandMark")
-                                .resizable().scaledToFit()
-                                .frame(width: 16, height: 16)
-                                .opacity(0.85)
-                            Text(since)
-                                .font(.system(size: 15))
-                                .foregroundStyle(Brand.textPrimary.opacity(0.9))
-                        }
-                    }
-                }
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let activity = shown.activity, activity.isLive() {
+                GameActivityCard(activity: activity)
+            }
+            if let listening = shown.listening, listening.isCurrent() {
+                ListeningCard(listening: listening)
+            }
+
+            AboutCard(bio: shown.bio, since: RelativeTime.date(from: shown.createdAt)) {
                 if serverId != nil {
                     rolesSection
-                    if let roleError { Text(roleError).font(.caption).foregroundStyle(Brand.dnd) }
-                }
-                if let activity = shown.activity, activity.isLive() {
-                    GameActivityCard(activity: activity)
-                }
-                if let listening = shown.listening, listening.isCurrent() {
-                    ListeningCard(listening: listening)
-                }
-
-                if !mutualFriends.isEmpty { mutualFriendsSection }
-                if !mutualSpaces.isEmpty { mutualSpacesSection }
-
-                if !isSelf { messageArea }
-                if isBot { AuthorizeAppButton(userId: shown.id, viewerId: viewerId) }
-
-                if let error {
-                    Text(error).font(.system(size: 13)).foregroundStyle(Brand.dnd)
-                } else if let notice {
-                    Text(notice).font(.system(size: 13)).foregroundStyle(Brand.textMuted)
+                    if let roleError { Text(roleError).foregroundStyle(Brand.dnd) }
                 }
             }
+
+            if !mutualFriends.isEmpty || !mutualSpaces.isEmpty {
+                HStack(spacing: 10) {
+                    if !mutualFriends.isEmpty {
+                        mutualTile(.friends, count: mutualFriends.count, word: "friend",
+                                   pictures: mutualFriends.map { ($0.avatarUrl, $0.name) })
+                    }
+                    if !mutualSpaces.isEmpty {
+                        mutualTile(.spaces, count: mutualSpaces.count, word: "space",
+                                   pictures: mutualSpaces.map { ($0.iconUrl, $0.name) })
+                    }
+                }
+            }
+
+            if !isSelf { messageArea }
+            if isBot { AuthorizeAppButton(userId: shown.id, viewerId: viewerId) }
+
+            if let error {
+                Text(error).font(.system(size: 13)).foregroundStyle(Brand.dnd).padding(.horizontal, 4)
+            } else if let notice {
+                Text(notice).font(.system(size: 13)).foregroundStyle(Brand.textMuted).padding(.horizontal, 4)
+            }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.background, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.06)))
         .animation(Motion.quick, value: error)
         .animation(Motion.quick, value: notice)
         .animation(Motion.settle, value: mutualFriends.count + mutualSpaces.count)
@@ -340,23 +335,20 @@ struct ProfileDetailView: View {
 
     // MARK: - Roles
 
-    /// The web popout's Roles section: a pill per role, highest first, with a
-    /// dot in the role's colour. "Role" for one. Placeholders while loading.
+    /// Their roles in this space as pills, highest first, each with a dot in
+    /// its colour. Placeholders while loading.
     @ViewBuilder private var rolesSection: some View {
         if rolesLoading && spaceRoles == nil {
-            section("Roles") {
-                HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 6).fill(Brand.elevated)
-                            .frame(width: 64, height: 24)
-                    }
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 6).fill(Brand.elevated)
+                        .frame(width: 64, height: 24)
                 }
-                .redacted(reason: .placeholder)
             }
+            .redacted(reason: .placeholder)
         } else if let roles = spaceRoles, !roles.isEmpty || !editableRoles.isEmpty {
-            section(roles.count == 1 ? "Role" : "Roles") {
-                FlowLayout(spacing: 6) {
-                    ForEach(roles) { RolePill(role: $0) }
+            FlowLayout(spacing: 6) {
+                ForEach(roles) { RolePill(role: $0) }
                     if !editableRoles.isEmpty {
                         Menu {
                             ForEach(editableRoles) { role in
@@ -369,7 +361,6 @@ struct ProfileDetailView: View {
                         }
                         .disabled(savingRole)
                     }
-                }
             }
         }
     }
@@ -413,82 +404,66 @@ struct ProfileDetailView: View {
 
     // MARK: - Mutuals
 
-    private var mutualFriendsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            mutualHeader("\(mutualFriends.count) Mutual Friend\(mutualFriends.count == 1 ? "" : "s")",
-                         open: $showMutualFriends) {
-                HStack(spacing: -8) {
-                    ForEach(mutualFriends.prefix(5)) { person in
-                        AvatarView(url: person.avatarUrl, name: person.name, size: 24)
-                            .overlay(Circle().strokeBorder(Brand.background, lineWidth: 2))
-                    }
-                }
-            }
-            if showMutualFriends {
-                VStack(spacing: 8) {
-                    ForEach(mutualFriends) { person in
-                        HStack(spacing: 10) {
-                            AvatarView(url: person.avatarUrl, name: person.name, size: 32,
-                                       status: presence?.status(for: person.id))
-                            Text(person.name).font(.system(size: 15, weight: .medium)).foregroundStyle(Brand.textPrimary)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
-    private var mutualSpacesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            mutualHeader("\(mutualSpaces.count) Mutual Space\(mutualSpaces.count == 1 ? "" : "s")",
-                         open: $showMutualSpaces) {
-                HStack(spacing: -8) {
-                    ForEach(mutualSpaces.prefix(5)) { space in
-                        AvatarView(url: space.iconUrl, name: space.name, size: 24)
-                            .overlay(Circle().strokeBorder(Brand.background, lineWidth: 2))
-                    }
-                }
-            }
-            if showMutualSpaces {
-                VStack(spacing: 8) {
-                    ForEach(mutualSpaces) { space in
-                        HStack(spacing: 10) {
-                            AvatarView(url: space.iconUrl, name: space.name, size: 32)
-                            Text(space.name).font(.system(size: 15, weight: .medium)).foregroundStyle(Brand.textPrimary)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
-    private func mutualHeader<Icons: View>(_ title: String, open: Binding<Bool>,
-                                           @ViewBuilder icons: () -> Icons) -> some View {
+    /// Overlapping pictures over "10 mutual friends". Tap for who they are.
+    private func mutualTile(_ kind: Mutuals, count: Int, word: String,
+                            pictures: [(url: String?, name: String)]) -> some View {
         Button {
-            Haptics.select()
-            withAnimation(Motion.quick) { open.wrappedValue.toggle() }
+            Haptics.tap()
+            openMutuals = kind
         } label: {
-            HStack(spacing: 10) {
-                icons()
-                Text(title.uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(0.6)
-                    .foregroundStyle(Brand.textMuted)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Brand.textMuted)
-                    .rotationEffect(.degrees(open.wrappedValue ? 180 : 0))
+            // Two tiles share a row; one alone has room to read on a line.
+            let alone = mutualFriends.isEmpty || mutualSpaces.isEmpty
+            let layout = alone ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            layout {
+                HStack(spacing: -9) {
+                    ForEach(Array(pictures.prefix(4).enumerated()), id: \.offset) { _, picture in
+                        AvatarView(url: picture.url, name: picture.name, size: 30)
+                            .padding(2.5)
+                            .background(Circle().fill(theme?.top ?? Brand.surface))
+                    }
+                }
+                .padding(.leading, -2.5)
+                HStack(spacing: 4) {
+                    Text("\(count) mutual \(word)\(count == 1 ? "" : "s")")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Brand.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Brand.textMuted)
+                }
             }
-            .contentShape(Rectangle())
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardBackground()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+    }
+
+    private func mutualList(_ kind: Mutuals) -> some View {
+        DrawerShell {
+            Text(kind == .friends ? "Mutual friends" : "Mutual spaces")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Brand.textPrimary)
+            AppSection {
+                if kind == .friends {
+                    ForEach(mutualFriends) { person in
+                        mutualRow(person.avatarUrl, person.name, presence?.status(for: person.id))
+                    }
+                } else {
+                    ForEach(mutualSpaces) { mutualRow($0.iconUrl, $0.name, nil) }
+                }
+            }
+        }
+    }
+
+    private func mutualRow(_ url: String?, _ name: String, _ status: UserStatus?) -> some View {
+        HStack(spacing: 12) {
+            AvatarView(url: url, name: name, size: 36, status: status)
+            Text(name).font(.system(size: 16, weight: .medium)).foregroundStyle(Brand.textPrimary).lineLimit(1)
+        }
     }
 
     private var identity: some View {
@@ -519,14 +494,6 @@ struct ProfileDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DSCaption(text: title)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     /// "Message @them", sent straight to their DMs, then the DM opens. People
     /// you can't message yet (no friendship, no shared space) get the friend
     /// request button instead, as on desktop.
@@ -539,7 +506,7 @@ struct ProfileDetailView: View {
                 .foregroundStyle(Brand.textMuted)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
-                .background(Brand.elevated, in: .rect(cornerRadius: 12))
+                .cardBackground(14)
         } else {
             HStack(spacing: 8) {
                 TextField("Message @\(shown.username ?? shown.name)", text: $draft)
@@ -564,18 +531,13 @@ struct ProfileDetailView: View {
             }
             .padding(.leading, 12)
             .padding(.trailing, 6)
-            .frame(height: 44)
-            .background(Brand.elevated, in: .rect(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12)
+            .frame(height: 48)
+            .background(theme?.card ?? Brand.surface, in: .rect(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(messageFocused ? Brand.accent : Color.white.opacity(0.06), lineWidth: messageFocused ? 1.5 : 1))
             .animation(Motion.quick, value: messageFocused)
             .animation(Motion.quick, value: draft.isEmpty)
         }
-    }
-
-    private var memberSince: String? {
-        guard let date = RelativeTime.date(from: shown.createdAt) else { return nil }
-        return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
     // MARK: - Actions
@@ -674,6 +636,67 @@ struct ProfileDetailView: View {
     }
 }
 
+
+/// Someone's words about themselves, anything else that belongs with them, and
+/// when they joined.
+struct AboutCard<Extra: View>: View {
+    let bio: String?
+    let since: Date?
+    /// Shown when there's no bio: on your own profile, a way to write one.
+    var onWrite: (() -> Void)? = nil
+    @ViewBuilder var extra: () -> Extra
+
+    private var words: String? {
+        guard let text = bio?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+
+    var body: some View {
+        _VariadicView.Tree(Parts()) {
+            if let words {
+                Text(words)
+                    .font(.system(size: 16))
+                    .lineSpacing(2)
+                    .foregroundStyle(Brand.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            } else if let onWrite {
+                Button(action: onWrite) {
+                    Label("Add a few words about yourself", systemImage: "plus.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Brand.accentText)
+                }
+                .buttonStyle(.plain)
+            }
+            extra()
+            if let since {
+                HStack(spacing: 8) {
+                    BrandMark(size: 16)
+                    Text("On Disband since \(since.formatted(.dateTime.day().month(.wide).year()))")
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Brand.textMuted)
+            }
+        }
+    }
+
+    /// One card, with a hairline between whichever parts there are.
+    private struct Parts: _VariadicView.UnaryViewRoot {
+        @ViewBuilder func body(children: _VariadicView.Children) -> some View {
+            if let last = children.last?.id {
+                VStack(alignment: .leading, spacing: 13) {
+                    ForEach(children) { child in
+                        child
+                        if child.id != last { Rectangle().fill(Brand.divider).frame(height: 1) }
+                    }
+                }
+                .padding(15)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardBackground()
+            }
+        }
+    }
+}
 
 /// A friend the viewer shares with the profile on screen.
 struct MutualPerson: Decodable, Identifiable, Hashable {

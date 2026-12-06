@@ -12,6 +12,7 @@ struct Note: Codable, Identifiable, Hashable, Sendable {
     var attachmentUrl: String?
     var attachmentType: AttachmentType?
     var attachmentName: String?
+    var attachmentSize: Int?
     var pinned: Bool
     let createdAt: String?
     var editedAt: String?
@@ -22,6 +23,7 @@ struct Note: Codable, Identifiable, Hashable, Sendable {
         case attachmentUrl = "attachment_url"
         case attachmentType = "attachment_type"
         case attachmentName = "attachment_name"
+        case attachmentSize = "attachment_size"
         case createdAt = "created_at"
         case editedAt = "edited_at"
     }
@@ -32,14 +34,14 @@ private struct NewNote: Encodable {
     let content: String
     let attachmentUrl: String?
     let attachmentType: String?
-    let attachmentName: String?
+    let attachmentKey: String?
 
     enum CodingKeys: String, CodingKey {
         case content
         case userId = "user_id"
         case attachmentUrl = "attachment_url"
         case attachmentType = "attachment_type"
-        case attachmentName = "attachment_name"
+        case attachmentKey = "attachment_key"
     }
 }
 
@@ -69,6 +71,10 @@ final class NotesService {
     private static let pageSize = 50
 
     private var hasLoadedOnce = false
+    /// How far back the paged history reaches. Kept apart from `notes`, which
+    /// also holds older notes that were pinned or found by searching.
+    private var oldestPaged: String?
+    private var loadingMore = false
     private var channel: RealtimeChannelV2?
     private var watchTask: Task<Void, Never>?
     private var changeChannel: RealtimeChannelV2?
@@ -84,6 +90,9 @@ final class NotesService {
         stop()
         self.userId = userId
         hasLoadedOnce = false
+        oldestPaged = nil
+        hasMore = false
+        error = nil
         notes = []
         guard userId != nil else {
             loading = false
@@ -103,8 +112,8 @@ final class NotesService {
         channel = nil
         changeChannel = nil
         Task {
-            await ch?.unsubscribe()
-            await changes?.unsubscribe()
+            await ch?.leave()
+            await changes?.leave()
         }
     }
 
@@ -120,62 +129,109 @@ final class NotesService {
                 .from("notes")
                 .select("*")
                 .eq("user_id", value: userId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(Self.pageSize)
                 .execute().value
             notes = rows
+            oldestPaged = rows.last?.createdAt
             hasMore = rows.count == Self.pageSize
         } catch {
             self.error = friendlyMessage(error)
+            return
+        }
+        // Pinned notes sit at the top whatever their age.
+        if hasMore, let older: [Note] = try? await client
+            .from("notes")
+            .select("*")
+            .eq("user_id", value: userId)
+            .eq("pinned", value: true)
+            .newestFirst()
+            .limit(100)
+            .execute().value {
+            merge(older)
         }
     }
 
+    /// Adds notes fetched outside the paged history, keeping newest first.
+    private func merge(_ rows: [Note]) {
+        let known = Set(notes.map(\.id))
+        let new = rows.filter { !known.contains($0.id) }
+        guard !new.isEmpty else { return }
+        notes = (notes + new).sorted { ($0.createdAt ?? "") > ($1.createdAt ?? "") }
+    }
+
+    /// Looks through every note, not just the ones loaded so far. Matches join
+    /// `notes`, so the screen only has to filter that.
+    func search(_ query: String) async {
+        guard let userId, hasMore else { return }
+        let pattern = query
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        guard let rows: [Note] = try? await client
+            .from("notes")
+            .select("*")
+            .eq("user_id", value: userId)
+            .ilike("content", pattern: "%\(pattern)%")
+            .newestFirst()
+            .limit(100)
+            .execute().value, !Task.isCancelled, self.userId == userId else { return }
+        merge(rows)
+    }
+
     func loadMore() async {
-        guard let userId, hasMore, let oldest = notes.last?.createdAt else { return }
+        guard let userId, hasMore, !loadingMore, let oldest = oldestPaged else { return }
+        loadingMore = true
+        defer { loadingMore = false }
         do {
             let rows: [Note] = try await client
                 .from("notes")
                 .select("*")
                 .eq("user_id", value: userId)
                 .lt("created_at", value: oldest)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(Self.pageSize)
                 .execute().value
-            // Realtime may have already inserted one of these.
-            let known = Set(notes.map(\.id))
-            notes.append(contentsOf: rows.filter { !known.contains($0.id) })
+            merge(rows)
+            oldestPaged = rows.last?.createdAt ?? oldest
             hasMore = rows.count == Self.pageSize
         } catch {
             self.error = friendlyMessage(error)
         }
     }
 
-    func send(content: String, attachment: OutgoingAttachment? = nil) async {
-        guard let userId else { return }
+    /// False when it couldn't be saved, so the writing box can keep the text.
+    @discardableResult
+    func send(content: String, attachment: OutgoingAttachment? = nil) async -> Bool {
+        guard let userId else { return false }
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         // Matches the `notes_not_empty` check constraint.
-        guard !trimmed.isEmpty || attachment != nil else { return }
+        guard !trimmed.isEmpty || attachment != nil else { return false }
+        error = nil
         do {
             let payload = NewNote(
                 userId: userId,
                 content: trimmed,
                 attachmentUrl: attachment?.url,
                 attachmentType: attachment?.type,
-                attachmentName: nil
+                attachmentKey: attachment?.key
             )
             let inserted: [Note] = try await client
                 .from("notes").insert(payload).select("*").execute().value
             if let note = inserted.first, !notes.contains(where: { $0.id == note.id }) {
                 notes.insert(note, at: 0)
             }
+            return true
         } catch {
             self.error = friendlyMessage(error)
+            return false
         }
     }
 
-    func edit(_ note: Note, content: String) async {
+    /// Nil once saved, otherwise what went wrong.
+    func edit(_ note: Note, content: String) async -> String? {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || note.attachmentUrl != nil else { return }
+        guard !trimmed.isEmpty || note.attachmentUrl != nil else { return "A note can't be empty." }
         let stamp = ISO8601DateFormatter().string(from: Date())
         do {
             try await client.from("notes")
@@ -186,8 +242,9 @@ final class NotesService {
                 notes[idx].content = trimmed
                 notes[idx].editedAt = stamp
             }
+            return nil
         } catch {
-            self.error = friendlyMessage(error)
+            return friendlyMessage(error)
         }
     }
 
@@ -266,7 +323,7 @@ final class NotesService {
                 .from("notes")
                 .select("*")
                 .eq("user_id", value: userId)
-                .order("created_at", ascending: false)
+                .newestFirst()
                 .limit(Self.pageSize)
                 .execute().value
 

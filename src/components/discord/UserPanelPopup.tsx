@@ -10,7 +10,7 @@ import { useI18n } from "@/contexts/I18nContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { StatusDot, StatusGlyph } from "@/components/ui/StatusDot";
 import { IconCheck, IconPlus, IconSettings, IconChevron, IconEdit } from "@/components/icons";
-import { getAccentBackground, usesCustomAccent } from "@/lib/profileColor";
+import { getAccentBackground, nameColorStyle, usesCustomAccent } from "@/lib/profileColor";
 import { safeImageUrl } from "@/lib/safe-url";
 import { displayName } from "@/lib/utils";
 import { NAME_FONT_CLASS, type NameFontId } from "@/lib/nameFonts";
@@ -329,18 +329,7 @@ export function UserPanelPopup({ anchorRef, onClose, onOpenSettings, onOpenProfi
           <div className="mt-2.5 px-1 pb-3">
             <p
               className={`truncate text-[24px] font-bold leading-8 text-header-primary ${NAME_FONT_CLASS[(profile?.name_font as NameFontId) ?? "default"] ?? ""}`}
-              style={
-                (profile?.name_color || profile?.name_color_2)
-                  ? profile?.name_color_2
-                    ? {
-                        backgroundImage: `linear-gradient(${profile?.name_gradient_dir || "135deg"}, ${profile?.name_color || "#ffffff"}, ${profile.name_color_2})`,
-                        WebkitBackgroundClip: "text",
-                        backgroundClip: "text",
-                        color: "transparent",
-                      }
-                    : { color: profile?.name_color ?? undefined }
-                  : undefined
-              }
+              style={nameColorStyle(profile)}
             >
               {name}
             </p>

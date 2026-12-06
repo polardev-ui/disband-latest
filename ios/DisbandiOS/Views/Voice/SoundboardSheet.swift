@@ -78,9 +78,9 @@ struct SoundboardSheet: View {
             .background(Brand.surface)
             .navigationTitle("Soundboard")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { BarItem(placement: .confirmationAction) { CloseButton { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .sheetDetents([.medium, .large])
         .task { await load() }
     }
 
@@ -95,7 +95,7 @@ struct SoundboardSheet: View {
         guard !ids.isEmpty else { sounds = []; return }
         let rows: [Sound]? = try? await SupabaseManager.client.from("server_sounds")
             .select("id, server_id, name, emoji, url").in("server_id", values: ids)
-            .order("created_at", ascending: false).limit(200).execute().value
+            .newestFirst().limit(200).execute().value
         sounds = (rows ?? []).filter { VoiceSession.isSoundboardURL($0.url) }
     }
 }

@@ -20,7 +20,7 @@ struct DirectMessagesTab: View {
             content
                 .navigationTitle("Messages")
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    BarItem(placement: .topBarTrailing) {
                         Button {
                             Task { await vm.start(currentUserId: app.currentUserId, unread: unreadStore, closed: closedDms) }
                         } label: {
@@ -142,7 +142,7 @@ struct DirectMessagesTab: View {
                             // Hold a row to close it (web parity: hover X on
                             // desktop, long-press menu on touch). A new message
                             // or opening the chat again brings the row back.
-                            .contextMenu {
+                            .holdMenu {
                                 if let friendId = thread.friend?.id {
                                     Button(role: .destructive) {
                                         closedDms.close(friendId)

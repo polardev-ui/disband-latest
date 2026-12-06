@@ -276,8 +276,11 @@ export async function exchangeSpotifyCode(code: string): Promise<void> {
 export async function fetchSpotifyNowPlaying(): Promise<{
   connected: boolean;
   listening: Listening | null;
+  /** Linked, but Spotify refuses to say what this account is playing. */
+  limited?: boolean;
 }> {
   const res = await apiFetch("/api/music/spotify/now-playing", { method: "POST" });
+  if (res.status === 403) return { connected: true, listening: null, limited: true };
   if (!res.ok) throw new Error(`Spotify player error: ${res.status}`);
   const data = (await res.json().catch(() => null)) as {
     connected?: boolean;

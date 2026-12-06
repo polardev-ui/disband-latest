@@ -27,6 +27,15 @@ object AppConfig {
     /** Invites read disband.dev/server/<code>, matching the web; the bare host redirects to www. */
     const val INVITE_BASE_URL = "https://disband.dev"
 
+    private val CDN_IMAGE = Regex("^https://cdn\\.disband\\.dev/v1/images/[^?#]+\\.(png|jpe?g|gif|webp|avif)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * A small square copy of an image on the CDN (which makes and caches it),
+     * for icons drawn far smaller than they were uploaded. Animated ones still
+     * move. Other addresses are returned unchanged.
+     */
+    fun iconThumb(url: String?): String? = if (url != null && CDN_IMAGE.matches(url)) "$url?w=128" else url
+
     /** STUN only. The relay is fetched per session by TurnService. */
     val baseIceServers = listOf(
         PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),

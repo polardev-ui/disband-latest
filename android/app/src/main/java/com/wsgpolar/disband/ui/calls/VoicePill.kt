@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.calls
 
+import com.wsgpolar.disband.core.Squircle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
@@ -58,7 +59,7 @@ fun VoicePill(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(palette.surfaceRaised.copy(alpha = 0.9f))
             .clickable(onClick = onReturn),
         verticalAlignment = Alignment.CenterVertically,
@@ -110,7 +111,7 @@ fun SpeakingPulse(active: Boolean) {
     androidx.compose.foundation.layout.Box(
         Modifier
             .size(22.dp)
-            .clip(CircleShape)
+            .clip(Squircle)
             .background(Brand.online.copy(alpha = 0.35f)),
         contentAlignment = Alignment.Center,
     ) {

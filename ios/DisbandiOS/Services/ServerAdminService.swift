@@ -310,7 +310,7 @@ enum ServerAdmin {
         var rows: [Ban] = try await client.from("server_bans")
             .select("user_id, reason, created_at")
             .eq("server_id", value: serverId)
-            .order("created_at", ascending: false)
+            .newestFirst()
             .execute().value
         let profiles = (try? await DatabaseService.profiles(ids: rows.map(\.userId))) ?? [:]
         for i in rows.indices { rows[i].profile = profiles[rows[i].userId] }
@@ -321,7 +321,7 @@ enum ServerAdmin {
         try await client.from("audit_log")
             .select("id, action, actor_id, target_type, target_id, details, created_at")
             .eq("server_id", value: serverId)
-            .order("created_at", ascending: false)
+            .newestFirst()
             .limit(100)
             .execute().value
     }

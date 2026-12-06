@@ -99,31 +99,41 @@ struct ServerMembersView: View {
             if loading {
                 StateView(kind: .loading)
             } else {
-                List {
-                    ForEach(groups) { group in
-                        Section("\(group.label) — \(group.members.count)") {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groups) { group in
+                            Text("\(group.label) — \(group.members.count)")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Brand.textSecondary)
+                                .padding(.horizontal, 8)
+                                .padding(.top, 18)
+                                .padding(.bottom, 4)
+                                .accessibilityAddTraits(.isHeader)
                             ForEach(group.members) { member in
                                 memberRow(member).opacity(group.label == "Offline" ? 0.6 : 1)
                             }
                         }
-                    }
-                    if loadingMore {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text("Loading more members\u{2026}")
-                                .font(.footnote).foregroundStyle(Brand.textMuted)
+                        if loadingMore {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("Loading more members\u{2026}")
+                                    .font(.footnote).foregroundStyle(Brand.textMuted)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
                         }
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 680)
+                    .frame(maxWidth: .infinity)
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-                .searchable(text: $query, prompt: "Search members")
+                .searchBar($query, prompt: "Search members")
                 .refreshable { await load(force: true) }
             }
         }
         .background(Brand.background)
+        .solidNavigationBar()
         .navigationTitle("Members")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $openProfile) {
@@ -134,19 +144,24 @@ struct ServerMembersView: View {
     }
 
     @ViewBuilder private func memberRow(_ member: ServerMember) -> some View {
-        Button { openProfile = ProfileLive.shared.fresh(member.profile) } label: {
+        let row = Button { openProfile = ProfileLive.shared.fresh(member.profile) } label: {
             MemberRow(profile: member.profile, status: liveStatus(for: member),
                       topRole: topRole(member),
                       iconRole: roles?.iconRole(of: member.userId, legacyRoleId: member.roleId),
                       baseRole: role(of: member))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .contentShape(RoundedRectangle(cornerRadius: 14))
         }
-        .listRowBackground(Brand.surface)
-        .swipeActions {
-            if isOwner && member.userId != app.currentUserId {
+        .buttonStyle(ChannelRowStyle())
+        if isOwner && member.userId != app.currentUserId {
+            row.holdMenu(name(member)) {
                 Button(role: .destructive) { kick(member.userId) } label: {
                     Label("Kick", systemImage: "person.fill.xmark")
                 }
             }
+        } else {
+            row
         }
     }
 
@@ -225,7 +240,9 @@ struct MemberRow: View {
                             .accessibilityLabel("Admin")
                     }
                 }
-                if let note = shown?.activeStatusNote {
+                if status != .offline, let activity = shown?.activity, activity.isLive() {
+                    ActivityLine(activity: activity)
+                } else if let note = shown?.activeStatusNote {
                     Text(note)
                         .font(.subheadline)
                         .foregroundStyle(Brand.textSecondary)
@@ -234,70 +251,6 @@ struct MemberRow: View {
             }
             Spacer(minLength: 0)
         }
-    }
-}
-
-// MARK: - Invite
-
-struct InviteSheet: View {
-    let server: Server
-    @Environment(\.dismiss) private var dismiss
-    @State private var copied = false
-
-    private var inviteLink: String {
-        // /server/<code>, not /invite/<code>: the latter has no route and
-        // 404s, so every invite shared from the phone was a dead link that
-        // neither client recognised as an invite either.
-        server.inviteURL ?? ""
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                Image(systemName: "person.2.wave.2.fill")
-                    .font(.system(size: 44)).foregroundStyle(Brand.accent)
-                Text("Invite friends to \(server.name)")
-                    .font(.headline).foregroundStyle(Brand.textPrimary)
-                    .multilineTextAlignment(.center)
-
-                if let code = server.inviteCode, !code.isEmpty {
-                    VStack(spacing: 6) {
-                        Text("INVITE CODE").font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted)
-                        Text(code)
-                            .font(.system(.title2, design: .monospaced).weight(.bold))
-                            .foregroundStyle(Brand.textPrimary)
-                    }
-                    .padding().frame(maxWidth: .infinity)
-                    .background(Brand.surface, in: .rect(cornerRadius: 14))
-
-                    Button {
-                        UIPasteboard.general.string = code
-                        copied = true
-                    } label: {
-                        Label(copied ? "Copied!" : "Copy Invite Code", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Brand.accent, in: .rect(cornerRadius: 12)).foregroundStyle(.white)
-                    }
-
-                    ShareLink(item: inviteLink) {
-                        Label("Share Invite Link", systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Brand.surface, in: .rect(cornerRadius: 12))
-                            .foregroundStyle(Brand.textPrimary)
-                    }
-                } else {
-                    Text("No invite code available for this space.")
-                        .foregroundStyle(Brand.textMuted)
-                }
-                Spacer()
-            }
-            .padding()
-            .background(Brand.background)
-            .navigationTitle("Invite People")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
-        }
-        .presentationDetents([.medium])
     }
 }
 
@@ -314,9 +267,9 @@ struct ServerSettingsSheet: View {
         NavigationStack {
             SpaceOverviewView(server: server, editable: true, onSaved: onSaved)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
                 }
         }
-        .presentationDetents([.large])
+        .sheetDetents([.large])
     }
 }

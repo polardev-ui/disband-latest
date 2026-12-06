@@ -178,8 +178,8 @@ struct BotCommandSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            AppForm {
+                AppSection {
                     HStack(spacing: 12) {
                         AvatarView(url: command.botAvatarUrl, name: command.botName, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
@@ -189,24 +189,18 @@ struct BotCommandSheet: View {
                     }
                 }
                 if !command.options.isEmpty {
-                    Section("Options") {
+                    AppSection("Options") {
                         ForEach(command.options, id: \.name) { option in field(option) }
                     }
                 }
-                if let error {
-                    Section { Text(error).foregroundStyle(Brand.dnd) }
-                }
+                FormError(text: error)
             }
-            .scrollContentBackground(.hidden)
-            .background(Brand.surfaceRaised)
             .navigationTitle(command.botName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if running { ProgressView() } else {
-                        Button("Send") { Task { await run() } }.disabled(!ready)
-                    }
+                BarItem(placement: .cancellationAction) { CloseButton(label: "Cancel") { dismiss() } }
+                BarItem(placement: .confirmationAction) {
+                    ConfirmButton("Send", busy: running) { Task { await run() } }.disabled(!ready)
                 }
             }
         }
@@ -216,16 +210,11 @@ struct BotCommandSheet: View {
         let label = option.required ? option.name : "\(option.name) (optional)"
         let binding = Binding(get: { values[option.name] ?? "" }, set: { values[option.name] = $0 })
         if let choices = option.choices, !choices.isEmpty {
-            Picker(label, selection: binding) {
-                if !option.required { Text("None").tag("") }
-                ForEach(choices, id: \.name) { c in Text(c.name).tag(c.value.text) }
-            }
+            ChoiceRow(title: label, selection: binding,
+                      options: (option.required ? [] : [("", "None")]) + choices.map { ($0.value.text, $0.name) })
         } else if option.type == "boolean" {
-            Picker(label, selection: binding) {
-                if !option.required { Text("Not set").tag("") }
-                Text("True").tag("true")
-                Text("False").tag("false")
-            }
+            ChoiceRow(title: label, selection: binding,
+                      options: (option.required ? [] : [("", "Not set")]) + [("true", "True"), ("false", "False")])
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.caption.weight(.semibold)).foregroundStyle(Brand.textMuted)

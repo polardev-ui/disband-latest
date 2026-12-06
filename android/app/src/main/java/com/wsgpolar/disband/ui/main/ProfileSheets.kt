@@ -1,5 +1,6 @@
 package com.wsgpolar.disband.ui.main
 
+import com.wsgpolar.disband.core.Squircle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -26,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
+import com.wsgpolar.disband.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,9 +35,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.wsgpolar.disband.ui.components.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wsgpolar.disband.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -417,7 +418,7 @@ fun StatusSheet(app: AppState, onDismiss: () -> Unit) {
                     val selected = (profile?.preferredStatus ?: profile?.status) == s
                     Box(
                         Modifier
-                            .clip(CircleShape)
+                            .clip(Squircle)
                             .background(if (selected) palette.accent else palette.elevated)
                             .clickable(role = Role.Button, onClickLabel = "Show as ${s.label}", onClick = {
                                 scope.launch { app.setStatus(s) }
@@ -472,7 +473,7 @@ fun StatusSheet(app: AppState, onDismiss: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!profile?.statusNote.isNullOrBlank()) {
-                    androidx.compose.material3.OutlinedButton(
+                    com.wsgpolar.disband.ui.components.OutlinedButton(
                         onClick = {
                             saving = true
                             scope.launch {
@@ -582,7 +583,7 @@ fun ReferralsSheet(app: AppState, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    androidx.compose.material3.OutlinedButton(
+                    com.wsgpolar.disband.ui.components.OutlinedButton(
                         onClick = { clipboard.setText(AnnotatedString(code ?: "")) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -663,8 +664,8 @@ fun AppearanceSheet(app: AppState, onDismiss: () -> Unit) {
                     // name — "Nord" and "Ocean" mean nothing until you see them.
                     Row(
                         Modifier
-                            .clip(CircleShape)
-                            .border(1.dp, palette.divider, CircleShape),
+                            .clip(Squircle)
+                            .border(1.dp, palette.divider, Squircle),
                     ) {
                         listOf(
                             definition.palette.background,
@@ -895,7 +896,7 @@ fun NotificationsSheet(app: AppState, onDismiss: () -> Unit) {
                 previews = it; persist()
             }
             Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.OutlinedButton(
+            com.wsgpolar.disband.ui.components.OutlinedButton(
                 onClick = {
                     context.startActivity(
                         Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -962,29 +963,29 @@ fun AboutSheet(versionName: String, versionCode: Int, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.material3.OutlinedButton(
+                com.wsgpolar.disband.ui.components.OutlinedButton(
                     onClick = {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.disband.dev/terms"))
                         )
                     },
-                    shape = RoundedCornerShape(50),
+                    shape = Squircle,
                 ) { Text("Terms", color = palette.textPrimary, fontSize = 13.sp) }
-                androidx.compose.material3.OutlinedButton(
+                com.wsgpolar.disband.ui.components.OutlinedButton(
                     onClick = {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.disband.dev/privacy"))
                         )
                     },
-                    shape = RoundedCornerShape(50),
+                    shape = Squircle,
                 ) { Text("Privacy", color = palette.textPrimary, fontSize = 13.sp) }
-                androidx.compose.material3.OutlinedButton(
+                com.wsgpolar.disband.ui.components.OutlinedButton(
                     onClick = {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.disband.dev"))
                         )
                     },
-                    shape = RoundedCornerShape(50),
+                    shape = Squircle,
                 ) { Text("Website", color = palette.textPrimary, fontSize = 13.sp) }
             }
         }

@@ -1,5 +1,16 @@
 import type { DesignSpec } from "../Decoration";
 import { angelic } from "./angelic";
+import { candyCaneCarousel } from "./candyCaneCarousel";
+import { gingerbreadWorkshop } from "./gingerbreadWorkshop";
+import { goldenOrnamentHalo } from "./goldenOrnamentHalo";
+import { jingleBellEnsemble } from "./jingleBellEnsemble";
+import { frostedWinterWreath } from "./frostedWinterWreath";
+import { northStarExpress } from "./northStarExpress";
+import { cozyChristmasFireplace } from "./cozyChristmasFireplace";
+import { theBigPresent } from "./theBigPresent";
+import { christmasLights } from "./christmasLights";
+import { santaHat } from "./santaHat";
+import { darkGreenHood } from "./darkGreenHood";
 import { circuitBloom } from "./circuitBloom";
 import { crystalResonance } from "./crystalResonance";
 import { deepSeaDrifter } from "./deepSeaDrifter";
@@ -49,7 +60,20 @@ export type DecorationDesign =
   | "circuit-bloom"
   | "paper-plane"
   | "crystal-resonance"
-  | "magnetic-field";
+  | "magnetic-field"
+  // The Christmas collection, December 2026.
+  | "candy-cane-carousel"
+  | "gingerbread-workshop"
+  | "golden-ornament-halo"
+  | "jingle-bell-ensemble"
+  | "frosted-winter-wreath"
+  | "north-star-express"
+  | "cozy-christmas-fireplace"
+  | "the-big-present"
+  | "santa-hat"
+  | "christmas-lights"
+  // Sold as "Doom".
+  | "dark-green-hood";
 
 export const DESIGNS: Record<DecorationDesign, DesignSpec> = {
   graphite,
@@ -76,4 +100,15 @@ export const DESIGNS: Record<DecorationDesign, DesignSpec> = {
   "paper-plane": paperPlane,
   "crystal-resonance": crystalResonance,
   "magnetic-field": magneticField,
+  "candy-cane-carousel": candyCaneCarousel,
+  "gingerbread-workshop": gingerbreadWorkshop,
+  "golden-ornament-halo": goldenOrnamentHalo,
+  "jingle-bell-ensemble": jingleBellEnsemble,
+  "frosted-winter-wreath": frostedWinterWreath,
+  "north-star-express": northStarExpress,
+  "cozy-christmas-fireplace": cozyChristmasFireplace,
+  "the-big-present": theBigPresent,
+  "santa-hat": santaHat,
+  "christmas-lights": christmasLights,
+  "dark-green-hood": darkGreenHood,
 };

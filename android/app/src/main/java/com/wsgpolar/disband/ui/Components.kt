@@ -1,21 +1,29 @@
 package com.wsgpolar.disband.ui
 
+import android.graphics.drawable.Animatable
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,6 +31,7 @@ import coil.compose.AsyncImage
 import com.wsgpolar.disband.core.AppConfig
 import com.wsgpolar.disband.core.LocalPalette
 import com.wsgpolar.disband.core.seeded
+import com.wsgpolar.disband.ui.chat.rememberAnimatedImageLoader
 
 /** Round avatar with a stable seeded fallback colour, mirroring the iOS AvatarView. */
 @Composable
@@ -92,20 +101,47 @@ fun AvatarImage(
 }
 
 /**
- * An avatar decoration, drawn from the art the web exports to
- * /decorations/<item>.png. That art is twice the photo's size and centred on
- * it, so it reaches past the photo on every side as it does on desktop. It is
- * drawn unbounded: place it centred on the photo, outside any clip.
+ * An avatar decoration, in art the web exports to /decorations and centred on
+ * the photo, so it reaches past it on every side as it does on desktop. Takes
+ * up no room itself: place it centred on the photo, outside any clip.
+ *
+ * Profile-sized avatars play a film of the decoration's hover performance,
+ * where it has one; everywhere else it's a still.
  */
 @Composable
 fun AvatarDecoration(itemId: String?, avatarSize: Dp, modifier: Modifier = Modifier) {
     if (itemId.isNullOrBlank()) return
-    AsyncImage(
-        model = "${AppConfig.WEB_APP_URL}/decorations/$itemId.png",
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = modifier
-            .wrapContentSize(unbounded = true)
-            .requiredSize(avatarSize * 2),
-    )
+    val art = "${AppConfig.WEB_APP_URL}/decorations/$itemId"
+    val context = LocalContext.current
+    val playsFilm = avatarSize >= 80.dp && Build.VERSION.SDK_INT >= 28 && remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
+    var filmReady by remember(itemId) { mutableStateOf(false) }
+    Box(modifier.centredOverflow(), contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model = "$art.png",
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alpha = if (playsFilm && filmReady) 0f else 1f,
+            modifier = Modifier.size(avatarSize * 2),
+        )
+        if (playsFilm) {
+            // Pieces swing out further than the still reaches, so it's a wider picture.
+            AsyncImage(
+                model = "$art.webp",
+                imageLoader = rememberAnimatedImageLoader(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                alpha = if (filmReady) 1f else 0f,
+                onSuccess = { filmReady = it.result.drawable is Animatable },
+                modifier = Modifier.size(avatarSize * 8 / 3),
+            )
+        }
+    }
+}
+
+/** Measures at its own size but reports none, drawing centred on where it's placed. */
+private fun Modifier.centredOverflow() = layout { measurable, _ ->
+    val content = measurable.measure(Constraints())
+    layout(0, 0) { content.place(-content.width / 2, -content.height / 2) }
 }

@@ -1,63 +1,40 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
-/// Private notes: thoughts, images, GIFs and videos kept for as long as you
-/// want them. Newest first, grouped by day, with pinned notes on their own.
+/// Private notes, on a board: pinned ones first, then newest first. The box
+/// at the bottom is for jotting, since most notes are only a word or two;
+/// tapping a note opens the whole of it.
 struct NotesTab: View {
     @Environment(AppState.self) private var app
-    @Environment(NotesService.self) private var notesService
-    @Environment(ShellChrome.self) private var chrome
+    @Environment(NotesService.self) private var service
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    @State private var draft = ""
-    @State private var editing: Note?
-    @State private var editText = ""
-    @State private var photoItem: PhotosPickerItem?
-    @State private var uploading = false
-    @State private var filter: NoteFilter = .all
-    @FocusState private var composing: Bool
+    @State private var search = ""
+    @State private var opened: Note?
+    @State private var deleting: Note?
+    @State private var confirmingDelete = false
 
-    enum NoteFilter: String, CaseIterable, Identifiable {
-        case all, pinned
-        var id: String { rawValue }
-    }
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var visibleNotes: [Note] {
-        filter == .pinned ? notesService.pinned : notesService.notes
+    private var shown: [Note] {
+        query.isEmpty ? service.notes : service.notes.filter {
+            $0.content.localizedCaseInsensitiveContains(query)
+                || ($0.attachmentName?.localizedCaseInsensitiveContains(query) ?? false)
+        }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     ScreenHeader("Notes", subtitle: "Only you can see these")
-                    CapsuleFilterBar(options: NoteFilter.allCases, selection: $filter,
-                                     title: { $0 == .all ? "All" : "Pinned" },
-                                     badge: { _ in 0 })
-                        .padding(.bottom, 8)
-
-                    if notesService.loading {
-                        ProgressView().tint(Brand.accent).padding(.top, 60)
-                    } else if visibleNotes.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(daySections, id: \.title) { section in
-                            SectionCaption(section.title)
-                            ForEach(section.notes) { note in
-                                NoteCard(note: note,
-                                         onEdit: { editing = note; editText = note.content },
-                                         onTogglePin: { Task { await notesService.togglePin(note) } },
-                                         onDelete: { Task { await notesService.delete(note) } })
-                                    .padding(.horizontal, 16)
-                                    .padding(.bottom, 10)
-                                    .onAppear {
-                                        // Page in older notes as the list nears its end.
-                                        if filter == .all, note.id == visibleNotes.last?.id {
-                                            Task { await notesService.loadMore() }
-                                        }
-                                    }
-                            }
-                        }
+                    if !service.notes.isEmpty {
+                        CapsuleSearchField(prompt: "Search notes", text: $search)
+                            .padding(.bottom, 14)
                     }
+                    board
                 }
                 .padding(.bottom, 12)
             }
@@ -65,55 +42,118 @@ struct NotesTab: View {
             .statusBarScrim()
             .scrollDismissesKeyboard(.interactively)
             .background(Brand.background)
-            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Tucked away while searching, keeping whatever is in it.
+                NoteJotter()
+                    .frame(height: query.isEmpty ? nil : 0, alignment: .top)
+                    .clipped()
+                    .opacity(query.isEmpty ? 1 : 0)
+                    .accessibilityHidden(!query.isEmpty)
+            }
+            .aboveDock()
+            .background(Brand.background)
             .toolbar(.hidden, for: .navigationBar)
             .task(id: app.currentUserId) {
-                await notesService.start(userId: app.currentUserId)
+                await service.start(userId: app.currentUserId)
+            }
+            .task(id: query) {
+                guard !query.isEmpty else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                await service.search(query)
             }
         }
-        .sheet(item: $editing) { note in
-            EditNoteSheet(note: note, text: $editText) { updated in
-                Task { await notesService.edit(note, content: updated) }
+        .sheet(item: $opened) { NoteEditor(note: $0) }
+        .dialog("Delete this note?", isPresented: $confirmingDelete) {
+            Button("Delete", role: .destructive) {
+                guard let note = deleting else { return }
+                Task { await service.delete(note) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("It can't be brought back.") }
+    }
+
+    // MARK: - The board
+
+    @ViewBuilder private var board: some View {
+        let notes = shown
+        if service.loading {
+            ProgressView().tint(Brand.accent).padding(.top, 60)
+        } else if notes.isEmpty {
+            emptyState
+        } else {
+            let pinned = notes.filter(\.pinned)
+            let rest = notes.filter { !$0.pinned }
+            if !pinned.isEmpty {
+                SectionCaption("Pinned")
+                columns(pinned)
+                if !rest.isEmpty { SectionCaption("Everything else").padding(.top, 6) }
+            }
+            columns(rest)
+            if service.hasMore, query.isEmpty {
+                ProgressView().controlSize(.small).tint(Brand.textMuted).padding(.vertical, 18)
             }
         }
     }
 
-    // MARK: - Day sections
-
-    private struct DaySection {
-        let title: String
-        let notes: [Note]
+    private func columns(_ notes: [Note]) -> some View {
+        let last = notes.last?.id
+        return HStack(alignment: .top, spacing: 10) {
+            ForEach(Array(split(notes).enumerated()), id: \.offset) { _, column in
+                LazyVStack(spacing: 10) {
+                    ForEach(column) { note in
+                        NoteCard(note: note,
+                                 onOpen: { opened = note },
+                                 onTogglePin: { Task { await service.togglePin(note) } },
+                                 onDelete: {
+                                     deleting = note
+                                     confirmingDelete = true
+                                 })
+                            .onAppear {
+                                // Page in older notes as the board nears its end.
+                                if query.isEmpty, note.id == last, !note.pinned {
+                                    Task { await service.loadMore() }
+                                }
+                            }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 20)
+        .animation(Motion.quick, value: notes.map(\.id))
     }
 
-    private var daySections: [DaySection] {
-        if filter == .pinned { return [DaySection(title: "Pinned", notes: visibleNotes)] }
-        let calendar = Calendar.current
-        var order: [String] = []
-        var buckets: [String: [Note]] = [:]
-        for note in visibleNotes {
-            let title: String
-            if let date = RelativeTime.date(from: note.createdAt) {
-                if calendar.isDateInToday(date) { title = "Today" }
-                else if calendar.isDateInYesterday(date) { title = "Yesterday" }
-                else { title = date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) }
-            } else {
-                title = "Earlier"
-            }
-            if buckets[title] == nil { order.append(title) }
-            buckets[title, default: []].append(note)
+    /// Deals the notes into columns, always to the shortest so far. Heights
+    /// are estimated from the words alone, so a picture arriving late never
+    /// reshuffles the board.
+    private func split(_ notes: [Note]) -> [[Note]] {
+        let count = typeSize.isAccessibilitySize ? 1 : widthClass == .regular ? 3 : 2
+        var columns = Array(repeating: [Note](), count: count)
+        var heights = Array(repeating: 0, count: count)
+        for note in notes {
+            let shortest = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            columns[shortest].append(note)
+            let lines = note.content.split(separator: "\n", omittingEmptySubsequences: false)
+                .prefix(10).reduce(0) { $0 + 1 + $1.count / 22 }
+            let picture = note.attachmentUrl != nil && note.fileLabel == nil
+            heights[shortest] += 62 + min(lines, 10) * 19 + (picture ? 170 : 0)
         }
-        return order.map { DaySection(title: $0, notes: buckets[$0] ?? []) }
+        return columns
     }
 
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Image(systemName: filter == .pinned ? "pin" : "note.text")
-                .font(.system(size: 34))
-                .foregroundStyle(Brand.textMuted)
-            Text(filter == .pinned ? "No pinned notes" : "Nothing here yet")
+            Image(systemName: query.isEmpty ? "note.text" : "magnifyingglass")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(Brand.textSecondary)
+                .frame(width: 60, height: 60)
+                .background(Brand.surface, in: Squircle())
+                .padding(.bottom, 4)
+            Text(query.isEmpty ? "Nothing here yet" : "No notes found")
                 .font(.headline).foregroundStyle(Brand.textPrimary)
-            Text(filter == .pinned ? "Pin a note from its menu to keep it here."
-                                   : "Jot down a thought, or save a photo, below.")
+            Text(query.isEmpty ? "Jot down a thought or save a photo below. Your notes are on your computer too."
+                               : "Nothing you've written mentions “\(query)”.")
                 .font(.subheadline).foregroundStyle(Brand.textMuted)
                 .multilineTextAlignment(.center)
         }
@@ -121,74 +161,73 @@ struct NotesTab: View {
         .padding(.horizontal, 40)
         .padding(.top, 70)
     }
+}
 
-    // MARK: - Composer
+// MARK: - Writing
 
-    private var composer: some View {
+/// The writing box: the chat's message box, for yourself. A photo or video
+/// waits in it until the note is saved.
+private struct NoteJotter: View {
+    @Environment(NotesService.self) private var service
+
+    @State private var text = ""
+    @State private var focused = false
+    @State private var scrolls = false
+    @State private var picked: PhotosPickerItem?
+    @State private var media: StagedMedia?
+    @State private var opening = false
+    @State private var saving = false
+
+    private struct StagedMedia {
+        enum Source { case image(Data), video(URL) }
+        let source: Source
+        let preview: UIImage?
+    }
+
+    private var canSave: Bool {
+        media != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
         VStack(spacing: 6) {
-            if let error = notesService.error {
+            if let error = service.error {
                 Text(error)
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(Brand.dnd)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 24)
             }
-
-            HStack(alignment: .bottom, spacing: 4) {
-                PhotosPicker(selection: $photoItem, matching: .any(of: [.images, .videos])) {
-                    ZStack {
-                        if uploading {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "photo.on.rectangle")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Brand.textPrimary)
-                                .frame(width: 36, height: 36)
-                                .background(Brand.surface, in: Circle())
+            VStack(alignment: .leading, spacing: 0) {
+                if let media { preview(media) }
+                HStack(alignment: .bottom, spacing: 0) {
+                    photoButton
+                    ComposerTextView(text: $text, focused: $focused, onPasteImages: { images in
+                        guard let first = images.first else { return }
+                        stage(first)
+                    }, scrolls: $scrolls)
+                        .frame(minHeight: ComposerTextView.minHeight)
+                        .overlay(alignment: .topLeading) {
+                            if text.isEmpty {
+                                Text("Write a note…")
+                                    .font(.body)
+                                    .foregroundStyle(Brand.textMuted)
+                                    .padding(.top, ComposerTextView.verticalInset)
+                                    .allowsHitTesting(false)
+                            }
                         }
+                        .accessibilityLabel("Write a note")
+                    if canSave {
+                        saveButton.transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
-                    .frame(width: 44, height: 44)
                 }
-                .disabled(uploading)
-                .accessibilityLabel("Add a photo or video")
-
-                TextField("Write a note…", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($composing)
-                    .foregroundStyle(Brand.textPrimary)
-                    .padding(.vertical, 11)
-                    .frame(minHeight: 44)
-
-                if canSend {
-                    Button {
-                        let text = draft
-                        draft = ""
-                        Task { await notesService.send(content: text) }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Brand.accent.gradient, in: Circle())
-                            .frame(width: 44, height: 44)
-                    }
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    .accessibilityLabel("Save note")
-                }
+                .padding(.leading, 4)
+                .padding(.trailing, canSave ? 4 : 14)
             }
-            .padding(.leading, 4)
-            .padding(.trailing, canSend ? 4 : 14)
-            .padding(.vertical, 3)
-            .background {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(Brand.elevated.opacity(0.75)))
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .strokeBorder(composing ? Brand.accent.opacity(0.55) : Color.white.opacity(0.07), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
-            }
-            .animation(.snappy(duration: 0.22), value: canSend)
+            .background(Brand.elevated, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(focused ? Brand.accent.opacity(0.7) : Color.white.opacity(0.07), lineWidth: 1)
+            )
             .padding(.horizontal, 12)
         }
         .padding(.top, 6)
@@ -196,190 +235,156 @@ struct NotesTab: View {
         // A solid strip, so notes scrolling past never show through the gap
         // between the box and the tab bar (or the keyboard).
         .background(Brand.background)
-        .animation(.snappy(duration: 0.25), value: chrome.dockVisible)
-        .onChange(of: photoItem) { _, item in
+        .animation(Motion.quick, value: canSave)
+        .animation(Motion.quick, value: media != nil)
+        .animation(.easeOut(duration: 0.15), value: focused)
+        .onChange(of: text) { service.error = nil }
+        .onChange(of: picked) { _, item in
             guard let item else { return }
-            Task { await upload(item) }
+            Task { await open(item) }
         }
     }
 
-    private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var photoButton: some View {
+        PhotosPicker(selection: $picked, matching: .any(of: [.images, .videos])) {
+            ZStack {
+                if opening {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 19))
+                        .foregroundStyle(Brand.textSecondary)
+                }
+            }
+            .frame(width: 46, height: ComposerTextView.minHeight)
+            .contentShape(Rectangle())
+        }
+        .disabled(opening || saving)
+        .accessibilityLabel("Add a photo or video")
     }
 
-    private func upload(_ item: PhotosPickerItem) async {
-        uploading = true
+    private var saveButton: some View {
+        Button { Task { await save() } } label: {
+            Group {
+                if saving {
+                    ProgressView().controlSize(.small).tint(.white)
+                } else {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 44, height: 36)
+            .background(Brand.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 50, height: ComposerTextView.minHeight)
+            .contentShape(Rectangle())
+        }
+        .disabled(saving)
+        .accessibilityLabel("Save note")
+    }
+
+    private func preview(_ media: StagedMedia) -> some View {
+        ZStack {
+            Brand.surface
+            if let image = media.preview {
+                Image(uiImage: image).resizable().scaledToFill()
+            }
+            if case .video = media.source {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(radius: 4)
+            }
+        }
+        .frame(width: 84, height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            Button { discardMedia() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(.black.opacity(0.6), in: Squircle())
+                    .padding(4)
+                    .contentShape(Rectangle())
+            }
+            .disabled(saving)
+            .accessibilityLabel("Remove")
+        }
+        .padding([.top, .leading], 12)
+    }
+
+    // MARK: - Photos and videos
+
+    private func stage(_ data: Data) {
+        discardMedia()
+        media = StagedMedia(source: .image(data), preview: UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 320, height: 320)) ?? UIImage(data: data))
+    }
+
+    private func discardMedia() {
+        if case .video(let url) = media?.source { try? FileManager.default.removeItem(at: url) }
+        media = nil
+    }
+
+    private func open(_ item: PhotosPickerItem) async {
+        opening = true
+        service.error = nil
         defer {
-            uploading = false
-            photoItem = nil
+            opening = false
+            picked = nil
         }
-        // Videos were uploaded as images here, and the note then showed a
-        // broken picture. They now go through the same path as chat.
-        if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
-            guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else {
-                notesService.error = "Couldn't open that video."
+        guard item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) else {
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
+                service.error = "Couldn't open that photo."
                 return
             }
-            var converted: URL?
-            defer {
-                try? FileManager.default.removeItem(at: movie.url)
-                if let converted { try? FileManager.default.removeItem(at: converted) }
-            }
-            do {
-                let mp4 = try await MediaService.prepareVideo(movie.url)
-                converted = mp4
-                let result = try await MediaService.uploadFile(at: mp4, filename: "video.mp4", mimeType: "video/mp4")
-                let caption = draft
-                draft = ""
-                await notesService.send(
-                    content: caption,
-                    attachment: OutgoingAttachment(url: result.url, type: "video", key: result.key)
-                )
-            } catch {
-                notesService.error = error.localizedDescription
-            }
+            stage(data)
             return
         }
-
-        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+        guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else {
+            service.error = "Couldn't open that video."
+            return
+        }
+        defer { try? FileManager.default.removeItem(at: movie.url) }
         do {
-            let result = try await MediaService.uploadImage(data)
-            let caption = draft
-            draft = ""
-            await notesService.send(
-                content: caption,
-                attachment: OutgoingAttachment(url: result.url, type: "image", key: result.key)
-            )
+            let mp4 = try await MediaService.prepareVideo(movie.url)
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: mp4))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 320, height: 320)
+            let frame = try? await generator.image(at: .zero).image
+            discardMedia()
+            media = StagedMedia(source: .video(mp4), preview: frame.map { UIImage(cgImage: $0) })
         } catch {
-            notesService.error = error.localizedDescription
-        }
-    }
-}
-
-private struct NoteCard: View {
-    let note: Note
-    var onEdit: () -> Void
-    var onTogglePin: () -> Void
-    var onDelete: () -> Void
-
-    @State private var viewing: ViewedMedia?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                if note.pinned {
-                    Image(systemName: "pin.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Brand.idle)
-                }
-                Text(timeLabel)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Brand.textMuted)
-                if note.editedAt != nil {
-                    Text("· edited").font(.caption).foregroundStyle(Brand.textMuted)
-                }
-                Spacer()
-                Menu {
-                    Button(action: onTogglePin) {
-                        Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
-                    }
-                    Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
-                    if !note.content.isEmpty {
-                        Button { UIPasteboard.general.string = note.content } label: {
-                            Label("Copy", systemImage: "doc.on.doc")
-                        }
-                    }
-                    Divider()
-                    Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Brand.textMuted)
-                        .frame(width: 30, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Note options")
-            }
-
-            if note.attachmentType == .video, let raw = note.attachmentUrl, let url = URL(string: raw) {
-                Button { viewing = ViewedMedia(url: url, kind: .video) } label: {
-                    VideoThumbnail(url: url, maxWidth: .infinity)
-                }
-                .buttonStyle(.plain)
-            } else if let url = note.attachmentUrl {
-                RemoteImage(url: url, contentMode: .fit) {
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(Brand.elevated)
-                        .frame(height: 160)
-                        .overlay { ProgressView().controlSize(.small) }
-                }
-                .frame(maxWidth: .infinity, maxHeight: 280)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-
-            if !note.content.isEmpty {
-                Text(note.content)
-                    .foregroundStyle(Brand.textPrimary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(14)
-        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(alignment: .leading) {
-            if note.pinned {
-                Capsule().fill(Brand.idle).frame(width: 3).padding(.vertical, 14)
-            }
-        }
-        .fullScreenCover(item: $viewing) { media in
-            MediaViewer(url: media.url, kind: media.kind, fileName: note.attachmentName)
-        }
-        .contextMenu {
-            Button(action: onTogglePin) {
-                Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
-            }
-            Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
-            Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+            service.error = error.localizedDescription
         }
     }
 
-    private var timeLabel: String {
-        guard let date = RelativeTime.date(from: note.createdAt) else { return "" }
-        return date.formatted(date: .omitted, time: .shortened)
-    }
-}
-
-private struct EditNoteSheet: View {
-    let note: Note
-    @Binding var text: String
-    let onSave: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            TextEditor(text: $text)
-                .scrollContentBackground(.hidden)
-                .padding(14)
-                .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .foregroundStyle(Brand.textPrimary)
-                .padding(16)
-                .background(Brand.background)
-                .navigationTitle("Edit note")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            onSave(text)
-                            dismiss()
-                        }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  && note.attachmentUrl == nil)
-                    }
-                }
+    private func save() async {
+        saving = true
+        defer { saving = false }
+        do {
+            var attachment: OutgoingAttachment?
+            switch media?.source {
+            case .image(let data):
+                let gif = data.starts(with: [0x47, 0x49, 0x46, 0x38])
+                let result = gif
+                    ? try await MediaService.uploadImage(data, filename: "note.gif", mimeType: "image/gif")
+                    : try await MediaService.uploadImage(data)
+                attachment = OutgoingAttachment(url: result.url, type: gif ? "gif" : "image", key: result.key)
+            case .video(let url):
+                let result = try await MediaService.uploadFile(at: url, filename: "video.mp4", mimeType: "video/mp4")
+                attachment = OutgoingAttachment(url: result.url, type: "video", key: result.key)
+            case nil:
+                break
+            }
+            // Kept in the box until it is safely saved.
+            let sent = text
+            guard await service.send(content: sent, attachment: attachment) else { return }
+            Haptics.soft()
+            if text == sent { text = "" }
+            discardMedia()
+        } catch {
+            service.error = error.localizedDescription
         }
-        .presentationDetents([.medium, .large])
     }
 }

@@ -98,7 +98,7 @@ struct IncomingCallOverlay: View {
                 .foregroundStyle(.white.opacity(0.75))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(Color.black.opacity(0.55), in: Squircle())
                 .padding(.bottom, 12)
 
                 CallPulseAvatar(url: call.incoming?.profile?.avatarUrl,
@@ -249,10 +249,10 @@ struct SwipeToAnswerControl: View {
     var body: some View {
         ZStack {
             // The gray bed that visually connects decline, knob and answer.
-            Capsule()
+            Squircle()
                 .fill(.white.opacity(0.12))
                 .frame(height: trackHeight)
-                .overlay(Capsule().stroke(.white.opacity(0.08), lineWidth: 1))
+                .overlay(Squircle().stroke(.white.opacity(0.08), lineWidth: 1))
 
             HStack {
                 endCap(icon: "phone.down.fill",

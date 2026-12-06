@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import type { SkinProps } from "../Skin";
 import { Afterglow } from "./afterglow";
 import { CatEars } from "./catEars";
+import { ChristmasLights } from "./christmasLights";
 import { DeepEnd } from "./deepEnd";
 import { EventHorizon } from "./eventHorizon";
+import { LetItSnow } from "./letItSnow";
 import { MidnightExpress } from "./midnightExpress";
 import { GlassGarden } from "./glassGarden";
 import { Stormwatch } from "./stormwatch";
@@ -26,7 +28,10 @@ export type SkinDesign =
   | "glass-garden"
   | "stormwatch"
   | "astral-archive"
-  | "emberfall";
+  | "emberfall"
+  // Christmas, December 2026.
+  | "christmas-lights"
+  | "let-it-snow";
 
 export const SKINS: Record<SkinDesign, (props: SkinProps) => ReactNode> = {
   "night-bloom": NightBloom,
@@ -41,6 +46,8 @@ export const SKINS: Record<SkinDesign, (props: SkinProps) => ReactNode> = {
   stormwatch: Stormwatch,
   "astral-archive": AstralArchive,
   emberfall: Emberfall,
+  "christmas-lights": ChristmasLights,
+  "let-it-snow": LetItSnow,
 };
 
 /**
@@ -76,4 +83,8 @@ export const SKIN_FLOOR: Record<SkinDesign, number> = {
   "astral-archive": 20,
   // The ridge and the rocks.
   emberfall: 21,
+  // The lights along the bottom edge.
+  "christmas-lights": 10,
+  // The drifts.
+  "let-it-snow": 20,
 };

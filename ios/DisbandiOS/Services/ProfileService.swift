@@ -62,16 +62,15 @@ enum ProfileService {
             .execute()
     }
 
-    /// Font for anyone; colours only for Aero, as on the web, which clears
-    /// them when someone without Aero saves.
-    static func updateNameStyle(_ style: NameStyle, aero: Bool) async throws {
+    /// The name's font, colour and gradient. Anyone can set them.
+    static func updateNameStyle(_ style: NameStyle) async throws {
         guard let uid = currentUserId else { return }
-        let hasColor = aero && (style.color != nil || style.color2 != nil)
+        let hasColor = style.color != nil || style.color2 != nil
         try await client.from("profiles")
             .update(NameStyleUpdate(
                 font: style.font == .standard ? nil : style.font.rawValue,
                 color: hasColor ? (style.color ?? "#ffffff") : nil,
-                color2: aero ? style.color2 : nil,
+                color2: style.color2,
                 direction: hasColor ? (style.direction ?? "135deg") : nil))
             .eq("id", value: uid)
             .execute()

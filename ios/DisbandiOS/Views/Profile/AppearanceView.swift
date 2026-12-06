@@ -57,7 +57,7 @@ struct AppearanceView: View {
                             .font(.system(size: 9, weight: .bold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(Brand.accent.opacity(0.18), in: .capsule)
+                            .background(Brand.accent.opacity(0.18), in: Squircle())
                             .foregroundStyle(Brand.accent)
                     }
                 }
