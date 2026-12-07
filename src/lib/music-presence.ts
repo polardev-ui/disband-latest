@@ -14,6 +14,7 @@
 import type { Listening } from "@/lib/spotify";
 
 import { apiFetch } from "@/lib/api";
+import { isTauri } from "@/lib/platform";
 
 export type ListeningSource = "spotify" | "soundcloud";
 export type { Listening };
@@ -225,6 +226,113 @@ export async function fetchLastfmNowPlaying(username: string): Promise<Listening
     // Last.fm doesn't report a start instant; "first seen by us" is close
     // enough and keeps the freshness check meaningful.
     started_at: new Date().toISOString(),
+  };
+}
+
+/* --------------------------------------- Spotify on this computer */
+
+/**
+ * The desktop app asks the Spotify app running beside it what's playing
+ * (src-tauri/src/music.rs), so it needs no Spotify connection and isn't
+ * caught by the Web API's five-account limit. On unless switched off in
+ * Settings → Connections; the browser and phones can't do this.
+ */
+export const DESKTOP_SPOTIFY_KEY = "disband:spotify-desktop";
+
+export function desktopSpotifyAvailable(): boolean {
+  return isTauri();
+}
+
+export function readsDesktopSpotify(): boolean {
+  if (!isTauri() || desktopSpotifyBroken) return false;
+  try {
+    return window.localStorage.getItem(DESKTOP_SPOTIFY_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setReadsDesktopSpotify(on: boolean): void {
+  try {
+    window.localStorage.setItem(DESKTOP_SPOTIFY_KEY, on ? "1" : "0");
+  } catch {
+    // Private mode: stays as it was.
+  }
+}
+
+interface NativeNowPlaying {
+  track: string;
+  artists: string;
+  album: string | null;
+  artwork: string | null;
+  track_url: string | null;
+  duration_ms: number | null;
+  position_ms: number | null;
+}
+
+/** Set when the command is missing, so a failing call isn't repeated. */
+let desktopSpotifyBroken = false;
+
+const artworkCache = new Map<string, Promise<string | null>>();
+
+/**
+ * Cover art for a track the platform gave no picture for (Windows hands
+ * over a thumbnail stream, not a URL). Last.fm knows most albums; looked up
+ * once per track for the session.
+ */
+function lookupArtwork(track: string, artists: string): Promise<string | null> {
+  const apiKey = process.env.NEXT_PUBLIC_LASTFM_API_KEY;
+  if (!apiKey) return Promise.resolve(null);
+  const artist = artists.split(", ")[0] ?? artists;
+  const key = `${artist}\u0000${track}`;
+  let hit = artworkCache.get(key);
+  if (!hit) {
+    if (artworkCache.size > 200) artworkCache.clear();
+    const url =
+      `https://ws.audioscrobbler.com/2.0/?method=track.getInfo&format=json&autocorrect=1` +
+      `&artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(track)}&api_key=${apiKey}`;
+    hit = fetch(url)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { track?: { album?: { image?: Array<{ "#text"?: string }> } } } | null) => {
+        const images = j?.track?.album?.image ?? [];
+        return [...images].reverse().find((img) => img?.["#text"])?.["#text"] ?? null;
+      })
+      .catch(() => null);
+    artworkCache.set(key, hit);
+  }
+  return hit;
+}
+
+/**
+ * What the Spotify app on this computer is playing. `undefined` when it
+ * can't be asked (the browser, a phone, or switched off), `null` when
+ * nothing is playing.
+ */
+export async function fetchDesktopSpotify(): Promise<Listening | null | undefined> {
+  if (!readsDesktopSpotify()) return undefined;
+  let now: NativeNowPlaying | null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    now = await invoke<NativeNowPlaying | null>("spotify_now_playing");
+  } catch {
+    desktopSpotifyBroken = true;
+    return undefined;
+  }
+  if (!now?.track) return null;
+  // No position (Windows, when Spotify leaves the timeline empty): the
+  // poller keeps the first "now" for the track, as it does for Last.fm.
+  const position = typeof now.position_ms === "number" && now.position_ms >= 0 ? now.position_ms : 0;
+  return {
+    source: "spotify",
+    track: now.track,
+    artists: now.artists,
+    album: now.album ?? undefined,
+    artwork: now.artwork ?? (await lookupArtwork(now.track, now.artists)),
+    track_url:
+      now.track_url ??
+      `https://open.spotify.com/search/${encodeURIComponent(`${now.track} ${now.artists.split(", ")[0] ?? ""}`.trim())}`,
+    duration_ms: now.duration_ms ?? undefined,
+    started_at: new Date(Date.now() - position).toISOString(),
   };
 }
 

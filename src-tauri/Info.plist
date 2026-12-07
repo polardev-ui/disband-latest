@@ -8,6 +8,8 @@
   <string>Disband uses your camera for video calls.</string>
   <key>NSAppSleepDisabled</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Disband asks Spotify what is playing, so your profile can show the song you're listening to.</string>
   <key>NSUserNotificationsUsageDescription</key>
   <string>Disband sends notifications for mentions, messages, and calls.</string>
 </dict>

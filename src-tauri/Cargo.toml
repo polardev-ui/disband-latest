@@ -38,6 +38,11 @@ sysinfo = { version = "~0.40", default-features = false, features = ["system"] }
 # Downloads Discord's public list of detectable games (names, executables, logos).
 ureq = "~3.5"
 
+# What Spotify is playing (src/music.rs), from the system media controls.
+# Same version Tauri already pulls in, so nothing new is compiled.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["Media_Control", "Foundation"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6.6"
 tauri-plugin-macos-permissions = "2"

@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "disband"
-version = "2.33.395"
+version = "2.33.411"
 dependencies = [
  "mac-notification-sys",
  "serde",
@@ -789,6 +789,7 @@ dependencies = [
  "tauri-plugin-updater",
  "time",
  "ureq",
+ "windows",
 ]
 
 [[package]]

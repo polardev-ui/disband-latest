@@ -55,9 +55,11 @@ import {
   type PresencePayload,
 } from "@/lib/presence";
 import {
+  fetchDesktopSpotify,
   fetchLastfmNowPlaying,
   fetchSpotifyNowPlaying,
   readLastfmUsername,
+  readsDesktopSpotify,
   type Listening,
 } from "@/lib/music-presence";
 import {
@@ -1878,6 +1880,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // rarely until something is linked (a connection made in another app
     // still shows up within a few minutes, or on the next reload).
     let disconnected = false;
+    let lastServerAt = 0;
     // Spotify won't share this account's music: no point asking every time.
     let spotifyLimitedUntil = 0;
     let lastTickAt = 0;
@@ -1920,10 +1923,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         let next: Listening | null = null;
         let spotifyConnected = false;
         let failed = false;
+        // Desktop: the Spotify app on this computer, asked directly. Needs no
+        // connection and isn't subject to the Web API's account limit, so
+        // when it has a track the server isn't asked at all.
+        const local = await fetchDesktopSpotify();
+        if (!alive) return;
+        if (local) next = local;
+        // With nothing linked the server is asked only every few minutes,
+        // even though desktop ticks keep running for the local check.
+        const askServer = !next
+          && Date.now() >= spotifyLimitedUntil
+          && (!disconnected || Date.now() - lastServerAt >= 300_000);
         try {
           // The server owns the tokens, so this also sees a connection made in
           // the web app while the desktop app was closed, and vice versa.
-          if (Date.now() >= spotifyLimitedUntil) {
+          if (askServer) {
+            lastServerAt = Date.now();
             const res = await fetchSpotifyNowPlaying();
             if (!alive) return;
             if (res.limited) spotifyLimitedUntil = Date.now() + 600_000;
@@ -1933,7 +1948,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } catch {
           failed = true;
         }
-        if (!spotifyConnected && !lastfmUser) {
+        if (!next && !spotifyConnected && !lastfmUser) {
           // The server said this account has no connection (and there is no
           // Last.fm fallback). A provider error, on the other hand, keeps the
           // last known track until the next tick.
@@ -1946,7 +1961,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           return;
         }
-        disconnected = false;
+        if (spotifyConnected || lastfmUser) disconnected = false;
         if (!next && lastfmUser) {
           try {
             next = await fetchLastfmNowPlaying(lastfmUser);
@@ -1963,7 +1978,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // stamp while the same track is playing: otherwise every poll looked
         // like a restart, was written to the database every two seconds, and
         // the elapsed time kept jumping back to zero.
-        if (next && next.source === "lastfm" && lastPublished && key === trackKey(lastPublished)) {
+        // The same goes for a desktop track whose player gave no position.
+        if (next && (next.source === "lastfm" || next.duration_ms == null) && lastPublished && key === trackKey(lastPublished)) {
           next = { ...next, started_at: lastPublished.started_at };
         }
         // A restart/seek of the same song keeps the track fields identical but
@@ -1992,17 +2008,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const schedule = () => {
       if (!alive) return;
       const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+      // Desktop reads Spotify locally (a cheap check), so it keeps ticking
+      // with nothing linked; the server is still asked only rarely then.
+      const local = readsDesktopSpotify();
       timer = window.setTimeout(async () => {
         await tick();
         schedule();
-      }, disconnected ? 300_000 : hidden ? 15_000 : 2_000);
+      }, local ? (hidden ? 8_000 : 3_000) : disconnected ? 300_000 : hidden ? 15_000 : 2_000);
     };
 
     const wake = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       // Focus fires often (every click back into the window); with nothing
       // linked it shouldn't each cost a request.
-      if (disconnected && Date.now() - lastTickAt < 60_000) return;
+      if (disconnected && !readsDesktopSpotify() && Date.now() - lastTickAt < 60_000) return;
       void tick();
     };
 

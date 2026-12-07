@@ -31,6 +31,7 @@ import { loadAllBadgesForUser, setBadgeVisible } from "@/lib/badge-store";
 import type { AwardedBadge } from "@/lib/badge-store";
 import {
   clearLastfmPending,
+  desktopSpotifyAvailable,
   disconnectSpotify,
   exchangeSpotifyCode,
   fetchSpotifyNowPlaying,
@@ -41,6 +42,8 @@ import {
   lastfmConfigured,
   readLastfmPending,
   readLastfmUsername,
+  readsDesktopSpotify,
+  setReadsDesktopSpotify,
   spotifyConnectUrl,
   spotifyClientId,
   writeLastfmUsername,
@@ -356,6 +359,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
   const [spotifyPasteBusy, setSpotifyPasteBusy] = useState(false);
   const [spotifyPasteError, setSpotifyPasteError] = useState<string | null>(null);
   const [spotifyNote, setSpotifyNote] = useState<string | null>(null);
+  // Desktop app: Spotify is read from the app on this computer instead.
+  const [onDesktop, setOnDesktop] = useState(false);
+  const [desktopSpotify, setDesktopSpotify] = useState(true);
   const [lastfmUser, setLastfmUser] = useState("");
   const [lastfmSaved, setLastfmSaved] = useState(false);
   const [lastfmNote, setLastfmNote] = useState<string | null>(null);
@@ -377,6 +383,12 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
     setLastfmNote(`Connected as ${name} — what you play on SoundCloud now shows on your profile.`);
     stopLastfmPoll();
   }, [user?.id, stopLastfmPoll]);
+
+  useEffect(() => {
+    if (!open) return;
+    setOnDesktop(desktopSpotifyAvailable());
+    setDesktopSpotify(readsDesktopSpotify());
+  }, [open]);
 
   useEffect(() => {
     if (!open || !spotifyConnected) return;
@@ -2085,7 +2097,9 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                     icon={<SpotifyMark size={32} />}
                     name="Spotify"
                     status={
-                      spotifyChecking
+                      onDesktop && desktopSpotify
+                        ? t("Reading Spotify on this computer")
+                        : spotifyChecking
                         ? t("Checking…")
                         : !spotifyConnected
                           ? t("Not connected")
@@ -2093,7 +2107,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                             ? t("Connected, but Spotify won't share your music")
                             : t("Connected · shows what you're playing")
                     }
-                    connected={spotifyConnected && !spotifyLimited}
+                    connected={(onDesktop && desktopSpotify) || (spotifyConnected && !spotifyLimited)}
                     actions={
                       spotifyChecking ? null : spotifyConnected ? (
                         <button type="button" onClick={() => void handleSpotifyDisconnect()} className="h-8 rounded-md px-3 text-[14px] font-medium text-white hover:underline">
@@ -2119,13 +2133,73 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                       )
                     }
                   >
-                    <p className="text-[14px] text-header-secondary">
-                      {spotifyConnected && spotifyLimited
-                        ? t("Spotify only lets Disband read music for a few accounts, and yours isn't one of them yet. Last.fm works for everyone: turn on Spotify in your Last.fm settings, then connect Last.fm below.")
-                        : spotifyConnected
-                        ? t("Checked every few seconds while Disband is open. On desktop it keeps working from the tray.")
-                        : "Read-only: we only see the track you're playing. Nothing else is touched."}
-                    </p>
+                    {onDesktop && (
+                      <div className="mb-3 flex items-start justify-between gap-4 border-b border-border-subtle pb-3">
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-medium text-text-normal">{t("Show what Spotify plays on this computer")}</p>
+                          <p className="mt-0.5 text-[14px] text-header-secondary">
+                            {t("Disband asks the Spotify app directly, so there's nothing to connect and it works for every account. The first time, your computer may ask whether Disband can see Spotify: say yes.")}
+                          </p>
+                        </div>
+                        <Toggle
+                          checked={desktopSpotify}
+                          onChange={(next) => {
+                            setDesktopSpotify(next);
+                            setReadsDesktopSpotify(next);
+                          }}
+                          label={t("Show what Spotify plays on this computer")}
+                        />
+                      </div>
+                    )}
+                    {spotifyConnected && !spotifyLimited ? (
+                      <p className="text-[14px] text-header-secondary">
+                        {t("Checked every few seconds while Disband is open. On desktop it keeps working from the tray.")}
+                      </p>
+                    ) : (
+                      <>
+                        <p className="text-[14px] text-header-secondary">
+                          {onDesktop
+                            ? t("For music on your phone or another device, link Spotify to Last.fm:")
+                            : t("Spotify only lets an app like Disband read music for a handful of accounts, and it won't raise that for us. These work for everyone:")}
+                        </p>
+                        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[14px] text-text-normal">
+                          {!onDesktop && (
+                            <li>
+                              <span className="font-medium">{t("The Disband desktop app")}</span>{" "}
+                              {t("reads the Spotify app on your computer. Nothing to connect.")}{" "}
+                              <Link href="/downloads" className="text-text-link hover:underline">{t("Get the desktop app")}</Link>
+                            </li>
+                          )}
+                          <li>
+                            <span className="font-medium">{t("Last.fm")}</span>{" "}
+                            {t("covers every device, your phone included. On Last.fm, open Settings › Applications and connect Spotify scrobbling, then connect Last.fm below.")}
+                            <span className="mt-1.5 flex flex-wrap gap-2">
+                              <a
+                                href="https://www.last.fm/settings/applications"
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="flex h-8 items-center rounded-md bg-button-secondary px-3 text-[14px] font-medium text-white hover:bg-button-secondary-hover"
+                              >
+                                {t("Open Last.fm settings")}
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => { scrollToLastfm(); void handleLastfmConnect(); }}
+                                disabled={!lastfmConfigured()}
+                                className="h-8 rounded-md bg-[#d51007] px-3 text-[14px] font-medium text-white hover:brightness-95 disabled:opacity-40"
+                              >
+                                {lastfmSaved && lastfmUser.trim() ? t("Last.fm connected") : t("Connect Last.fm")}
+                              </button>
+                            </span>
+                          </li>
+                        </ol>
+                        {spotifyConnected && spotifyLimited && (
+                          <p className="mt-2 text-[13px] text-text-muted">
+                            {t("Your Spotify account is connected, but Spotify won't share its music with Disband directly.")}
+                          </p>
+                        )}
+                      </>
+                    )}
                     {spotifyNote && <p className="mt-2 text-[14px] text-header-secondary">{spotifyNote}</p>}
                         {spotifyPasteOpen && !spotifyConnected && (
                           <div className="mt-2 w-full space-y-2">
@@ -2160,7 +2234,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                     id="conn-lastfm"
                     icon={<LastfmMark size={32} />}
                     name="Last.fm"
-                    status={lastfmSaved && lastfmUser.trim() ? `Connected as ${lastfmUser.trim()}` : "Also brings in SoundCloud plays"}
+                    status={lastfmSaved && lastfmUser.trim() ? `Connected as ${lastfmUser.trim()}` : t("Brings in Spotify, SoundCloud and more")}
                     connected={lastfmSaved && !!lastfmUser.trim()}
                     actions={
                       lastfmSaved && lastfmUser.trim() ? (
@@ -2184,7 +2258,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
                     }
                   >
                     <p className="text-[14px] text-header-secondary">
-                      {t("SoundCloud doesn’t let apps read playback directly. Link SoundCloud to Last.fm once (SoundCloud › Settings › Connections), then connect Last.fm here. What you play appears on your profile within a minute, even from another device.")}
+                      {t("Spotify and SoundCloud can send what you play to Last.fm. Link them once (Last.fm › Settings › Applications for Spotify, SoundCloud › Settings › Connections for SoundCloud), then connect Last.fm here. What you play appears on your profile within a minute, even from another device.")}
                     </p>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <input

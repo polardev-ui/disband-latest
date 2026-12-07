@@ -81,6 +81,8 @@ fn play_notification_sound() -> Result<(), String> {
 #[cfg(desktop)]
 mod activity;
 #[cfg(desktop)]
+mod music;
+#[cfg(desktop)]
 mod splash;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -147,7 +149,8 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         show_macos_notification,
         play_notification_sound,
-        activity::current_activity
+        activity::current_activity,
+        music::spotify_now_playing
     ]);
     #[cfg(not(desktop))]
     let builder = builder.invoke_handler(tauri::generate_handler![show_macos_notification, play_notification_sound]);
