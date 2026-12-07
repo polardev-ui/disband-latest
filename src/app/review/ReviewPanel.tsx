@@ -4,6 +4,7 @@ import { LoadingDots } from "@/components/ui/LoadingDots";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { BadgeArt } from "@/components/ui/BadgeArt";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchProfilesByIds } from "@/lib/fetch-profiles";
 import { displayName } from "@/lib/utils";
@@ -216,7 +217,9 @@ export function ReviewPanel() {
         </button>
       </div>
 
-      <div className="mt-8 flex flex-col gap-6 rounded-xl border border-white/[0.08] bg-gradient-to-br from-white/[0.04] to-transparent p-6 sm:flex-row sm:items-center">
+      <RewardBanner earned={Boolean(mine)} signedIn={Boolean(userId)} onWrite={() => setPopupOpen(true)} />
+
+      <div className="mt-6 flex flex-col gap-6 rounded-xl border border-white/[0.08] bg-gradient-to-br from-white/[0.04] to-transparent p-6 sm:flex-row sm:items-center">
         {count === 0 ? (
           <p className="text-sm text-text-muted">No reviews yet — yours could be the first.</p>
         ) : (
@@ -323,6 +326,13 @@ export function ReviewPanel() {
                 — you can still post anonymously.
               </p>
             ) : (
+              <>
+              {!mine && (
+                <p className="-mt-2 mb-4 flex items-center gap-2 text-[13px] text-text-muted">
+                  <BadgeArt badgeKey="reviewer" size={16} />
+                  Posting gets you the Reviewer badge, even if you post anonymously.
+                </p>
+              )}
               <ReviewForm
                 userId={userId}
                 initial={mine}
@@ -331,9 +341,54 @@ export function ReviewPanel() {
                   void load();
                 }}
               />
+              </>
             )}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** What reviewing earns you, and whether you already have it. */
+function RewardBanner({ earned, signedIn, onWrite }: { earned: boolean; signedIn: boolean; onWrite: () => void }) {
+  return (
+    <div className="mt-8 flex flex-col gap-4 rounded-xl border border-[#f0b232]/25 bg-gradient-to-br from-[#f0b232]/[0.09] to-transparent p-5 sm:flex-row sm:items-center">
+      <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-[#f0b232]/15">
+        <BadgeArt badgeKey="reviewer" size={34} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f0b232]">
+          {earned ? "Reward earned" : "Reward for reviewing"}
+        </p>
+        <p className="mt-1 text-[15px] font-semibold text-white">
+          {earned ? "You have the Reviewer badge" : "Get the Reviewer badge on your profile"}
+        </p>
+        <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
+          {earned
+            ? "Thanks for reviewing Disband. The badge is on your profile, and you can show or hide it in Settings."
+            : signedIn
+              ? "Leave a review, good or bad, and the badge is yours the moment you post. Anonymous reviews count too."
+              : "Log in and leave a review, good or bad, and the badge is yours the moment you post."}
+        </p>
+      </div>
+      {!earned && (
+        signedIn ? (
+          <button
+            type="button"
+            onClick={onWrite}
+            className="shrink-0 rounded-lg bg-[#f0b232] px-4 py-2 text-sm font-semibold text-[#2b1d00] transition-opacity hover:opacity-90"
+          >
+            Write a review
+          </button>
+        ) : (
+          <Link
+            href="/login"
+            className="shrink-0 rounded-lg bg-[#f0b232] px-4 py-2 text-center text-sm font-semibold text-[#2b1d00] transition-opacity hover:opacity-90"
+          >
+            Log in to review
+          </Link>
+        )
       )}
     </div>
   );
