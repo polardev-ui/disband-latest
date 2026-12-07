@@ -19,6 +19,9 @@ import { usePresence } from "@/hooks/usePresence";
 import type { AppNotification } from "@/lib/supabase/types";
 import { useI18n } from "@/contexts/I18nContext";
 import { formatNotificationTime } from "@/lib/i18n";
+import { parseStreakLink, STREAK_COLOURS, streakLevel } from "@/lib/streak";
+import { StreakFlame } from "@/components/ui/StreakFlame";
+import { openStreakCelebration } from "./StreakCelebration";
 
 type Bucket = "Today" | "Yesterday" | "Earlier";
 const BUCKET_ORDER: Bucket[] = ["Today", "Yesterday", "Earlier"];
@@ -61,6 +64,7 @@ function NotificationRow({
   onSelect: (n: AppNotification) => void;
 }) {
   const { Icon, accent } = visualFor(notification.type);
+  const streak = notification.type === "streak" ? parseStreakLink(notification.link) : null;
   const { language, t } = useI18n();
   const unread = !notification.read;
   return (
@@ -70,9 +74,18 @@ function NotificationRow({
         onClick={() => onSelect(notification)}
         className="mx-2 flex w-[calc(100%-16px)] items-start gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-interactive-hover"
       >
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${accent}`}>
-          <Icon size={20} />
-        </span>
+        {streak ? (
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            style={{ backgroundColor: `${STREAK_COLOURS[streakLevel(streak.days)].flame}24` }}
+          >
+            <StreakFlame days={streak.days} size={22} />
+          </span>
+        ) : (
+          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${accent}`}>
+            <Icon size={20} />
+          </span>
+        )}
         <span className="min-w-0 flex-1">
           <span
             className={`block break-words text-[16px] leading-5 ${
@@ -241,6 +254,11 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
     async (n: AppNotification) => {
       setNavError(null);
       if (!n.read) void markNotificationRead(n.id);
+      // A streak milestone opens its celebration screen again.
+      if (openStreakCelebration({ ...n, read: true })) {
+        setOpen(false);
+        return;
+      }
       // Stay open with an explanation when the target is gone (deleted,
       // revoked, stale link) instead of dropping the user on a blank pane.
       const ok = await routeToNotification(n.link, n.created_at);

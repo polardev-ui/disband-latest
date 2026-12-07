@@ -10,6 +10,8 @@
  *   ?theme=dark | midnight | light               (default: stored theme)
  *   ?ring=<shop item id>&skin=<shop item id>     (everyone wears them; for
  *                                                checking cosmetics in place)
+ *   ?streak=<days>                               (a friend-streak milestone with
+ *                                                Darlene, which opens its screen)
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
@@ -76,6 +78,7 @@ export function PreviewApp() {
   const [profile, setProfile] = useState<Profile>(M.ME);
   const [micMuted, setMicMuted] = useState(true);
   const [deafened, setDeafened] = useState(false);
+  const [notifications, setNotifications] = useState<AppContextValue["notifications"]>([]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -88,6 +91,21 @@ export function PreviewApp() {
     if (view === "group") {
       setViewMode("group");
       setActiveGroupChatId(M.GROUPS[0].id);
+    }
+    const streak = Number(params.get("streak"));
+    if (Number.isInteger(streak) && streak > 0) {
+      const friend = M.DM_THREADS[0].friend;
+      const name = friend.display_name || friend.username;
+      setNotifications([{
+        id: "80000000-0000-4000-8000-000000000001",
+        user_id: M.ME.id,
+        type: "streak",
+        title: `${streak}-day streak with ${name}`,
+        body: `You and ${name} have messaged each other ${streak} days in a row.`,
+        link: `streak:dm:${M.DM_THREADS[0].id}:${streak}`,
+        read: false,
+        created_at: new Date().toISOString(),
+      } as AppContextValue["notifications"][number]]);
     }
     const theme = params.get("theme");
     if (theme) document.documentElement.setAttribute("data-theme", theme);
@@ -184,7 +202,7 @@ export function PreviewApp() {
     friends: M.FRIENDSHIPS.map((f) => f.addressee!),
     pendingIncoming: [],
     pendingOutgoing: [],
-    notifications: [],
+    notifications,
     voicePresence: M.VOICE_PRESENCE,
     viewMode,
     activeServerId: viewMode === "space" ? activeServerId : null,
@@ -346,7 +364,9 @@ export function PreviewApp() {
     withdrawCatalyst: asyncNull,
     customEmojiMap: {},
     markNotificationsSeen: asyncVoid,
-    markNotificationRead: asyncVoid,
+    markNotificationRead: async (id: string) => {
+      setNotifications((rows) => rows.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    },
     routeToNotification: async () => false,
     openChannelById: async () => false,
     prefetchChannel: () => {},

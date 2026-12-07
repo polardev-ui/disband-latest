@@ -18,6 +18,8 @@ struct ConversationRow: View {
     var nameStyle: NameStyle? = nil
     /// Pinned to the top of the list.
     var pinned: Bool = false
+    /// A friend streak's days, shown as a flame from 3 (0 hides it).
+    var streak: Int = 0
 
     var body: some View {
         HStack(spacing: 12) {
@@ -46,6 +48,9 @@ struct ConversationRow: View {
                     }
                     .lineLimit(1)
                     GuildTagView(userId: userId, size: .small)
+                    if streak >= StreakStyle.friendShownFrom {
+                        FriendStreakChip(days: streak)
+                    }
                     Spacer(minLength: 6)
                     if pinned {
                         Image(systemName: "pin.fill")

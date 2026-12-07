@@ -9,9 +9,10 @@ import {
   extractSubscriptionPeriods,
   grantCatalystPurchase,
   grantPlanCheckout,
+  grantStreakRestore,
   upsertSubscription,
 } from "@/lib/checkout-grants.server";
-import { shopPurchaseState } from "@/lib/shop-purchase";
+import { purchaseState, shopPurchaseState } from "@/lib/shop-purchase";
 import {
   PlayReportRetry,
   reportCheckoutToGoogle,
@@ -148,6 +149,14 @@ export async function POST(req: Request) {
               p_days: parseInt(days ?? "0", 10), p_amount: parseInt(cents ?? "0", 10), p_session: session.id,
             });
             if (error) throw new Error(error.message);
+          }
+          break;
+        }
+
+        if (session.metadata?.kind === "streak") {
+          const supabase = getServiceSupabase();
+          if (supabase && purchaseState(session) === "paid") {
+            await grantStreakRestore(supabase, session);
           }
           break;
         }

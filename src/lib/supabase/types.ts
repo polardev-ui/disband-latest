@@ -367,6 +367,11 @@ export interface DbDmThread {
   accepted_at?: string | null;
   /** The recipient ignored the request: hidden from them. */
   request_ignored_at?: string | null;
+  /** Friend streak: days in a row you've both sent a message. Migration 0307. */
+  streak_count?: number | null;
+  streak_best?: number | null;
+  /** The pair's last counted day (yyyy-mm-dd); alive while today or yesterday. */
+  streak_day?: string | null;
 }
 
 export interface DmThread extends DbDmThread {

@@ -58,6 +58,8 @@ import { IconClose, IconBell, IconDownload, IconUser, IconLock, IconCrown, IconG
 import { CURRENCY } from "@/lib/currency";
 import { CurrencyPanel } from "@/components/discord/settings/CurrencyPanel";
 import { StandingPanel } from "@/components/discord/settings/StandingPanel";
+import { StreakPanel } from "@/components/discord/settings/StreakPanel";
+import { BadgeArt } from "@/components/ui/BadgeArt";
 import { PrivacyPanel } from "@/components/discord/settings/PrivacyPanel";
 import { CreatorPanel } from "@/components/discord/settings/CreatorPanel";
 import { LinksPanel } from "@/components/discord/settings/LinksPanel";
@@ -115,6 +117,9 @@ const TABS = [
   { id: "connections" as const, label: "Connections", group: "Account", icon: <IconMusic size={17} />,
     description: "Spotify and SoundCloud — show what you're listening to.",
     keywords: "spotify soundcloud lastfm music listening currently playing connect integrate account" },
+  { id: "streak" as const, label: "Streak", group: "Account", icon: <BadgeArt badgeKey="streak" size={17} />,
+    description: "Days in a row on Disband, your streak badge, and restoring a missed day.",
+    keywords: "streak days in a row daily flame badge level restore missed" },
   { id: "standing" as const, label: "Account Standing", group: "Account", icon: <IconShield size={17} />,
     description: "Where your account stands, and why.",
     keywords: "standing strikes warnings restrictions suspended banned good risk" },
@@ -2031,6 +2036,7 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
 
               {tab === "wallet" && <CurrencyPanel />}
               {tab === "standing" && <StandingPanel />}
+              {tab === "streak" && <StreakPanel />}
               {tab === "privacy" && <PrivacyPanel />}
               {tab === "creator" && <CreatorPanel />}
               {tab === "links" && <LinksPanel />}

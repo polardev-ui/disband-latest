@@ -386,7 +386,8 @@ struct InboxPanel: View {
                     time: RelativeTime.compact(thread.lastMessageAt ?? thread.createdAt),
                     unread: unreadStore.count(for: thread.id),
                     nameStyle: thread.friend.map { NameStyle($0) },
-                    pinned: pins.pinnedAt(.dm, thread.id) != nil
+                    pinned: pins.pinnedAt(.dm, thread.id) != nil,
+                    streak: thread.liveStreak
                 )
                 .padding(.horizontal, 8)
                 .contentShape(RoundedRectangle(cornerRadius: 14))

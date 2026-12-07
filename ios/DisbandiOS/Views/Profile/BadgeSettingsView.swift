@@ -28,7 +28,7 @@ struct BadgeSettingsView: View {
                     ForEach(badges, id: \.badge.id) { entry in
                         Toggle(isOn: binding(for: entry.badge.def.key)) {
                             HStack(spacing: 12) {
-                                BadgeIcon(key: entry.badge.def.key, color: entry.badge.def.color, size: 24)
+                                BadgeIcon(key: entry.badge.art, color: entry.badge.def.color, size: 24)
                                     .frame(width: 42, height: 42)
                                     .background(Brand.elevated, in: Squircle())
                                 VStack(alignment: .leading, spacing: 2) {

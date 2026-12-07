@@ -43,7 +43,7 @@ struct UserBadgesView: View {
             }
 
             ForEach(badges) { badge in
-                BadgeIcon(key: badge.def.key, color: badge.def.color, size: size + 5)
+                BadgeIcon(key: badge.art, color: badge.def.color, size: size + 5)
                     .accessibilityLabel(badge.def.name)
             }
         }
@@ -81,7 +81,7 @@ struct UserBadgeList: View {
                         .foregroundStyle(Brand.textMuted)
                     ForEach(badges) { badge in
                         HStack(spacing: 10) {
-                            BadgeIcon(key: badge.def.key, color: badge.def.color, size: 22)
+                            BadgeIcon(key: badge.art, color: badge.def.color, size: 22)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(badge.def.name)
                                     .font(.subheadline)

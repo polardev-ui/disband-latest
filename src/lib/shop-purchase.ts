@@ -1,7 +1,7 @@
 import type Stripe from "stripe";
 
-/** What a phone buyer paid for: a shop item, Catalysts for a space, or Aero or Lite. */
-export type PurchaseKind = "shop" | "catalyst" | "plan";
+/** What a phone buyer paid for: a shop item, Catalysts for a space, Aero or Lite, or a streak restore. */
+export type PurchaseKind = "shop" | "catalyst" | "plan" | "streak";
 
 /** What a checkout has come to, as far as giving what was bought goes. */
 export type PurchaseState = "paid" | "processing" | "refunded" | "not-ours";
@@ -18,6 +18,7 @@ export function purchaseKind(session: Stripe.Checkout.Session): PurchaseKind | n
   const meta = session.metadata ?? {};
   if (meta.kind === "shop") return meta.user_id && meta.item_id ? "shop" : null;
   if (meta.kind === "catalyst") return meta.user_id && meta.server_id ? "catalyst" : null;
+  if (meta.kind === "streak") return meta.user_id && meta.broken_last_day ? "streak" : null;
   if (!meta.kind && session.mode === "subscription" && meta.user_id && (meta.plan === "aero" || meta.plan === "lite")) {
     return "plan";
   }

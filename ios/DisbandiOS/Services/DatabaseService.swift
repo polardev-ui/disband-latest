@@ -890,6 +890,17 @@ enum DatabaseService {
         try await stripeCheckoutURL("api/stripe/create-shop-checkout", body: ["item_id": itemId])
     }
 
+    /// A Stripe page to restore a broken streak ($0.99). US App Store only,
+    /// like every other link out to pay. It's for the break the server has
+    /// on record, as of today where the person is.
+    static func streakCheckoutURL() async throws -> URL {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return try await stripeCheckoutURL("api/stripe/create-streak-checkout", body: ["day": f.string(from: Date())])
+    }
+
     /// A Stripe page for Aero or Lite, monthly or yearly. US App Store only:
     /// elsewhere the paywall sells through Apple.
     static func planCheckoutURL(plan: String, yearly: Bool) async throws -> URL {

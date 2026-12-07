@@ -358,6 +358,10 @@ struct DmThread: Codable, Identifiable, Hashable {
     var requestedBy: String?
     var acceptedAt: String?
     var requestIgnoredAt: String?
+    /// The friend streak (migration 0307): days in a row you've both sent a
+    /// message, and the last day (yyyy-MM-dd) that counted.
+    var streakCount: Int?
+    var streakDay: String?
     var friend: Profile?
 
     enum CodingKeys: String, CodingKey {
@@ -370,6 +374,8 @@ struct DmThread: Codable, Identifiable, Hashable {
         case requestedBy = "requested_by"
         case acceptedAt = "accepted_at"
         case requestIgnoredAt = "request_ignored_at"
+        case streakCount = "streak_count"
+        case streakDay = "streak_day"
     }
 
     /// A request someone else sent you that you haven't replied to or accepted.

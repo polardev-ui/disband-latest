@@ -19,8 +19,11 @@ struct AwardedBadge: Identifiable, Hashable {
     let def: BadgeDef
     let awardedAt: Date?
     let detail: String?
+    /// The emblem to draw: the streak badge's flame changes colour with its level.
+    var artKey: String? = nil
 
     var id: String { def.key }
+    var art: String { artKey ?? def.key }
 }
 
 private struct UserBadgeRow: Decodable {
@@ -99,7 +102,8 @@ final class BadgeService {
         let out = rows.compactMap { row -> AwardedBadge? in
             guard let def = catalogue[row.badgeKey] else { return nil }
             let date = row.awardedAt.flatMap { iso.date(from: $0) }
-            return AwardedBadge(def: def, awardedAt: date, detail: Self.detail(row.metadata))
+            return AwardedBadge(def: def, awardedAt: date, detail: Self.detail(row.metadata),
+                                artKey: Self.artKey(def.key, row.metadata))
         }.sorted { $0.def.sort < $1.def.sort }
 
         cache[userId] = out
@@ -155,12 +159,20 @@ final class BadgeService {
         invalidate(userId)
     }
 
+    /// The streak badge draws its level's flame (streak0 … streak7).
+    private static func artKey(_ key: String, _ meta: [String: AnyCodableValue]?) -> String? {
+        guard key == "streak", case .number(let level)? = meta?["level"] else { return nil }
+        return StreakStyle.artKey(level: Int(level))
+    }
+
     private static func detail(_ meta: [String: AnyCodableValue]?) -> String? {
         guard let meta else { return nil }
         func num(_ k: String) -> Int? {
             if case .number(let d) = meta[k] { return Int(d) }
             return nil
         }
+        // Streak: the highest level reached and the run it took.
+        if let level = num("level"), let days = num("days") { return "Level \(level) · \(days) days in a row" }
         if let n = num("reports") { return "\(n) confirmed report\(n == 1 ? "" : "s")" }
         if let n = num("members") { return "\(n) members" }
         if let n = num("servers") { return "\(n) spaces" }
@@ -179,6 +191,7 @@ final class BadgeService {
         case "partner": return "star.circle.fill"
         case "og": return "sparkles"
         case "early": return "heart.fill"
+        case "streak": return "flame.fill"
         case "anniv": return "birthday.cake.fill"
         case "bot_dev": return "cpu.fill"
         case "bot_ver": return "checkmark.seal.fill"

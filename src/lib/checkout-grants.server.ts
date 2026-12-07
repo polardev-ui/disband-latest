@@ -148,3 +148,45 @@ export async function grantPlanCheckout(
   }
   return plan;
 }
+
+/**
+ * A paid streak restore. Keyed on the checkout, so the webhook and the
+ * purchase page can both call it. `unapplied` means the break it was bought
+ * for was replaced by a newer one before the payment arrived: nothing
+ * changes and the payment is refunded (once: Stripe's idempotency key, and a
+ * refunded charge can't be refunded again).
+ */
+export async function grantStreakRestore(
+  supabase: SupabaseClient,
+  session: Stripe.Checkout.Session,
+): Promise<{ status: "applied" | "unapplied"; streak?: number } | null> {
+  const userId = session.metadata?.user_id;
+  const brokenLastDay = session.metadata?.broken_last_day;
+  if (!userId || !brokenLastDay) return null;
+  const { data, error } = await supabase.rpc("restore_streak", {
+    p_user: userId,
+    p_session: session.id,
+    p_broken_last_day: brokenLastDay,
+    p_amount_cents: session.amount_total ?? 0,
+  });
+  if (error) throw new Error(error.message);
+  const result = data as { status: "applied" | "already" | "unapplied"; streak?: number; recorded?: string };
+  const status = result.status === "already" ? (result.recorded === "unapplied" ? "unapplied" : "applied") : result.status;
+  if (status === "unapplied") await refundStreakRestore(session);
+  return { status, streak: result.streak };
+}
+
+async function refundStreakRestore(session: Stripe.Checkout.Session) {
+  const intent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+  if (!intent) return; // A promotion code made it free: nothing to give back.
+  try {
+    await getStripe().refunds.create(
+      { payment_intent: intent, metadata: { kind: "streak", reason: "break_replaced" } },
+      { idempotencyKey: `streak-refund-${session.id}` },
+    );
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === "charge_already_refunded") return;
+    throw err;
+  }
+}

@@ -12,6 +12,7 @@ import { SubscriptionBadgeModal } from "@/components/subscription/SubscriptionBa
 import type { SubscriptionPlan } from "@/lib/subscription";
 import { useI18n } from "@/contexts/I18nContext";
 import { formatUsd } from "@/lib/donations";
+import { streakArtKey, streakBadgeDetail } from "@/lib/streak";
 
 const IDENTITY_BADGES = new Set(["owner", "staff", "moderator", "manager", "partner", "og"]);
 
@@ -133,6 +134,10 @@ export const HEADER_BADGE_LIMIT = 8;
 
 function BadgePip({ badge, size }: { badge: AwardedBadge; size: number }) {
   const detail = badgeDetail(badge);
+  // The streak flame changes colour with its level.
+  const artKey = badge.key === "streak" && typeof badge.metadata?.level === "number"
+    ? streakArtKey(badge.metadata.level as number)
+    : badge.key;
   return (
     <Tooltip
       as="span"
@@ -149,10 +154,10 @@ function BadgePip({ badge, size }: { badge: AwardedBadge; size: number }) {
         </span>
       }
     >
-      {hasBadgeArt(badge.key) ? (
+      {hasBadgeArt(artKey) ? (
         // Classic badges stand on their own: no tinted disc behind the art.
         <span className="inline-flex shrink-0 items-center justify-center">
-          <BadgeArt badgeKey={badge.key} size={size} />
+          <BadgeArt badgeKey={artKey} size={size} />
         </span>
       ) : (
         <span
@@ -169,6 +174,12 @@ function BadgePip({ badge, size }: { badge: AwardedBadge; size: number }) {
 function badgeDetail(badge: AwardedBadge): string | null {
   const m = badge.metadata ?? {};
   const n = (k: string) => (typeof m[k] === "number" ? (m[k] as number) : null);
+  // Streak: the highest level reached and the run it took.
+  if (badge.key === "streak") {
+    const level = n("level");
+    const days = n("days");
+    return level && days ? streakBadgeDetail(level, days) : null;
+  }
   // Donor badge: the total of the donations they gave with their name shown.
   const donated = n("donated_cents");
   if (donated) return `${formatUsd(donated)} donated`;

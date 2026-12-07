@@ -20,6 +20,7 @@ import type {
   VoicePresence,
 } from "@/lib/supabase/types";
 import type { MessageReaction } from "@/lib/messages";
+import { localDay } from "@/lib/streak";
 
 const NOW = Date.now();
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -236,9 +237,10 @@ export const MESSAGE_REACTIONS: MessageReaction[] = [
 }));
 
 export const DM_THREADS: (DmThread & { friend: Profile })[] = [
-  { id: "60000000-0000-4000-8000-000000000001", user_a: ME.id, user_b: DARLENE.id, created_at: iso(60 * 24 * 10), friend: DARLENE },
-  { id: "60000000-0000-4000-8000-000000000002", user_a: ME.id, user_b: ANGELA.id, created_at: iso(60 * 24 * 20), friend: ANGELA },
-  { id: "60000000-0000-4000-8000-000000000003", user_a: ME.id, user_b: ELLIOT.id, created_at: iso(60 * 24 * 30), friend: ELLIOT },
+  // Friend streaks at three colours of flame (level 0, 1 and 4).
+  { id: "60000000-0000-4000-8000-000000000001", user_a: ME.id, user_b: DARLENE.id, created_at: iso(60 * 24 * 10), friend: DARLENE, streak_count: 12, streak_day: localDay() },
+  { id: "60000000-0000-4000-8000-000000000002", user_a: ME.id, user_b: ANGELA.id, created_at: iso(60 * 24 * 20), friend: ANGELA, streak_count: 4, streak_day: localDay() },
+  { id: "60000000-0000-4000-8000-000000000003", user_a: ME.id, user_b: ELLIOT.id, created_at: iso(60 * 24 * 30), friend: ELLIOT, streak_count: 120, streak_day: localDay() },
 ];
 
 function dm(author: Profile, minutesAgo: number, content: string): DmMessage & { author: Profile } {

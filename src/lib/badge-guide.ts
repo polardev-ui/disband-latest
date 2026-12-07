@@ -34,6 +34,10 @@ export const BADGE_GUIDE: Record<string, BadgeGuide> = {
     howTo: "Donate to Disband while logged in, with your name shown on the donor wall. The badge shows how much you've given in total. Anonymous donations don't count, so they stay anonymous.",
     availability: { kind: "open" },
   },
+  streak: {
+    howTo: "Open Disband on the web, desktop or your phone on days in a row. It levels up at 7, 30, 60, 90, 100, 180 and 365 days and keeps the highest level you reach. Missed a day? Restore your streak for $0.99 within 3 days, from Settings.",
+    availability: { kind: "open" },
+  },
   anniv: { howTo: "Have your account for a full year.", availability: { kind: "open" } },
   bot_dev: { howTo: "Register a bot in the Developer Portal.", availability: { kind: "open" } },
   bot_ver: { howTo: "Have one of your bots added to 50 or more spaces.", availability: { kind: "open" } },

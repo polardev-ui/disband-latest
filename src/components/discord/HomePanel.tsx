@@ -22,6 +22,8 @@ import { favoritesAvailable, isFavorite, toggleFavorite } from "@/lib/favorites"
 import { IconPin, IconPinOff, IconStar } from "@/components/icons";
 import { pinnedAt, pinsAvailable, togglePin, usePinnedConversations } from "@/lib/pinned-conversations";
 import type { GroupChatWithMembers } from "@/lib/supabase/types";
+import { useFriendStreaks } from "@/lib/friend-streak-store";
+import { FriendStreakChip } from "@/components/ui/StreakFlame";
 
 const STATUS_BG = {
   online: "bg-status-online",
@@ -152,7 +154,11 @@ export function HomePanel({
     subscriptionPlan,
     messageRequests,
     user,
+    dmThreads,
+    dmMessages,
   } = useApp();
+  // Friend streaks, shown where the close X sits until the row is hovered.
+  const friendStreaks = useFriendStreaks(user?.id, dmThreads, viewMode === "dm" ? activeDmThreadId : null, dmMessages.length);
   const { t } = useI18n();
   const { openMenu } = useContextMenu();
   const pins = usePinnedConversations(user?.id);
@@ -551,6 +557,15 @@ export function HomePanel({
                   </span>
                   <span className="flex items-center gap-1.5 group-hover/dmrow:hidden">
                     <DmRowBadge count={entry.unreadCount} />
+                    {entry.threadId && friendStreaks.has(entry.threadId) && (
+                      <FriendStreakChip
+                        days={friendStreaks.get(entry.threadId)!}
+                        label={t("{count}-day streak with {name}", {
+                          count: friendStreaks.get(entry.threadId)!,
+                          name: displayName(entry.friend),
+                        })}
+                      />
+                    )}
                     {item.pinnedAt && <IconPin size={16} className="shrink-0 text-interactive-normal" />}
                   </span>
                 </button>

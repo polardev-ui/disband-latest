@@ -136,7 +136,8 @@ struct DirectMessagesTab: View {
                                     preview: DirectMessagesViewModel.preview(for: thread),
                                     time: RelativeTime.compact(thread.lastMessageAt ?? thread.createdAt),
                                     unread: unreadStore.count(for: thread.id),
-                                    nameStyle: thread.friend.map { NameStyle($0) }
+                                    nameStyle: thread.friend.map { NameStyle($0) },
+                                    streak: thread.liveStreak
                                 )
                             }
                             // Hold a row to close it (web parity: hover X on

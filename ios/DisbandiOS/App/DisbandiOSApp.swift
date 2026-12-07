@@ -62,8 +62,11 @@ struct DisbandiOSApp: App {
                         let item = query.first { $0.name == "item" }?.value
                         NotificationCenter.default.post(name: .shopPurchaseReturned, object: item)
                     case "purchased":
-                        // Back from paying for Aero or Catalysts in the browser.
+                        // Back from paying for Aero, Catalysts or a streak restore in the browser.
                         Task { await subscriptions.reload() }
+                        if query.contains(where: { $0.name == "streak" }) {
+                            Task { await StreakService.shared.touch(force: true) }
+                        }
                         let space = query.first { $0.name == "space" }?.value
                         NotificationCenter.default.post(name: .stripePurchaseReturned, object: space)
                     default:
@@ -79,6 +82,10 @@ struct DisbandiOSApp: App {
                     // Spotify "listening to", while the app is in front.
                     music.start(userId: scenePhase == .active ? appState.currentUserId : nil,
                                 presence: presence)
+                }
+                // The streak is counted on the server, once a day.
+                .task(id: appState.currentUserId) {
+                    await StreakService.shared.start(userId: appState.currentUserId)
                 }
                 .task(id: appState.currentUserId) {
                     ProfileLive.shared.start(userId: appState.currentUserId)
@@ -158,6 +165,8 @@ struct DisbandiOSApp: App {
                         music.start(userId: uid, presence: presence)
                     }
                     Task { await refreshMentionBadge(uid) }
+                    // A streak milestone with a friend while you were away.
+                    Task { await StreakCelebrations.shared.check(userId: uid) }
                     // Review prompt: recorded on every activation, shown only
                     // when every gate in ReviewPrompter passes (signed in,
                     // established user, long since last asked, never declined).
@@ -170,6 +179,8 @@ struct DisbandiOSApp: App {
                 .onChange(of: appState.profile?.theme) { _, _ in
                     themeManager.adopt(from: appState.profile)
                 }
+                // Streak milestones (yours and with friends), with a picture to share.
+                .streakCelebrations(userId: appState.currentUserId)
                 .sheet(isPresented: $showReviewPrompt) {
                     ReviewPromptSheet()
                         .sheetDetents([.medium])

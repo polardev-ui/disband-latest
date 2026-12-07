@@ -124,6 +124,16 @@ struct NotificationsSheet: View {
                 try? await DatabaseService.markNotificationRead(id: item.id, currentUserId: uid)
             }
         }
+        // A streak milestone opens its celebration screen again, once this
+        // sheet has gone (one sheet at a time).
+        if StreakCelebrations.parse(item.link) != nil {
+            dismiss()
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                await StreakCelebrations.shared.open(item, userId: uid)
+            }
+            return
+        }
         // Inbox links keep the kind (`channel:` / `dm:` / `/group/`); the
         // resolver wants the bare uuid a push carries.
         if let link = item.link, !link.isEmpty {

@@ -124,9 +124,13 @@ import { UserProfilePopout } from "./UserProfilePopout";
 import { onProfilePatch, publishProfilePatch } from "@/lib/profile-store";
 import { fetchProfilesByIds } from "@/lib/fetch-profiles";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { useStreakTracker } from "@/lib/streak-store";
+import { StreakCelebration } from "./StreakCelebration";
 
 export function DiscordApp() {
   const app = useApp();
+  // One call a day counts today towards the streak.
+  useStreakTracker(app.user?.id);
   // A channel or DM starts loading when the pointer rests on it, so the click paints at once.
   usePrefetchOnHover("data-channel-id", app.prefetchChannel);
   usePrefetchOnHover("data-dm-thread-id", app.prefetchDm);
@@ -194,7 +198,7 @@ export function DiscordApp() {
   const [shopCategory, setShopCategory] = useState<ShopCategory>("ring");
   const [shopPurchase, setShopPurchase] = useState<string | null>(null);
   const [giftReturn, setGiftReturn] = useState<string | null>(null);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<"subscriptions" | "creator" | "account" | null>(null);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"subscriptions" | "creator" | "account" | "streak" | null>(null);
   const [createServerOpen, setCreateServerOpen] = useState(false);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [folderDialog, setFolderDialog] = useState<{ mode: "create" | "edit"; folderId: string | null } | null>(null);
@@ -300,9 +304,9 @@ export function DiscordApp() {
     // Settings → Subscription, where "Manage billing" opens the Stripe portal
     // and lets the member replace the declined card.
     // "account" is where the desktop app sends people to add a passkey,
-    // which only works on disband.dev.
+    // which only works on disband.dev. "streak" is the restore's way back.
     const settingsTab = params.get("settings");
-    if (settingsTab === "subscriptions" || settingsTab === "account") {
+    if (settingsTab === "subscriptions" || settingsTab === "account" || settingsTab === "streak") {
       setSettingsInitialTab(settingsTab);
       setSettingsOpen(true);
       params.delete("settings");
@@ -3149,6 +3153,7 @@ export function DiscordApp() {
       />
 
       <GuildTagSpaceModal />
+      <StreakCelebration />
 
       <SettingsModal
         open={settingsOpen}

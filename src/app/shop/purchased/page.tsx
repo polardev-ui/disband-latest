@@ -7,7 +7,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/request-ip";
 import { isCheckoutSessionId, purchaseKind, purchaseState } from "@/lib/shop-purchase";
 import { grantShopPurchase } from "@/lib/shop-purchase.server";
-import { grantCatalystPurchase, grantPlanCheckout } from "@/lib/checkout-grants.server";
+import { grantCatalystPurchase, grantPlanCheckout, grantStreakRestore } from "@/lib/checkout-grants.server";
 import { getStripe } from "@/lib/stripe";
 import { getServiceSupabase } from "@/lib/supabase/server";
 
@@ -26,7 +26,8 @@ type Outcome =
   | { kind: "bought"; itemId: string; name: string; summary: string | null; avatarUrl: string | null; displayName: string }
   | { kind: "plan"; plan: "aero" | "lite" }
   | { kind: "catalyst"; serverId: string; quantity: number; spaceName: string; iconUrl: string | null }
-  | { kind: "processing" | "refunded" | "cancelled" | "invalid" | "busy" | "error" };
+  | { kind: "streak"; streak: number }
+  | { kind: "processing" | "refunded" | "cancelled" | "invalid" | "busy" | "error" | "streak-late" };
 
 /** Where "Back to Disband" and the web link go for each outcome. */
 function links(outcome: Outcome): { app: string; web: string } {
@@ -43,6 +44,9 @@ function links(outcome: Outcome): { app: string; web: string } {
         app: `${APP_LINK}?space=${encodeURIComponent(outcome.serverId)}`,
         web: `/app?catalysts=${encodeURIComponent(outcome.serverId)}`,
       };
+    case "streak":
+    case "streak-late":
+      return { app: `${APP_LINK}?streak=1`, web: "/app?settings=streak" };
     default:
       return { app: APP_LINK, web: "/app" };
   }
@@ -69,6 +73,8 @@ export default async function PurchasedPage({ searchParams }: { searchParams: Pr
           <PlanOn {...outcome} />
         ) : outcome.kind === "catalyst" ? (
           <CatalystsAdded {...outcome} />
+        ) : outcome.kind === "streak" ? (
+          <StreakRestored {...outcome} />
         ) : (
           <Message kind={outcome.kind} />
         )}
@@ -138,6 +144,23 @@ async function resolve(sessionId: unknown, cancelled: boolean): Promise<Outcome>
       };
     } catch (err) {
       console.error("Purchase page: couldn't add the Catalysts", err);
+      return { kind: "error" };
+    }
+  }
+
+  if (kind === "streak") {
+    try {
+      const result = await grantStreakRestore(supabase, session);
+      if (!result) return { kind: "invalid" };
+      if (result.status === "unapplied") return { kind: "streak-late" };
+      const { data: row } = await supabase
+        .from("user_streaks")
+        .select("current_streak")
+        .eq("user_id", session.metadata?.user_id ?? "")
+        .maybeSingle();
+      return { kind: "streak", streak: result.streak ?? row?.current_streak ?? 0 };
+    } catch (err) {
+      console.error("Purchase page: couldn't restore the streak", err);
       return { kind: "error" };
     }
   }
@@ -231,7 +254,20 @@ function CatalystsAdded({ quantity, spaceName, iconUrl }: Extract<Outcome, { kin
   );
 }
 
-const MESSAGES: Record<Exclude<Outcome["kind"], "bought" | "plan" | "catalyst">, { title: string; body: string }> = {
+function StreakRestored({ streak }: Extract<Outcome, { kind: "streak" }>) {
+  return (
+    <>
+      <Logo adaptive size={56} className="h-14 w-14" priority />
+      <p className="mt-6 text-[13px] font-semibold uppercase tracking-wide text-brand">Payment complete</p>
+      <h1 className="mt-2 text-[26px] font-semibold text-text-normal">Your streak is back</h1>
+      <p className="mt-4 text-[15px] leading-relaxed text-text-normal">
+        {streak > 0 ? `It's ${streak} days in a row again. ` : ""}Open Disband every day to keep it going.
+      </p>
+    </>
+  );
+}
+
+const MESSAGES: Record<Exclude<Outcome["kind"], "bought" | "plan" | "catalyst" | "streak">, { title: string; body: string }> = {
   processing: {
     title: "Your payment is on its way",
     body: "Stripe hasn't confirmed it yet. What you bought will be on your account as soon as it has.",
@@ -242,6 +278,10 @@ const MESSAGES: Record<Exclude<Outcome["kind"], "bought" | "plan" | "catalyst">,
     title: "We couldn't find that purchase",
     body: "This link doesn't match a purchase. If you were charged, what you bought is still on its way to your account.",
   },
+  "streak-late": {
+    title: "That streak had already moved on",
+    body: "A newer break replaced the one you paid to restore, so nothing changed and your payment has been refunded.",
+  },
   busy: { title: "One moment", body: "Too many tries from here just now. Wait a minute, then reload this page." },
   error: {
     title: "Something went wrong",
@@ -249,7 +289,7 @@ const MESSAGES: Record<Exclude<Outcome["kind"], "bought" | "plan" | "catalyst">,
   },
 };
 
-function Message({ kind }: { kind: Exclude<Outcome["kind"], "bought" | "plan" | "catalyst"> }) {
+function Message({ kind }: { kind: Exclude<Outcome["kind"], "bought" | "plan" | "catalyst" | "streak"> }) {
   const { title, body } = MESSAGES[kind];
   return (
     <>
