@@ -44,6 +44,7 @@ export const BADGE_GUIDE: Record<string, BadgeGuide> = {
   hunter2: { howTo: "Have ten of your bug reports confirmed.", availability: { kind: "open" } },
   security: { howTo: "Responsibly report a security vulnerability to the Disband team.", availability: { kind: "staff" } },
   feedback: { howTo: "Have ten of your reports accepted.", availability: { kind: "open" } },
+  reviewer: { howTo: "Leave a review of Disband at disband.dev/review while signed in.", availability: { kind: "open" } },
   creator: { howTo: "Be a verified content creator with 2,500 or more followers. Apply through support.", availability: { kind: "staff" } },
   founder: { howTo: "Own a space that grows past 100 members.", availability: { kind: "open" } },
   server_v: { howTo: "Own a space that Disband has verified.", availability: { kind: "open" } },

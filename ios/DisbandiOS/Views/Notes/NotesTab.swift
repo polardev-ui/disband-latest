@@ -173,19 +173,23 @@ private struct NoteJotter: View {
     @State private var text = ""
     @State private var focused = false
     @State private var scrolls = false
-    @State private var picked: PhotosPickerItem?
-    @State private var media: StagedMedia?
+    @State private var picked: [PhotosPickerItem] = []
+    /// Up to ten photos or videos, each saved as its own note.
+    @State private var media: [StagedMedia] = []
     @State private var opening = false
     @State private var saving = false
 
-    private struct StagedMedia {
+    private static let maxFiles = 10
+
+    private struct StagedMedia: Identifiable {
+        let id = UUID()
         enum Source { case image(Data), video(URL) }
         let source: Source
         let preview: UIImage?
     }
 
     private var canSave: Bool {
-        media != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !media.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -198,12 +202,18 @@ private struct NoteJotter: View {
                     .padding(.horizontal, 24)
             }
             VStack(alignment: .leading, spacing: 0) {
-                if let media { preview(media) }
+                if !media.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            ForEach(media) { preview($0) }
+                        }
+                        .padding(.trailing, 12)
+                    }
+                }
                 HStack(alignment: .bottom, spacing: 0) {
                     photoButton
                     ComposerTextView(text: $text, focused: $focused, onPasteImages: { images in
-                        guard let first = images.first else { return }
-                        stage(first)
+                        for image in images.prefix(Self.maxFiles - media.count) { stage(image) }
                     }, scrolls: $scrolls)
                         .frame(minHeight: ComposerTextView.minHeight)
                         .overlay(alignment: .topLeading) {
@@ -236,17 +246,18 @@ private struct NoteJotter: View {
         // between the box and the tab bar (or the keyboard).
         .background(Brand.background)
         .animation(Motion.quick, value: canSave)
-        .animation(Motion.quick, value: media != nil)
+        .animation(Motion.quick, value: media.count)
         .animation(.easeOut(duration: 0.15), value: focused)
         .onChange(of: text) { service.error = nil }
-        .onChange(of: picked) { _, item in
-            guard let item else { return }
-            Task { await open(item) }
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await open(items) }
         }
     }
 
     private var photoButton: some View {
-        PhotosPicker(selection: $picked, matching: .any(of: [.images, .videos])) {
+        PhotosPicker(selection: $picked, maxSelectionCount: max(1, Self.maxFiles - media.count),
+                     selectionBehavior: .ordered, matching: .any(of: [.images, .videos])) {
             ZStack {
                 if opening {
                     ProgressView().controlSize(.small)
@@ -259,8 +270,8 @@ private struct NoteJotter: View {
             .frame(width: 46, height: ComposerTextView.minHeight)
             .contentShape(Rectangle())
         }
-        .disabled(opening || saving)
-        .accessibilityLabel("Add a photo or video")
+        .disabled(opening || saving || media.count >= Self.maxFiles)
+        .accessibilityLabel("Add photos or videos")
     }
 
     private var saveButton: some View {
@@ -299,7 +310,7 @@ private struct NoteJotter: View {
         .frame(width: 84, height: 84)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(alignment: .topTrailing) {
-            Button { discardMedia() } label: {
+            Button { discard(media.id) } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .heavy))
                     .foregroundStyle(.white)
@@ -317,32 +328,41 @@ private struct NoteJotter: View {
     // MARK: - Photos and videos
 
     private func stage(_ data: Data) {
-        discardMedia()
-        media = StagedMedia(source: .image(data), preview: UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 320, height: 320)) ?? UIImage(data: data))
+        guard media.count < Self.maxFiles else { return }
+        media.append(StagedMedia(source: .image(data), preview: UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 320, height: 320)) ?? UIImage(data: data)))
     }
 
-    private func discardMedia() {
-        if case .video(let url) = media?.source { try? FileManager.default.removeItem(at: url) }
-        media = nil
+    private func discard(_ id: UUID) {
+        guard let i = media.firstIndex(where: { $0.id == id }) else { return }
+        if case .video(let url) = media[i].source { try? FileManager.default.removeItem(at: url) }
+        media.remove(at: i)
     }
 
-    private func open(_ item: PhotosPickerItem) async {
+    /// Stages each picked item in the order it was picked.
+    private func open(_ items: [PhotosPickerItem]) async {
         opening = true
         service.error = nil
         defer {
             opening = false
-            picked = nil
+            picked = []
         }
+        for item in items {
+            guard media.count < Self.maxFiles else { break }
+            await open(item)
+        }
+    }
+
+    private func open(_ item: PhotosPickerItem) async {
         guard item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) else {
             guard let data = try? await item.loadTransferable(type: Data.self) else {
-                service.error = "Couldn't open that photo."
+                service.error = "Couldn't open one of those photos."
                 return
             }
             stage(data)
             return
         }
         guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else {
-            service.error = "Couldn't open that video."
+            service.error = "Couldn't open one of those videos."
             return
         }
         defer { try? FileManager.default.removeItem(at: movie.url) }
@@ -352,37 +372,46 @@ private struct NoteJotter: View {
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 320, height: 320)
             let frame = try? await generator.image(at: .zero).image
-            discardMedia()
-            media = StagedMedia(source: .video(mp4), preview: frame.map { UIImage(cgImage: $0) })
+            media.append(StagedMedia(source: .video(mp4), preview: frame.map { UIImage(cgImage: $0) }))
         } catch {
             service.error = error.localizedDescription
         }
     }
 
+    private func upload(_ item: StagedMedia) async throws -> OutgoingAttachment {
+        switch item.source {
+        case .image(let data):
+            let gif = data.starts(with: [0x47, 0x49, 0x46, 0x38])
+            let result = gif
+                ? try await MediaService.uploadImage(data, filename: "note.gif", mimeType: "image/gif")
+                : try await MediaService.uploadImage(data)
+            return OutgoingAttachment(url: result.url, type: gif ? "gif" : "image", key: result.key)
+        case .video(let url):
+            let result = try await MediaService.uploadFile(at: url, filename: "video.mp4", mimeType: "video/mp4")
+            return OutgoingAttachment(url: result.url, type: "video", key: result.key)
+        }
+    }
+
+    /// One note per file, in the order they were picked, with the words on
+    /// the first. Each is taken out of the box once it's safely saved, so a
+    /// failure part-way leaves only the unsaved ones to try again.
     private func save() async {
         saving = true
         defer { saving = false }
         do {
-            var attachment: OutgoingAttachment?
-            switch media?.source {
-            case .image(let data):
-                let gif = data.starts(with: [0x47, 0x49, 0x46, 0x38])
-                let result = gif
-                    ? try await MediaService.uploadImage(data, filename: "note.gif", mimeType: "image/gif")
-                    : try await MediaService.uploadImage(data)
-                attachment = OutgoingAttachment(url: result.url, type: gif ? "gif" : "image", key: result.key)
-            case .video(let url):
-                let result = try await MediaService.uploadFile(at: url, filename: "video.mp4", mimeType: "video/mp4")
-                attachment = OutgoingAttachment(url: result.url, type: "video", key: result.key)
-            case nil:
-                break
+            if media.isEmpty {
+                let sent = text
+                guard await service.send(content: sent, attachment: nil) else { return }
+                if text == sent { text = "" }
             }
-            // Kept in the box until it is safely saved.
-            let sent = text
-            guard await service.send(content: sent, attachment: attachment) else { return }
+            while let item = media.first {
+                let attachment = try await upload(item)
+                let sent = text
+                guard await service.send(content: sent, attachment: attachment) else { return }
+                if text == sent { text = "" }
+                discard(item.id)
+            }
             Haptics.soft()
-            if text == sent { text = "" }
-            discardMedia()
         } catch {
             service.error = error.localizedDescription
         }

@@ -7227,12 +7227,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if ((error || !data?.length) && activeChannelId) await loadMessages(activeChannelId);
   }, [activeChannelId, loadMessages]);
 
-  const sendNote = useCallback(async (content: string, options: MessageSendOptions = {}) => {
+  const sendNoteRef = useRef<((content: string, options?: MessageSendOptions) => Promise<string | null>) | null>(null);
+  const sendNote = useCallback(async (content: string, options: MessageSendOptions = {}): Promise<string | null> => {
     if (!userId) return "Not signed in";
     markActivity();
     const { attachment, replyToId, pendingFile, pendingFiles, maxUploadBytes } = options;
+    // A note holds one file, so several become one note each, in order,
+    // with the words on the first. Only the first used to be kept.
+    if (pendingFiles && pendingFiles.length > 1 && sendNoteRef.current) {
+      const send = sendNoteRef.current;
+      for (const [i, file] of pendingFiles.slice(0, MAX_ATTACHMENTS).entries()) {
+        const err = await send(i === 0 ? content : "", {
+          ...options,
+          replyToId: i === 0 ? replyToId : undefined,
+          pendingFile: undefined,
+          pendingFiles: [file],
+        });
+        if (err) return err;
+      }
+      return null;
+    }
     const normalized = normalizeMessageContent(content);
-    if (!normalized && !attachment && !pendingFile) return "Empty note";
+    if (!normalized && !attachment && !pendingFile && !pendingFiles?.length) return "Empty note";
     const charErr = messageCharLimitError(normalized, maxMessageCharsRef.current);
     if (charErr) return charErr;
 
@@ -7359,6 +7375,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     return null;
   }, [userId, markActivity]);
+  sendNoteRef.current = sendNote;
 
   const editNote = useCallback(async (noteId: string, content: string) => {
     if (!userId) return "Not signed in";

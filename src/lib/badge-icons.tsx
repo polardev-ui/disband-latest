@@ -29,6 +29,7 @@ export const BADGE_GLYPHS: Record<string, ReactNode> = {
   hunter2: <><circle cx="10.4" cy="10.4" r="7.6" /><path d="m15.8 15.8 5.2 5.2" /><rect x="8.3" y="8.2" width="4.2" height="5.6" rx="2.1" /><path d="M8.3 10.1H6.1M8.3 12.6H6.3M12.5 10.1h2.2M12.5 12.6h2" /><path d="m9.1 7.8-.9-1.3M11.7 7.8l.9-1.3" /></>,
   security: <><path d="M12 2.6 19.4 6v6c0 4.4-3.1 7.2-7.4 8.8C7.7 19.2 4.6 16.4 4.6 12V6Z" /><circle cx="12" cy="10.8" r="2.2" /><path d="M12 13v3.4" /></>,
   feedback: <><path d="M20.6 14.4a2.6 2.6 0 0 1-2.6 2.6H8.4l-5 4V5.4a2.6 2.6 0 0 1 2.6-2.6H18a2.6 2.6 0 0 1 2.6 2.6Z" /><path d="m8.8 9.6 2.2 2.2 4.2-4.4" /></>,
+  reviewer: <><path d="M20.6 14.4a2.6 2.6 0 0 1-2.6 2.6H8.4l-5 4V5.4a2.6 2.6 0 0 1 2.6-2.6H18a2.6 2.6 0 0 1 2.6 2.6Z" /><path d="m12 6.2 1.3 2.6 2.9.4-2.1 2 .5 2.9L12 12.7l-2.6 1.4.5-2.9-2.1-2 2.9-.4Z" /></>,
   founder: <><path d="M9.4 21.2V3.6l9 2.9-9 2.9" /><path d="M6.6 21.2h5.6" /></>,
   server_v: <><rect x="3" y="4.4" width="14.4" height="6" rx="1.8" /><rect x="3" y="12.4" width="10" height="6" rx="1.8" /><circle cx="6.2" cy="7.4" r="1" fill="currentColor" stroke="none" /><circle cx="6.2" cy="15.4" r="1" fill="currentColor" stroke="none" /><path d="m15.4 17.4 2.2 2.2 4.2-4.8" /></>,
   boost: <><path d="M12 2.4 21.2 12 12 21.6 2.8 12Z" /><path d="m12 15.8v-7M8.8 11.6 12 8.4l3.2 3.2" /></>,

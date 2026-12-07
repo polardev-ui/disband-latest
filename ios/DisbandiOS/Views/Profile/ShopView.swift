@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// An avatar decoration from the shop.
-struct ShopDecoration: Decodable, Identifiable, Hashable {
+struct ShopDecoration: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let description: String?
@@ -207,17 +207,39 @@ struct ShopView: View {
 
     private func load() async {
         guard let uid = app.currentUserId else { return }
-        loading = true
+        // The last list seen, straight away; the fresh one replaces it.
+        if items.isEmpty, let saved = Self.savedItems() {
+            items = saved
+            if selected == nil { selected = worn ?? items.first?.id }
+        }
+        loading = items.isEmpty
         do {
             async let all = DatabaseService.shopDecorations()
             async let mine = DatabaseService.ownedShopItems(userId: uid)
             (items, owned) = try await (all, mine)
+            Self.save(items)
+            DecorationStore.prefetch(items.map(\.id))
             if selected == nil { selected = worn ?? items.first?.id }
             loadError = nil
         } catch {
             loadError = error.localizedDescription
         }
         loading = false
+    }
+
+    private static var savedFile: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("shop-decorations.json")
+    }
+
+    private static func savedItems() -> [ShopDecoration]? {
+        guard let file = savedFile, let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode([ShopDecoration].self, from: data)
+    }
+
+    private static func save(_ items: [ShopDecoration]) {
+        guard let file = savedFile, let data = try? JSONEncoder().encode(items) else { return }
+        try? data.write(to: file, options: .atomic)
     }
 
     private func buy(_ item: ShopDecoration) async {

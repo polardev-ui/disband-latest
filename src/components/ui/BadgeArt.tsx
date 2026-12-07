@@ -19,6 +19,7 @@ const ART: Record<string, ReactNode> = {
   hunter2: <><path fill="#ffe5ab" d="m3 20 2 2 8-9-2-2Z" /><path fill="#f0b232" d="M12 3c4-3 9 0 9 5 0 4-3 8-7 9l-5-5c-1-4 0-7 3-9Z" /><path fill="#ffe5ab" d="M12 3c3-2 6-1 7 1l-8 9-2-1c-1-4 0-7 3-9Z" /></>,
   security: <><path fill="#7185d9" d="m12 2 9 4v6c0 4-5 8-9 10-4-2-9-6-9-10V6Z" /><path fill="#c6d2ff" d="M15 10a3 3 0 1 0-5 2l-1 5h6l-1-5a3 3 0 0 0 1-2Z" /></>,
   feedback: <><path fill="#6ab7ed" d="M2 3h20v14H9l-7 5Z" /><path fill="#183a52" d="M6 7h12v2H6zm0 5h8v2H6z" /></>,
+  reviewer: <><path fill="#f0b232" d="M2 3h20v14H9l-7 5Z" /><path fill="#fff3c4" d="m12 5.5 1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 13.7l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5Z" /></>,
   founder: <><path fill="#b5bac1" d="M4 2h2v20H4z" /><path fill="#ed777c" d="M6 3h15l-4 5 4 5H6Z" /><path fill="#ffc1bc" d="M6 3h7v10H6z" /></>,
   server_v: <><path fill="#5bb8e8" d="m12 1 3 3h5v5l3 3-3 3v5h-5l-3 3-3-3H4v-5l-3-3 3-3V4h5Z" /><path fill="none" stroke="#153d52" strokeWidth="2.5" d="m7 12 3.5 3.5L17 9" /></>,
   // Catalyst uses three rising bars in an open orbit, never a Boost gem.
