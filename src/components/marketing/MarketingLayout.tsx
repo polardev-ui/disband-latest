@@ -23,6 +23,8 @@ const links = [
  */
 export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
   const pathname = usePathname();
+  // Logging in from a page (the review page, say) comes back to it.
+  const loginHref = pathname && pathname !== "/" && pathname !== "/home" ? `/login?next=${encodeURIComponent(pathname)}` : "/login";
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -82,7 +84,7 @@ export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
 
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             <Link
-              href="/login"
+              href={loginHref}
               className="hidden rounded-lg px-3.5 py-1.5 text-[14px] font-semibold text-white/80 transition-colors duration-200 hover:bg-white/[0.08] hover:text-white sm:block"
             >
               Log in
@@ -132,7 +134,7 @@ export function MarketingNav({ overHero = false }: { overHero?: boolean }) {
                 </Link>
               ))}
               <Link
-                href="/login"
+                href={loginHref}
                 onClick={() => setMenuOpen(false)}
                 className="mt-1.5 block rounded-2xl bg-white/[0.08] px-3 py-3 text-center text-[15px] font-semibold text-white transition-colors hover:bg-white/[0.12]"
               >

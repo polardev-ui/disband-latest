@@ -5,7 +5,26 @@ import { LoadingDots } from "@/components/ui/LoadingDots";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { BadgeArt } from "@/components/ui/BadgeArt";
-import { getSupabaseClient } from "@/lib/supabase/client";
+import { getSupabaseClient, isAccessTokenExpired, refreshSessionOnce } from "@/lib/supabase/client";
+
+/**
+ * The signed-in account, with a fresh access token. The site's client never
+ * refreshes tokens by itself (the app does that), so on this page a saved
+ * session whose token had expired read as signed out, and people who were
+ * logged in couldn't review.
+ */
+async function freshUserId(): Promise<string | null> {
+  const supabase = getSupabaseClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  if (!isAccessTokenExpired(session)) return session.user.id;
+  const refreshed = await refreshSessionOnce();
+  const id = (refreshed as { session?: { user?: { id?: string } } | null }).session?.user?.id;
+  if (id) return id;
+  // Another tab may have refreshed it meanwhile.
+  const { data: again } = await supabase.auth.getSession();
+  return again.session && !isAccessTokenExpired(again.session) ? again.session.user.id : null;
+}
 import { fetchProfilesByIds } from "@/lib/fetch-profiles";
 import { displayName } from "@/lib/utils";
 import type { Profile } from "@/lib/supabase/types";
@@ -67,6 +86,11 @@ function ReviewForm({
     }
     setSaving(true);
     setError(null);
+    if (!(await freshUserId())) {
+      setSaving(false);
+      setError("You've been signed out. Log in again to post your review.");
+      return;
+    }
     const { error } = await getSupabaseClient()
       .from("app_reviews")
       .upsert(
@@ -162,8 +186,7 @@ export function ReviewPanel() {
 
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    setUserId(user?.id ?? null);
+    setUserId(await freshUserId());
     const { data } = await supabase
       .from("app_reviews")
       .select("id, user_id, stars, body, alias, anonymous, created_at")
@@ -320,7 +343,7 @@ export function ReviewPanel() {
             {!userId ? (
               <p className="text-sm leading-relaxed text-text-muted">
                 You need an account to leave a review (keeps the spam out).{" "}
-                <Link href="/login" className="font-medium text-brand hover:underline">
+                <Link href="/login?next=/review" className="font-medium text-brand hover:underline">
                   Log in
                 </Link>{" "}
                 — you can still post anonymously.
@@ -383,7 +406,7 @@ function RewardBanner({ earned, signedIn, onWrite }: { earned: boolean; signedIn
           </button>
         ) : (
           <Link
-            href="/login"
+            href="/login?next=/review"
             className="shrink-0 rounded-lg bg-[#f0b232] px-4 py-2 text-center text-sm font-semibold text-[#2b1d00] transition-opacity hover:opacity-90"
           >
             Log in to review
