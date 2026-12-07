@@ -32,6 +32,8 @@ struct ProfileDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var relation: FriendshipStatus?
+
+    @State private var pendingRow: Friendship?
     @State private var working = false
     @State private var error: String?
     @State private var notice: String?
@@ -227,7 +229,12 @@ struct ProfileDetailView: View {
                 case .accepted:
                     tile("Friends", icon: "person.fill.checkmark", tint: Brand.online, enabled: false) {}
                 case .pending:
-                    tile("Pending", icon: "clock.fill", enabled: false) {}
+                    if pendingRow?.requesterId == profile.id {
+                        // They asked first: one tap makes you friends.
+                        tile("Accept", icon: "person.fill.checkmark", tint: Brand.online) { Task { await addFriend() } }
+                    } else {
+                        tile("Cancel Request", icon: "xmark") { Task { await cancelRequest() } }
+                    }
                 case .blocked:
                     tile("Unblock", icon: "hand.raised.slash.fill") { Task { await unblock() } }
                 default:
@@ -504,10 +511,17 @@ struct ProfileDetailView: View {
     private func loadRelation() async {
         guard let uid = viewerId, !isSelf else { return }
         let all = (try? await DatabaseService.friendships(currentUserId: uid)) ?? []
-        relation = all.first { f in
+        let row = all.first { f in
             (f.requesterId == uid && f.addresseeId == profile.id) ||
             (f.requesterId == profile.id && f.addresseeId == uid)
-        }?.status
+        }
+        relation = row?.status
+        pendingRow = row?.status == .pending ? row : nil
+    }
+
+    private func cancelRequest() async {
+        guard let row = pendingRow else { return }
+        await run("Friend request cancelled.") { try await DatabaseService.cancelFriendRequest(id: row.id) }
     }
 
     private func loadMutuals() async {
@@ -581,7 +595,12 @@ struct ProfileDetailView: View {
 
     private func addFriend() async {
         guard let uid = viewerId else { return }
-        await run("Friend request sent.") { try await DatabaseService.sendFriendRequest(from: uid, to: profile.id) }
+        var befriended = false
+        await run(nil) { befriended = try await DatabaseService.sendFriendRequest(from: uid, to: profile.id) }
+        if error == nil {
+            notice = befriended ? "You\u{2019}re now friends." : "Friend request sent."
+            Haptics.success()
+        }
     }
     private func unfriend() async {
         guard let uid = viewerId else { return }

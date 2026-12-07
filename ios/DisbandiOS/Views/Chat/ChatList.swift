@@ -111,7 +111,14 @@ final class ChatListCell: UITableViewCell {
     }
 
     func pull(to x: CGFloat, progress: CGFloat) {
-        contentView.transform = x == 0 ? .identity : CGAffineTransform(translationX: x, y: 0)
+        // Moves what the content view draws, not the content view itself.
+        // UIKit lays the content view out again on every pass (the hosted
+        // SwiftUI row resizes itself), which put a `transform` straight back,
+        // so a swipe gave the haptic and the reply disc but the message never
+        // moved. Nothing in UIKit touches `sublayerTransform`.
+        contentView.layer.sublayerTransform = x == 0
+            ? CATransform3DIdentity
+            : CATransform3DMakeTranslation(x, 0, 0)
         disc.alpha = progress
         let scale = 0.6 + 0.4 * progress
         disc.transform = CGAffineTransform(scaleX: scale, y: scale)
@@ -268,6 +275,7 @@ final class ChatListCoordinator<Item: Identifiable & Equatable, Row: View>: NSOb
             }
         }
         askedForOlder = false
+        if !changed.isEmpty { redraw(changed) }
         guard !first else { return }
 
         if stay {
@@ -279,6 +287,32 @@ final class ChatListCoordinator<Item: Identifiable & Equatable, Row: View>: NSOb
             let far = table.contentOffset.y - restingOffset > table.bounds.height
             table.setContentOffset(CGPoint(x: 0, y: restingOffset), animated: !far)
             if far { settle() }
+        }
+    }
+
+    /// A row that changed in place (a reaction added by a double tap, an
+    /// edit) grew to its new height straight away but its new content only
+    /// drew on the next scroll or new message, so a reaction showed as a
+    /// blank gap. Lay those rows out again once the hosted SwiftUI content
+    /// has caught up, and let the table settle their heights.
+    private func redraw(_ ids: [String]) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let table = self.table else { return }
+            var any = false
+            for id in ids {
+                guard let path = self.source.indexPath(for: id),
+                      let cell = table.cellForRow(at: path) else { continue }
+                cell.contentView.setNeedsLayout()
+                cell.contentView.layoutIfNeeded()
+                any = true
+            }
+            guard any else { return }
+            let anchor = self.anchorRow(stillIn: self.items)
+            UIView.performWithoutAnimation {
+                table.performBatchUpdates(nil)
+                table.layoutIfNeeded()
+                if !self.following || self.touching, let anchor { self.hold(anchor) }
+            }
         }
     }
 
@@ -455,9 +489,14 @@ final class ChatListCoordinator<Item: Identifiable & Equatable, Row: View>: NSOb
             let action = pan.state == .ended ? armed : nil
             let id = swipeId
             let cell = swipeCell
+            // The row may have been rebuilt mid-swipe (a new message, a
+            // reaction), leaving the disc showing on a cell we no longer
+            // hold: settle every visible row, not only the one we started on.
+            let cells = table.visibleCells.compactMap { $0 as? ChatListCell }
             UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState]) {
                 cell?.pull(to: 0, progress: 0)
+                for other in cells where other !== cell { other.pull(to: 0, progress: 0) }
             }
             swipeCell = nil
             swipeId = nil

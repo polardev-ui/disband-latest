@@ -12,9 +12,15 @@ import Observation
 @Observable
 final class ClosedDmStore {
     private(set) var closedFriendIds: Set<String> = []
+    /// When each row was closed. A row only stays hidden while nothing newer
+    /// than this has happened in it, so a message that arrived while the app
+    /// was asleep (realtime never delivered it) still brings the row back,
+    /// and an old close never hides a brand-new conversation with that person.
+    private var closedAt: [String: Double] = [:]
     private var userId: String?
 
     private static func key(_ uid: String) -> String { "disband:closed-dms:\(uid)" }
+    private static func timesKey(_ uid: String) -> String { "disband:closed-dms-at:\(uid)" }
 
     /// Called whenever the signed-in account changes; reloads the set so one
     /// account's closed list never leaks into another's.
@@ -27,28 +33,43 @@ final class ClosedDmStore {
         }
         let raw = UserDefaults.standard.stringArray(forKey: Self.key(uid)) ?? []
         closedFriendIds = Set(raw)
+        closedAt = (UserDefaults.standard.dictionary(forKey: Self.timesKey(uid)) as? [String: Double]) ?? [:]
+        // Rows closed before times were kept count as closed just now.
+        let now = Date().timeIntervalSince1970
+        var changed = false
+        for id in closedFriendIds where closedAt[id] == nil {
+            closedAt[id] = now
+            changed = true
+        }
+        if changed { persist() }
     }
 
-    func isClosed(_ friendId: String?) -> Bool {
-        guard let friendId else { return false }
-        return closedFriendIds.contains(friendId)
+    /// `lastActivity` is the conversation's newest message (or creation)
+    /// time; anything after the close shows the row again.
+    func isClosed(_ friendId: String?, lastActivity: Date? = nil) -> Bool {
+        guard let friendId, closedFriendIds.contains(friendId) else { return false }
+        guard let lastActivity, let at = closedAt[friendId] else { return true }
+        return lastActivity.timeIntervalSince1970 <= at
     }
 
     func close(_ friendId: String) {
         guard !closedFriendIds.contains(friendId) else { return }
         closedFriendIds.insert(friendId)
+        closedAt[friendId] = Date().timeIntervalSince1970
         persist()
     }
 
     func unhide(_ friendId: String?) {
         guard let friendId, closedFriendIds.contains(friendId) else { return }
         closedFriendIds.remove(friendId)
+        closedAt[friendId] = nil
         persist()
     }
 
     private func persist() {
         guard let uid = userId else { return }
         UserDefaults.standard.set(Array(closedFriendIds), forKey: Self.key(uid))
+        UserDefaults.standard.set(closedAt, forKey: Self.timesKey(uid))
     }
 }
 

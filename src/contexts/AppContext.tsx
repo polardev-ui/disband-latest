@@ -722,6 +722,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeDmThreadId, setActiveDmThreadId] = useState<string | null>(null);
   const [pinnedBySource, setPinnedBySource] = useState<Record<string, PinnedMessage[]>>({});
   const [activeGroupChatId, setActiveGroupChatId] = useState<string | null>(null);
+  // The conversation on screen right now. A send whose upload finishes after
+  // the person switched to another chat must not drop its message into that
+  // chat's list (bug report: photos appeared in the wrong DM).
+  const onScreenRef = useRef({ channel: activeChannelId, dm: activeDmThreadId, group: activeGroupChatId });
+  onScreenRef.current = { channel: activeChannelId, dm: activeDmThreadId, group: activeGroupChatId };
   const [micMuted, setMicMuted] = useState(false);
   const [deafened, setDeafened] = useState(false);
   // Discord's click on mute and deafen. Not for the first few seconds, when
@@ -770,6 +775,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const viewModeRef = useRef<ViewMode>("home");
   const profileRef = useRef<Profile | null>(null);
   const preferredStatusRef = useRef<UserStatus>("online");
+  // The status this app last wrote, and when. Picking Idle then Online quickly
+  // sent two updates; the database's echo of the first arrived after the
+  // second and put Idle back (bug reports: the status "flips back").
+  const lastStatusWriteRef = useRef<{ status: UserStatus; at: number } | null>(null);
   const maxMessageCharsRef = useRef(2000);
   const maxBioLengthRef = useRef(190);
   const presenceChannelRef = useRef<RealtimeChannel | null>(null);
@@ -1554,6 +1563,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       patchProfileInState({ ...current, status, updated_at: new Date().toISOString() });
     }
     setLocalPresence(status);
+    lastStatusWriteRef.current = { status, at: Date.now() };
     await getSupabaseClient().from("profiles").update({ status }).eq("id", userId);
     const payload: PresencePayload = { userId, status, listening: listeningRef.current, activity: activityRef.current };
     void presenceChannelRef.current?.track(payload).then();
@@ -2063,7 +2073,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const supabase = getSupabaseClient();
     const { data } = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
     if (data) {
-      const p = data as Profile;
+      let p = data as Profile;
+      // A read that started before our latest status write finished can come
+      // back with the old status; don't let it undo the newer pick.
+      const mine = lastStatusWriteRef.current;
+      if (uid === profileRef.current?.id && mine && Date.now() - mine.at < 10_000 && p.status !== mine.status) {
+        p = { ...p, status: mine.status, preferred_status: profileRef.current?.preferred_status ?? p.preferred_status };
+      }
       setCache(cacheKey, p);
       setProfile(p);
       patchProfileInState(p);
@@ -4318,7 +4334,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // used to refetch the whole row here too — double work per event).
           // Keep the 5-minute cache coherent as well so a later loadProfile
           // never flashes the pre-update row.
-          const updated = payload.new as Profile;
+          let updated = payload.new as Profile;
+          // An echo of an older write, landing after a newer status was picked
+          // here: keep the newer status. (A change made on another device more
+          // than a few seconds later still comes through.)
+          const mine = lastStatusWriteRef.current;
+          if (mine && Date.now() - mine.at < 10_000 && updated.status !== mine.status) {
+            const current = profileRef.current;
+            updated = {
+              ...updated,
+              status: current?.status ?? mine.status,
+              preferred_status: current?.preferred_status ?? preferredStatusRef.current,
+            };
+          }
           patchProfileInState(updated);
           setCache(`profile:${userId}`, updated);
           // Status picked on another device (phone, desktop): show it here too.
@@ -5098,6 +5126,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       payload.preferred_status = payload.status;
       preferredStatusRef.current = payload.status;
       autoAwayRef.current = false;
+      lastStatusWriteRef.current = { status: payload.status, at: Date.now() };
     }
     const optimistic = { ...profile, ...payload, updated_at: new Date().toISOString() };
     patchProfileInState(optimistic);
@@ -5718,9 +5747,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (known) {
       if (known.status === "accepted") return "You are already friends";
       if (known.status === "pending") {
-        return known.requester_id === userId
-          ? "Friend request already sent"
-          : "This user already sent you a friend request — check Pending to accept or decline";
+        if (known.requester_id === userId) return "Friend request already sent";
+        // They already asked you: sending one back accepts theirs. Only one
+        // row may exist per pair, so this used to leave both people waiting.
+        setFriendships((prev) => prev.map((f) => (f.id === known.id ? { ...f, status: "accepted" } : f)));
+        const { error: acceptError } = await getSupabaseClient()
+          .from("friendships").update({ status: "accepted" }).eq("id", known.id);
+        if (acceptError) {
+          void loadFriendships(userId);
+          return friendlyMessage(acceptError.message);
+        }
+        return null;
       }
     }
 
@@ -5761,7 +5798,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         if (conflict?.status === "pending") {
           if (conflict.requester_id === target.id) {
-            return "This user already sent you a friend request — check Pending to accept or decline";
+            const { error: acceptError } = await supabase
+              .from("friendships")
+              .update({ status: "accepted" })
+              .eq("requester_id", target.id)
+              .eq("addressee_id", userId)
+              .eq("status", "pending");
+            void loadFriendships(userId);
+            return acceptError ? friendlyMessage(acceptError.message) : null;
           }
           return "Friend request already sent";
         }
@@ -6821,6 +6865,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saved = data as Message & { author: Profile };
     saved.sending = false;
     setMessages((prev) => {
+      if (onScreenRef.current.channel !== activeChannelId) return prev;
       const without = prev.filter((m) => m.id !== tempId && m.id !== saved.id && !(m.id.startsWith("opt-") && matchesOptimisticRow(m, saved)));
       const next = [...without, saved];
       const { messages: windowed, trimmed } = trimToLatestWindow(next);
@@ -6981,6 +7026,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saved = data as DmMessage & { author: Profile };
     saved.sending = false;
     setDmMessages((prev) => {
+      if (onScreenRef.current.dm !== activeDmThreadId) return prev;
       const without = prev.filter((m) => m.id !== tempId && m.id !== saved.id && !(m.id.startsWith("opt-") && matchesOptimisticRow(m, saved)));
       const next = [...without, saved];
       const { messages: windowed, trimmed } = trimToLatestWindow(next);
@@ -7159,6 +7205,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saved = data as GroupMessage & { author: Profile };
     saved.sending = false;
     setGroupMessages((prev) => {
+      if (onScreenRef.current.group !== activeGroupChatId) return prev;
       const without = prev.filter((m) => m.id !== tempId && m.id !== saved.id && !(m.id.startsWith("opt-") && matchesOptimisticRow(m, saved)));
       const next = [...without, saved];
       const { messages: windowed, trimmed } = trimToLatestWindow(next);

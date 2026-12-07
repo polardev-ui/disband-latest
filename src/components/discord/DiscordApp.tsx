@@ -1093,7 +1093,17 @@ export function DiscordApp() {
       const prefix = msg.author
         ? `[Forwarded from ${displayName(msg.author as any)}]\n`
         : "[Forwarded]\n";
-      const content = prefix + (msg.content || "(attachment)");
+      // The picture or file goes along too (the first one; a message sent
+      // from here carries one). It used to arrive as the word "(attachment)".
+      const first = msg.attachments?.find((a) => a.type !== "sticker")
+        ?? (msg.attachment_url && msg.attachment_type && msg.attachment_type !== "poll" && msg.attachment_type !== "activity"
+          ? { url: msg.attachment_url, type: msg.attachment_type, key: null, name: msg.attachment_name, size: msg.attachment_size }
+          : null);
+      const attachment = first
+        ? { url: first.url, type: first.type, key: first.key ?? undefined, name: first.name ?? undefined, size: first.size ?? undefined }
+        : undefined;
+      const content = prefix + (msg.content || (attachment ? "" : "(attachment)"));
+      const options = attachment ? { attachment } : undefined;
       // Send through the state as it is once the conversation is open: `app`
       // here still points at wherever the message was forwarded from. A fixed
       // 200 ms wait sometimes ran before the group was the open one, and the
@@ -1121,14 +1131,14 @@ export function DiscordApp() {
               return latest.viewMode === "dm" && !!latest.activeDmThreadId
                 && latest.dmThreads.some((d) => d.id === latest.activeDmThreadId && d.friend?.id === dest.id);
             },
-            () => latestAppRef.current.sendDmMessage(content),
+            () => latestAppRef.current.sendDmMessage(content, options),
           );
         });
       } else if (dest.kind === "group") {
         void app.selectGroupChat(dest.id).then(() => {
           sendWhenOpen(
             () => latestAppRef.current.viewMode === "group" && latestAppRef.current.activeGroupChatId === dest.id,
-            () => latestAppRef.current.sendGroupMessage(content),
+            () => latestAppRef.current.sendGroupMessage(content, options),
           );
         });
       }

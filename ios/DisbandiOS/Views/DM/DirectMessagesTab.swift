@@ -174,7 +174,7 @@ struct DirectMessagesTab: View {
     /// recency stops rows from shuffling when two chats are both unread.
     /// Closed rows are filtered out until a message or the chat itself opens.
     private var sortedThreads: [DmThread] {
-        vm.threads.filter { !closedDms.isClosed($0.friend?.id) && !$0.isIncomingRequest(for: app.currentUserId) }
+        vm.threads.filter { !closedDms.isClosed($0.friend?.id, lastActivity: DirectMessagesViewModel.recency($0)) && !$0.isIncomingRequest(for: app.currentUserId) }
             .enumerated()
             .sorted { lhs, rhs in
                 let lUnread = unreadStore.count(for: lhs.element.id) > 0

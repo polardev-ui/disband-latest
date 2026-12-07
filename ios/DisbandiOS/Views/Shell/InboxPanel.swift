@@ -222,7 +222,8 @@ struct InboxPanel: View {
     /// Friends you talk to who are online right now.
     private var onlineFriends: [DmThread] {
         vm.threads.filter { thread in
-            guard let friend = thread.friend, !closedDms.isClosed(friend.id), friend.isBot != true,
+            guard let friend = thread.friend,
+                  !closedDms.isClosed(friend.id, lastActivity: DirectMessagesViewModel.recency(thread)), friend.isBot != true,
                   !thread.isIncomingRequest(for: app.currentUserId) else { return false }
             return presence.status(for: friend.id) != .offline
         }
@@ -322,8 +323,12 @@ struct InboxPanel: View {
     private var items: [Item] {
         var result: [(Item, Date, Bool)] = []
         if filter != .groups {
+            // A search looks through closed conversations too, so a hidden
+            // row can always be found again.
+            let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
             for thread in vm.threads
-            where !closedDms.isClosed(thread.friend?.id) && !thread.isIncomingRequest(for: app.currentUserId) {
+            where (searching || !closedDms.isClosed(thread.friend?.id, lastActivity: DirectMessagesViewModel.recency(thread)))
+                && !thread.isIncomingRequest(for: app.currentUserId) {
                 result.append((.dm(thread), DirectMessagesViewModel.recency(thread),
                                unreadStore.count(for: thread.id) > 0))
             }

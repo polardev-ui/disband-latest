@@ -28,7 +28,13 @@ struct ComposerTextView: UIViewRepresentable {
         view.textColor = UIColor(Brand.textPrimary)
         view.tintColor = UIColor(Brand.accent)
         view.backgroundColor = .clear
-        view.isScrollEnabled = false
+        // Always scrollable. Switching scrolling on only once the text passed
+        // six lines made the box measure itself differently on each pass, so
+        // the sixth line flickered as it flipped back and forth, and nothing
+        // kept the caret in view after that first switch.
+        view.isScrollEnabled = true
+        view.showsVerticalScrollIndicator = false
+        view.alwaysBounceVertical = false
         // Inset so one line sits on the 52pt row's centre, level with the
         // buttons; more lines grow upward.
         view.textContainerInset = UIEdgeInsets(top: Self.verticalInset, left: 0, bottom: Self.verticalInset, right: 0)
@@ -66,12 +72,8 @@ struct ComposerTextView: UIViewRepresentable {
         let lineHeight = uiView.font?.lineHeight ?? 20
         let cap = lineHeight * CGFloat(maxLines) + uiView.textContainerInset.top + uiView.textContainerInset.bottom
         let tall = fit.height > cap
-        if uiView.isScrollEnabled != tall || scrolls != tall {
-            DispatchQueue.main.async {
-                uiView.isScrollEnabled = tall
-                if scrolls != tall { scrolls = tall }
-                if tall { uiView.scrollRangeToVisible(uiView.selectedRange) }
-            }
+        if scrolls != tall {
+            DispatchQueue.main.async { if scrolls != tall { scrolls = tall } }
         }
         return CGSize(width: width, height: max(Self.minHeight, min(fit.height, cap)))
     }
@@ -89,6 +91,28 @@ struct ComposerTextView: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             parent.text = textView.text
             textView.invalidateIntrinsicContentSize()
+            // After SwiftUI has given the box its new height.
+            DispatchQueue.main.async { Self.keepCaretVisible(textView) }
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            Self.keepCaretVisible(textView)
+        }
+
+        /// Text that fits sits still at the top; text taller than the box
+        /// scrolls just enough to show the line being typed on.
+        static func keepCaretVisible(_ textView: UITextView) {
+            let overflow = textView.contentSize.height - textView.bounds.height
+            guard overflow > 1 else {
+                if textView.contentOffset.y != 0 { textView.setContentOffset(.zero, animated: false) }
+                return
+            }
+            guard let end = textView.selectedTextRange?.end else { return }
+            var caret = textView.caretRect(for: end)
+            guard caret.origin.y.isFinite else { return }
+            caret.origin.y -= textView.textContainerInset.top
+            caret.size.height += textView.textContainerInset.top + textView.textContainerInset.bottom
+            textView.scrollRectToVisible(caret, animated: false)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {

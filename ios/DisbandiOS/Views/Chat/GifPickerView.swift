@@ -44,29 +44,13 @@ struct GifPickerView: View {
                     StateView(kind: .empty, title: "No GIFs", systemImage: "photo.on.rectangle")
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: columns, spacing: 8) {
-                            ForEach(gifs) { gif in
-                                if let thumb = gif.thumbUrl {
-                                    Button { onPick(gif); dismiss() } label: {
-                                        RemoteImage(url: thumb, contentMode: .fill) {
-                                            Rectangle().fill(Brand.elevated)
-                                        }
-                                        .frame(height: 120)
-                                        .frame(maxWidth: .infinity)
-                                        .clipped()
-                                        .clipShape(.rect(cornerRadius: 8))
-                                    }
-                                    .holdMenu {
-                                        if let full = gif.fullUrl {
-                                            let starred = favorites.isFavorite(full)
-                                            Button {
-                                                Task { await favorites.toggle(full) }
-                                            } label: {
-                                                Label(starred ? "Remove from Favourites" : "Add to Favourites",
-                                                      systemImage: starred ? "star.slash" : "star")
-                                            }
-                                        }
-                                    }
+                        // Two columns, each GIF in its own shape (web parity:
+                        // the desktop picker is a masonry). Every tile used to
+                        // be cropped to the same 120pt-tall box.
+                        HStack(alignment: .top, spacing: 8) {
+                            ForEach(Array(Self.masonry(gifs).enumerated()), id: \.offset) { _, column in
+                                LazyVStack(spacing: 8) {
+                                    ForEach(column) { gif in gifTile(gif) }
                                 }
                             }
                         }
@@ -83,6 +67,46 @@ struct GifPickerView: View {
         }
         .task { await search() }
         .task { await favorites.refresh() }
+    }
+
+    /// Deals the GIFs into two columns, each to the shorter one so far.
+    static func masonry(_ gifs: [GiphyGif]) -> [[GiphyGif]] {
+        var columns: [[GiphyGif]] = [[], []]
+        var heights: [Double] = [0, 0]
+        for gif in gifs where gif.thumbUrl != nil {
+            let i = heights[0] <= heights[1] ? 0 : 1
+            columns[i].append(gif)
+            heights[i] += gif.aspect
+        }
+        return columns
+    }
+
+    @ViewBuilder private func gifTile(_ gif: GiphyGif) -> some View {
+        if let thumb = gif.thumbUrl {
+            Button { onPick(gif); dismiss() } label: {
+                Color.clear
+                    .aspectRatio(1 / gif.aspect, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        RemoteImage(url: thumb, contentMode: .fill) {
+                            Rectangle().fill(Brand.elevated)
+                        }
+                    }
+                    .clipped()
+                    .clipShape(.rect(cornerRadius: 8))
+            }
+            .holdMenu {
+                if let full = gif.fullUrl {
+                    let starred = favorites.isFavorite(full)
+                    Button {
+                        Task { await favorites.toggle(full) }
+                    } label: {
+                        Label(starred ? "Remove from Favourites" : "Add to Favourites",
+                              systemImage: starred ? "star.slash" : "star")
+                    }
+                }
+            }
+        }
     }
 
     /// Starred GIFs, newest first. Long-press one to unstar it.

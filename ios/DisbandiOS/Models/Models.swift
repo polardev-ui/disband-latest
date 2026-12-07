@@ -68,7 +68,18 @@ struct Profile: Codable, Identifiable, Hashable {
     /// `activeStatusNote`, which respects `statusExpiresAt`.
     var statusNote: String?
     var statusExpiresAt: String?
-    var status: UserStatus
+    /// The stored `status` column. Read `status`, which shows bots by
+    /// `bot_online` the way the web's `effectiveStatus` does; a bot's own
+    /// status column is never updated, so it read offline on the phone.
+    var rawStatus: UserStatus
+    var status: UserStatus {
+        get {
+            if isBot == true { return botOnline == true ? .online : .offline }
+            return rawStatus
+        }
+        set { rawStatus = newValue }
+    }
+    var botOnline: Bool? = nil
     var preferredStatus: UserStatus?
     /// The status they picked. `status` reads offline once every app has
     /// closed, so the choice itself lives in `preferred_status`.
@@ -107,7 +118,9 @@ struct Profile: Codable, Identifiable, Hashable {
     var activity: ProfileActivity? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, username, bio, status, theme, pronouns
+        case id, username, bio, theme, pronouns
+        case rawStatus = "status"
+        case botOnline = "bot_online"
         case statusNote = "status_note"
         case statusExpiresAt = "status_expires_at"
         case displayName = "display_name"

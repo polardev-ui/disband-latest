@@ -239,8 +239,9 @@ final class DirectMessagesViewModel {
         if let ignored = thread(message.threadId), ignored.requestIgnoredAt != nil, ignored.acceptedAt == nil {
             return
         }
-        // A brand-new request isn't in the list yet; reload so it appears.
-        if thread(message.threadId) == nil, message.authorId != currentUserId {
+        // A conversation the list doesn't have yet (a new request, or one
+        // started on another device) needs a reload to appear.
+        if thread(message.threadId) == nil {
             Task { await load(currentUserId: currentUserId) }
         }
         unreadStore?.increment(threadId: message.threadId,

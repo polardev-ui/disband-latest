@@ -14,6 +14,15 @@ struct GiphyGif: Codable, Identifiable, Hashable {
     let id: String
     let url: String?
     let preview: String?
+    /// The GIF's own size, so the picker can show it in its real shape.
+    var width: Double? = nil
+    var height: Double? = nil
+
+    /// Height over width; a square when the size isn't known.
+    var aspect: Double {
+        guard let width, let height, width > 0, height > 0 else { return 1 }
+        return min(2.5, max(0.4, height / width))
+    }
 
     struct Images: Codable, Hashable {
         struct Variant: Codable, Hashable { let url: String? }

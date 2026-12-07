@@ -646,9 +646,42 @@ enum DatabaseService {
             .execute().value
     }
 
-    static func sendFriendRequest(from requesterId: String, to addresseeId: String) async throws {
+    private struct PairRow: Decodable {
+        let id: String
+        let requesterId: String
+        let status: String
+        enum CodingKeys: String, CodingKey {
+            case id, status
+            case requesterId = "requester_id"
+        }
+    }
+
+    /// Sends a request, or, when they have already asked you, accepts
+    /// theirs. Only one row may exist per pair, so sending back used to fail
+    /// and leave both people waiting on each other. Returns true when that
+    /// made you friends.
+    @discardableResult
+    static func sendFriendRequest(from requesterId: String, to addresseeId: String) async throws -> Bool {
+        let existing: [PairRow] = try await client.from("friendships")
+            .select("id, requester_id, status")
+            .or("and(requester_id.eq.\(requesterId),addressee_id.eq.\(addresseeId)),and(requester_id.eq.\(addresseeId),addressee_id.eq.\(requesterId))")
+            .execute().value
+        if let row = existing.first {
+            if row.status == "pending", row.requesterId == addresseeId {
+                try await respondToFriendRequest(id: row.id, accept: true)
+                return true
+            }
+            if row.status == "accepted" { return true }
+            if row.status == "pending" { return false }
+        }
         let payload = NewFriendship(requesterId: requesterId, addresseeId: addresseeId)
         try await client.from("friendships").insert(payload).execute()
+        return false
+    }
+
+    /// Takes back a request you sent that hasn't been answered.
+    static func cancelFriendRequest(id: String) async throws {
+        try await client.from("friendships").delete().eq("id", value: id).eq("status", value: "pending").execute()
     }
 
     static func respondToFriendRequest(id: String, accept: Bool) async throws {

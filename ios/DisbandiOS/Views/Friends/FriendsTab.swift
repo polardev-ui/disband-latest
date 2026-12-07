@@ -1,7 +1,10 @@
 import SwiftUI
+import Supabase
+import Realtime
 
 struct FriendsTab: View {
     @Environment(AppState.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(PresenceService.self) private var presence
     /// Optional: the tab can be shown outside the shell, which has no dock.
     @Environment(ShellChrome.self) private var chrome: ShellChrome?
@@ -130,6 +133,10 @@ struct FriendsTab: View {
             .onChange(of: selectedProfile) { _, _ in Task { await load() } }
             .refreshable { await load() }
             .task { await load() }
+            .task(id: uid) { await watchFriendships() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await load() } }
+            }
         }
     }
 
@@ -248,6 +255,7 @@ struct FriendsTab: View {
                             .foregroundStyle(Brand.textMuted)
                             .padding(.horizontal, 10).frame(height: 26)
                             .background(Brand.elevated, in: Squircle())
+                        roundAction("xmark", tint: Brand.elevated, label: "Cancel request") { cancel(f) }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -307,6 +315,20 @@ struct FriendsTab: View {
         return presence.status(for: profile.id)
     }
 
+    /// Takes back a request you sent. Gone from the list at once; a failed
+    /// delete reloads the real state.
+    private func cancel(_ f: Friendship) {
+        friendships.removeAll { $0.id == f.id }
+        Haptics.tap()
+        Task {
+            do {
+                try await DatabaseService.cancelFriendRequest(id: f.id)
+            } catch {
+                await load()
+            }
+        }
+    }
+
     /// Moves the request in the list straight away and writes behind it, so
     /// Accept and Ignore feel instant. A failed write reloads the real state.
     private func respond(_ f: Friendship, accept: Bool) {
@@ -333,6 +355,21 @@ struct FriendsTab: View {
                 openChat = .dm(threadId: threadId, title: profile.name)
             }
         }
+    }
+
+    /// Requests answered anywhere else (the other person accepting, or this
+    /// account on another device) show up straight away. The list used to
+    /// change only on pull to refresh, so an accepted request stayed under
+    /// Pending (bug report, 4 Dec).
+    private func watchFriendships() async {
+        guard !uid.isEmpty else { return }
+        let channel = SupabaseManager.client.channel("friends-tab:\(uid):\(UUID().uuidString.prefix(8))")
+        let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "friendships")
+        await channel.subscribe()
+        for await _ in changes {
+            await load()
+        }
+        await SupabaseManager.client.removeChannel(channel)
     }
 
     private func load() async {

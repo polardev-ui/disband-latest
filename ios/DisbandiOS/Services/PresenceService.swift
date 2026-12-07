@@ -85,6 +85,7 @@ final class PresenceService {
         ownUserId = userId
         ownStatus = status
         statuses[userId] = status
+        Task { await loadBots() }
 
         // Waits for the channel `stop()` just let go of. Asking for the topic
         // while that was still leaving returned the same, already-subscribed
@@ -128,7 +129,33 @@ final class PresenceService {
     /// `presenceStatusFor`, which deliberately returns offline — not a stale
     /// `profiles.status` — when a user has no live connection.
     func status(for userId: String, fallback: UserStatus = .offline) -> UserStatus {
-        statuses[userId] ?? fallback
+        if let live = statuses[userId] { return live }
+        // Bots never join the presence channel; the web reads them from
+        // `profiles.bot_online` (`effectiveStatus`). Without this Bruce and
+        // every other bot showed offline on the phone.
+        if let botOnline = botsOnline[userId] { return botOnline ? .online : .offline }
+        return fallback
+    }
+
+    /// `bot_online` for every bot account. Bots are few and only flip when a
+    /// bot process starts or stops, so one small read per start is plenty.
+    private(set) var botsOnline: [String: Bool] = [:]
+
+    private struct BotRow: Decodable {
+        let id: String
+        let botOnline: Bool?
+        enum CodingKeys: String, CodingKey {
+            case id
+            case botOnline = "bot_online"
+        }
+    }
+
+    private func loadBots() async {
+        guard let rows: [BotRow] = try? await client.from("profiles")
+            .select("id, bot_online")
+            .eq("is_bot", value: true)
+            .execute().value else { return }
+        botsOnline = Dictionary(rows.map { ($0.id, $0.botOnline ?? false) }, uniquingKeysWith: { a, _ in a })
     }
 
     private func apply(_ action: any PresenceAction) async {

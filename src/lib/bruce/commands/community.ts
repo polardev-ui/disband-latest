@@ -374,9 +374,20 @@ export const communityCommands: Command[] = [
     slash: true,
     description: "The richest members here",
     run: async (ctx) => {
-      const { data } = await ctx.service.from("bruce_members").select("user_id, coins, bank").eq("server_id", ctx.serverId).order("coins", { ascending: false }).limit(25);
-      const rows = ((data ?? []) as { user_id: string; coins: number; bank: number }[])
-        .map((r) => ({ ...r, total: Number(r.coins) + Number(r.bank) }))
+      // Ranked by wallet plus bank. Asking for the top 25 wallets alone left
+      // out everyone who keeps their coins in the bank (bug report: !rich
+      // listed the wrong people), so the top banks are read too.
+      const [byCoins, byBank] = await Promise.all(
+        (["coins", "bank"] as const).map((col) =>
+          ctx.service.from("bruce_members").select("user_id, coins, bank").eq("server_id", ctx.serverId).order(col, { ascending: false }).limit(25),
+        ),
+      );
+      const seen = new Map<string, { user_id: string; coins: number; bank: number }>();
+      for (const r of [...(byCoins.data ?? []), ...(byBank.data ?? [])] as { user_id: string; coins: number; bank: number }[]) {
+        seen.set(r.user_id, r);
+      }
+      const rows = [...seen.values()]
+        .map((r) => ({ ...r, total: (Number(r.coins) || 0) + (Number(r.bank) || 0) }))
         .filter((r) => r.total > 0)
         .sort((a, b) => b.total - a.total)
         .slice(0, 10);

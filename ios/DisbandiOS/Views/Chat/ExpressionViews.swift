@@ -384,9 +384,15 @@ struct ExpressionPickerSheet: View {
             onSticker(sticker)
             dismiss()
         } label: {
+            // The still first, then the sticker playing over it once its
+            // first frame is decoded (web parity: the picker animates).
+            // `StickerImage` only plays while the cell is on screen.
             RemoteImage(url: ExpressionStore.still(sticker), contentMode: .fit, placeholder: {
                 Squircle().fill(Brand.elevated.opacity(0.5))
             }, maxPixelSize: 220, maxFrames: 1)
+                .overlay {
+                    if sticker.format == "image" { StickerImage(url: sticker.url) }
+                }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .padding(4)
