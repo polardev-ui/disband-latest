@@ -33,6 +33,12 @@ final class ChatListProxy {
     var onAtBottom: (Bool) -> Void = { _ in }
     var onMissed: (Int) -> Void = { _ in }
     var onReachTop: () -> Void = {}
+    /// Secret DMs: pulling down past the oldest message. Off unless set.
+    var secretPullEnabled = false
+    /// 0...1 as the pull nears the threshold; >= 1 means the ghost is armed.
+    var onSecretPull: (CGFloat) -> Void = { _ in }
+    /// Let go on the ghost.
+    var onSecretToggle: () -> Void = {}
 
     func scrollToBottom(animated: Bool = true) { list?.scrollToBottom(animated: animated) }
     /// False when the row isn't in the list.
@@ -181,6 +187,8 @@ final class ChatListCoordinator<Item: Identifiable & Equatable, Row: View>: NSOb
         table.automaticallyAdjustsScrollIndicatorInsets = false
         table.keyboardDismissMode = .interactive
         table.scrollsToTop = false
+        // A short chat still bounces, so the Secret Chat pull works in it too.
+        table.alwaysBounceVertical = true
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 64
         table.selfSizingInvalidation = .enabledIncludingConstraints
@@ -361,7 +369,44 @@ final class ChatListCoordinator<Item: Identifiable & Equatable, Row: View>: NSOb
 
     private var lastAway: CGFloat = 0
 
+    // MARK: - Secret pull
+
+    /// How far the reader has pulled up past the newest message (the flipped
+    /// table's resting end). The opposite end from loading older messages, so
+    /// the two never compete, and it works however long the chat is.
+    private var pastNewest: CGFloat { max(0, restingOffset - table.contentOffset.y) }
+    private static var secretThreshold: CGFloat { 110 }
+    private var secretStage = 0 // 0 idle, 1 arrow shown, 2 ghost armed
+    private let lightTap = UIImpactFeedbackGenerator(style: .light)
+    private let firmTap = UIImpactFeedbackGenerator(style: .rigid)
+
+    private func trackSecretPull() {
+        guard proxy.secretPullEnabled else { return }
+        let pull = table.isTracking ? pastNewest : 0
+        let progress = min(pull / Self.secretThreshold, 1)
+        let stage = progress >= 1 ? 2 : (pull > 24 ? 1 : 0)
+        if stage != secretStage {
+            if stage == 1 && secretStage == 0 { lightTap.impactOccurred() }
+            if stage == 2 { firmTap.impactOccurred() }
+            if stage == 1 && secretStage == 2 { lightTap.impactOccurred(intensity: 0.5) }
+            secretStage = stage
+        }
+        proxy.onSecretPull(table.isTracking ? progress : 0)
+    }
+
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        guard proxy.secretPullEnabled else { return }
+        if secretStage == 2 {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            DispatchQueue.main.async { [proxy] in proxy.onSecretToggle() }
+        }
+        secretStage = 0
+        proxy.onSecretPull(0)
+    }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        trackSecretPull()
         let away = table.contentOffset.y - restingOffset
         if touching {
             following = away < 24

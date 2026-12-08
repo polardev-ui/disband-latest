@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -145,7 +146,42 @@ fun DmChatScreen(app: AppState, thread: DmThread, onBack: () -> Unit, onRequestC
         }
     }
 
+    // Secret DMs (migration 0311).
+    val view = androidx.compose.ui.platform.LocalView.current
+    var secretMode by remember(thread.id) { mutableStateOf(SecretMode.Off) }
+    var secretSetBy by remember(thread.id) { mutableStateOf<String?>(null) }
+    var showSecretSettings by remember(thread.id) { mutableStateOf(false) }
+    fun setSecret(next: SecretMode) {
+        scope.launch {
+            if (SecretChatApi.set(thread.id, next)) { secretMode = next; secretSetBy = uid }
+        }
+    }
+    val secretPull = remember(thread.id, view) {
+        SecretPull(view) { setSecret(if (secretMode == SecretMode.Off) SecretMode.Leave else SecretMode.Off) }
+    }
+    LaunchedEffect(thread.id, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                SecretChatApi.load(thread.id)?.let { (m, by) -> secretMode = m; secretSetBy = by }
+                // Back after leaving: what you left behind is gone for you.
+                if (secretMode == SecretMode.Leave) timeline.refresh()
+                awaitCancellation()
+            } finally {
+                // Leaving: the screen closing, or the app going to the background.
+                kotlinx.coroutines.GlobalScope.launch { SecretChatApi.leave(thread.id) }
+            }
+        }
+    }
+    if (showSecretSettings) {
+        SecretChatSettingsDialog(secretMode, onPick = { setSecret(it); showSecretSettings = false }) { showSecretSettings = false }
+    }
+
     ChatScaffold(
+        secretPull = secretPull,
+        secretModeOn = secretMode != SecretMode.Off,
+        secretBanner = {
+            SecretChatBanner(secretMode, if (secretSetBy == uid) "You" else (friend?.name ?: "They")) { showSecretSettings = true }
+        },
         chatContext = com.wsgpolar.disband.data.ChatContext(com.wsgpolar.disband.data.ChatKind.Dm, thread.id),
         mentionSource = MentionSource.Local(listOfNotNull(friend)),
         title = friend?.name ?: "DM",
@@ -174,7 +210,16 @@ fun DmChatScreen(app: AppState, thread: DmThread, onBack: () -> Unit, onRequestC
         onEditDismiss = { editingRow = null },
         onSwipeReply = { editingRow = null; replyTo = it },
         onSwipeEdit = { replyTo = null; editingRow = it },
-        callAction = friend?.let { { CallActionButton(app, it) } },
+        callAction = {
+            androidx.compose.material3.IconButton(onClick = { showSecretSettings = true }) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Filled.VisibilityOff,
+                    contentDescription = "Secret Chat",
+                    tint = if (secretMode != SecretMode.Off) Color(0xFFA78BFA) else LocalPalette.current.textMuted,
+                )
+            }
+            friend?.let { CallActionButton(app, it) }
+        },
         commandBar = if (incomingRequest || outgoingRequest) { _, _ ->
             MessageRequestBar(
                 peer = friend, threadId = thread.id, incoming = incomingRequest,

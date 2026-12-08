@@ -1,5 +1,6 @@
 "use client";
 
+import { SecretDmBar, SecretDmMenuButton } from "./SecretDmBar";
 import { usePrefetchOnHover } from "@/hooks/usePrefetchOnHover";
 import type { AeroCheckoutRequest } from "@/components/subscription/AeroPage";
 import { AppearanceEffect } from "./AppearanceEffect";
@@ -2416,6 +2417,14 @@ export function DiscordApp() {
       {app.viewMode === "dm" && dmFriend && (
         <>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {app.activeDmThreadId && (
+            <SecretDmBar
+              key={`secret-${app.activeDmThreadId}`}
+              threadId={app.activeDmThreadId}
+              currentUserId={app.user?.id}
+              friendName={displayName(dmFriend)}
+            />
+          )}
           <MessageQuickActionsContext.Provider value={quickActions.dm}>
           <ChatCanvas
             key={app.activeDmThreadId}
@@ -2439,6 +2448,7 @@ export function DiscordApp() {
                 : undefined
             }
             composerNotice={<MessageRequestBar threadId={app.activeDmThreadId!} friend={dmFriend} />}
+            headerExtra={<SecretDmMenuButton />}
             headerTrailing={
               !dmCallActive ? (
 	                <HeaderToolbar

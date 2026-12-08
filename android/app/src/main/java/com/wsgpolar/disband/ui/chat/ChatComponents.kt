@@ -1,5 +1,7 @@
 package com.wsgpolar.disband.ui.chat
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -246,6 +248,10 @@ fun ChatScaffold(
     serverId: String? = null,
     /** Enables the pinned / search / saved menu in the bar. */
     chatContext: com.wsgpolar.disband.data.ChatContext? = null,
+    /** Secret DMs: the pull past the oldest message, and the banner under the bar. */
+    secretPull: SecretPull? = null,
+    secretModeOn: Boolean = false,
+    secretBanner: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
     val listState = rememberLazyListState()
@@ -312,13 +318,22 @@ fun ChatScaffold(
             onBack = onBack,
             chatContext = chatContext,
         )
+        secretBanner?.invoke()
         if (replyTo != null) {
             ReplyBanner(row = replyTo, onDismiss = onReplyDismiss ?: {})
         }
         if (editingRow != null) {
             EditBanner(row = editingRow, onDismiss = onEditDismiss ?: {})
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        Box(
+            Modifier.fillMaxWidth().weight(1f).then(
+                if (secretPull != null)
+                    Modifier.nestedScroll(secretPull) else Modifier
+            ),
+        ) {
+            if (secretPull != null) Box(Modifier.align(Alignment.BottomCenter).zIndex(2f)) {
+                SecretPullIndicator(secretPull, secretModeOn)
+            }
             when {
                 loading && rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = palette.accent)

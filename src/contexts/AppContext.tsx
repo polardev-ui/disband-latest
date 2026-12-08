@@ -821,6 +821,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const channelSnapshotsRef = useRef<Map<string, ChannelSnapshot>>(new Map());
   const dmSnapshotsRef = useRef<Map<string, DmSnapshot>>(new Map());
   const dmPrefetchedAtRef = useRef(new Map<string, number>());
+  // Secret DMs: after a leave, drop the cached copy so the messages are gone here too.
+  useEffect(() => {
+    const onLeft = (e: Event) => {
+      const id = (e as CustomEvent<{ threadId?: string }>).detail?.threadId;
+      if (!id) return;
+      dmSnapshotsRef.current.delete(id);
+      dmPrefetchedAtRef.current.delete(id);
+    };
+    window.addEventListener("disband:secret-dm-left", onLeft);
+    return () => window.removeEventListener("disband:secret-dm-left", onLeft);
+  }, []);
   const channelPrefetchRef = useRef(new Map<string, { at: number; run: Promise<{ data: unknown[] } | null> }>());
   // Which space the permission flags in state belong to; they linger from the
   // previous space until the new space's answer lands.

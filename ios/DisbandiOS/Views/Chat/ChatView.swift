@@ -44,6 +44,10 @@ struct ChatView: View {
     @State private var draft = ""
     /// The list of messages, and whether it is showing the newest one.
     @State private var list = ChatListProxy()
+    /// Secret DMs: set for a DM once the chat opens.
+    @State private var secret: SecretChatState?
+    @State private var showSecretSettings = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var rowActions = ChatRowActions()
     @State private var atBottom = true
     @State private var showGifPicker = false
@@ -103,7 +107,14 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let secret {
+                SecretChatBanner(state: secret, currentUserId: app.currentUserId,
+                                 peerName: callPeer?.name ?? "They") { showSecretSettings = true }
+            }
             messageList
+                .overlay(alignment: .bottom) {
+                    if let secret, secret.pull > 0 { SecretPullIndicator(state: secret) }
+                }
                 // Floating, not stacked: the pill must not take layout height
                 // or the composer and the last message jump every time
                 // somebody starts and stops typing.
@@ -205,6 +216,15 @@ struct ChatView: View {
                 }
                 .accessibilityLabel("Search messages")
             }
+            if secret != nil {
+                BarItem(placement: .topBarTrailing) {
+                    Button { showSecretSettings = true } label: {
+                        Image(systemName: secret?.mode == .off ? "eye.slash" : "eye.slash.fill")
+                            .foregroundStyle(secret?.mode == .off ? Brand.textSecondary : Color.purple)
+                    }
+                    .accessibilityLabel("Secret Chat")
+                }
+            }
             if showsPinsButton {
                 BarItem(placement: .topBarTrailing) {
                     Button { showPins = true } label: {
@@ -243,6 +263,12 @@ struct ChatView: View {
         .task {
             switch model.source {
             case .dm(let threadId, _):
+                let state = SecretChatState(threadId: threadId)
+                secret = state
+                list.secretPullEnabled = true
+                list.onSecretPull = { state.pull = $0 }
+                list.onSecretToggle = { [app] in Task { await state.toggle(by: app.currentUserId) } }
+                Task { await state.load() }
                 unreadAtOpen = unreadStore.count(for: threadId)
                 unreadStore.markActive(threadId: threadId)
                 // Opening the chat always brings its row back, even if the
@@ -267,7 +293,8 @@ struct ChatView: View {
         }
         .onDisappear {
             switch model.source {
-            case .dm:
+            case .dm(let threadId, _):
+                SecretChatState.leave(threadId: threadId)
                 unreadStore.clearActive()
             case .group:
                 unreadStore.clearGroupActive()
@@ -276,6 +303,18 @@ struct ChatView: View {
             }
             ActiveChat.shared.close(model.source.notificationSourceId)
             model.stop()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, case .dm(let threadId, _) = model.source {
+                SecretChatState.leave(threadId: threadId)
+            } else if phase == .active, let secret {
+                // Left while in the background: what was on screen is gone for you.
+                if secret.mode == .leave { model.messages = [] }
+                Task { await secret.load() }
+            }
+        }
+        .sheet(isPresented: $showSecretSettings) {
+            if let secret { SecretChatSettingsSheet(state: secret, currentUserId: app.currentUserId) }
         }
         .sheet(isPresented: $showGifPicker) { GifPickerView { sendGif($0) } }
         .sheet(item: $forwarding) { message in
