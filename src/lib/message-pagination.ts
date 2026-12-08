@@ -3,11 +3,20 @@ import type { MessageContext, MessageReaction } from "@/lib/messages";
 
 export const MESSAGE_PAGE_SIZE = 25;
 
+/**
+ * Keeps a live conversation's rows within the history cap as messages arrive.
+ *
+ * This used to cut back to one page (25 rows) on every send. Short messages
+ * sent in a row then pushed everyone else's off the top until the screen
+ * showed only your own lines under "Load earlier messages", and the history
+ * reappeared when someone else's message reloaded it. The cap is the same
+ * one scrollback uses, far more than a screen holds.
+ */
 export function trimToLatestWindow<T>(messages: T[]): { messages: T[]; trimmed: boolean } {
-  if (messages.length <= MESSAGE_PAGE_SIZE) {
+  if (messages.length <= MAX_HISTORY_ROWS) {
     return { messages, trimmed: false };
   }
-  return { messages: messages.slice(-MESSAGE_PAGE_SIZE), trimmed: true };
+  return { messages: messages.slice(-MAX_HISTORY_ROWS), trimmed: true };
 }
 
 /**
