@@ -132,8 +132,8 @@ struct SecretChatSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            AppForm {
+                AppSection {
                     ForEach(SecretMode.allCases) { mode in
                         Button {
                             Task { await state.set(mode, by: currentUserId); dismiss() }
@@ -141,8 +141,11 @@ struct SecretChatSettingsSheet: View {
                             HStack {
                                 Text(mode.label).foregroundStyle(Brand.textPrimary)
                                 Spacer()
-                                if state.mode == mode { Image(systemName: "checkmark").foregroundStyle(.purple) }
+                                if state.mode == mode {
+                                    Image(systemName: "checkmark").foregroundStyle(Color.purple)
+                                }
                             }
+                            .contentShape(Rectangle())
                         }
                     }
                 } header: {
@@ -151,10 +154,13 @@ struct SecretChatSettingsSheet: View {
                     Text("Messages disappear for both of you. With \u{201C}When you leave the chat\u{201D}, they vanish for you when you leave, and are deleted for good once you have both left. Messages disappear; they are not encrypted, and the other person can still take screenshots.")
                 }
             }
+            .background(Brand.background)
             .navigationTitle("Secret Chat")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                BarItem(placement: .confirmationAction) { CloseButton(label: "Done") { dismiss() } }
+            }
         }
-        .presentationDetents([.medium])
+        .sheetDetents([.medium, .large])
     }
 }
