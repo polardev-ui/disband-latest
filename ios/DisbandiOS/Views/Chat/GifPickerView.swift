@@ -6,6 +6,8 @@ struct GifPickerView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var query = ""
+    /// Width over height of favourites measured while the picker is open.
+    @State private var favouriteRatios: [String: Double] = [:]
     @State private var gifs: [GiphyGif] = []
     @State private var loading = false
     @State private var searchTask: Task<Void, Never>?
@@ -109,6 +111,51 @@ struct GifPickerView: View {
         }
     }
 
+    /// Height over width for a favourite, once its picture has been seen.
+    private func favouriteAspect(_ url: String) -> Double {
+        let ratio = favouriteRatios[url] ?? MediaSize.shared.aspect(for: url)
+        guard let ratio, ratio > 0 else { return 1 }
+        return min(2.5, max(0.4, 1 / ratio))
+    }
+
+    private var favouriteColumns: [[GifFavoritesService.Favorite]] {
+        var columns: [[GifFavoritesService.Favorite]] = [[], []]
+        var heights: [Double] = [0, 0]
+        for fav in favorites.favorites {
+            let i = heights[0] <= heights[1] ? 0 : 1
+            columns[i].append(fav)
+            heights[i] += favouriteAspect(fav.url)
+        }
+        return columns
+    }
+
+    private func favouriteTile(_ fav: GifFavoritesService.Favorite) -> some View {
+        Button {
+            onPick(GiphyGif(id: fav.stableId, url: fav.url, preview: nil, images: nil))
+            dismiss()
+        } label: {
+            Color.clear
+                .aspectRatio(1 / favouriteAspect(fav.url), contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    RemoteImage(url: fav.url, contentMode: .fill, placeholder: {
+                        Rectangle().fill(Brand.elevated)
+                    }, onLoad: { image in
+                        guard image.size.height > 0 else { return }
+                        let ratio = Double(image.size.width / image.size.height)
+                        if favouriteRatios[fav.url] != ratio { favouriteRatios[fav.url] = ratio }
+                    })
+                }
+                .clipped()
+                .clipShape(.rect(cornerRadius: 8))
+        }
+        .holdMenu {
+            Button(role: .destructive) {
+                Task { await favorites.toggle(fav.url) }
+            } label: { Label("Remove from Favourites", systemImage: "star.slash") }
+        }
+    }
+
     /// Starred GIFs, newest first. Long-press one to unstar it.
     @ViewBuilder private var favoritesGrid: some View {
         if !favorites.loaded {
@@ -117,24 +164,13 @@ struct GifPickerView: View {
             StateView(kind: .empty, title: "No favourites yet", systemImage: "star")
         } else {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(favorites.favorites, id: \.stableId) { fav in
-                        Button {
-                            onPick(GiphyGif(id: fav.stableId, url: fav.url, preview: nil, images: nil))
-                            dismiss()
-                        } label: {
-                            RemoteImage(url: fav.url, contentMode: .fill) {
-                                Rectangle().fill(Brand.elevated)
-                            }
-                            .frame(height: 120)
-                            .frame(maxWidth: .infinity)
-                            .clipped()
-                            .clipShape(.rect(cornerRadius: 8))
-                        }
-                        .holdMenu {
-                            Button(role: .destructive) {
-                                Task { await favorites.toggle(fav.url) }
-                            } label: { Label("Remove from Favourites", systemImage: "star.slash") }
+                // The same two-column masonry as search results. Favourites
+                // carry no size, so each GIF is measured the first time it
+                // loads (and remembered on the phone); until then it's square.
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Array(favouriteColumns.enumerated()), id: \.offset) { _, column in
+                        LazyVStack(spacing: 8) {
+                            ForEach(column, id: \.stableId) { fav in favouriteTile(fav) }
                         }
                     }
                 }

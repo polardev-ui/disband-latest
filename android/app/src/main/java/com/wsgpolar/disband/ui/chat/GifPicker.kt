@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -238,11 +240,15 @@ fun GifPickerSheet(onDismiss: () -> Unit, onPick: (StoredAttachment) -> Unit) {
                 }
             }
 
+            val gifRatios = remember { mutableStateMapOf<String, Float>() }
+
             @Composable
             fun Tile(previewUrl: String, fullUrl: String) {
                 val starred = isFav(fullUrl)
+                // Height follows the GIF's real shape once it has loaded.
+                val ratio = gifRatios[previewUrl] ?: 1f
                 Box(
-                    Modifier.height(120.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(8.dp))
                         .background(palette.elevated)
                         .combinedClickable(
                             onClick = { pick(fullUrl) },
@@ -257,6 +263,12 @@ fun GifPickerSheet(onDismiss: () -> Unit, onPick: (StoredAttachment) -> Unit) {
                         imageLoader = loader,
                         contentDescription = "GIF",
                         contentScale = ContentScale.Crop,
+                        onSuccess = { st ->
+                            val d = st.painter.intrinsicSize
+                            if (d.width > 0f && d.height > 0f) {
+                                gifRatios[previewUrl] = (d.width / d.height).coerceIn(0.4f, 2.5f)
+                            }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                     Box(
@@ -281,11 +293,11 @@ fun GifPickerSheet(onDismiss: () -> Unit, onPick: (StoredAttachment) -> Unit) {
                     !favLoaded -> Loading()
                     favError && favorites.isEmpty() -> Message("Could not load favourites.", "Try again")
                     favorites.isEmpty() -> Message("No favourites yet. Long-press a GIF to star it.")
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                    else -> LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalItemSpacing = 8.dp,
                     ) {
                         items(favorites.toList(), key = { it.key }) { Tile(it.url, it.url) }
                     }
@@ -293,11 +305,11 @@ fun GifPickerSheet(onDismiss: () -> Unit, onPick: (StoredAttachment) -> Unit) {
                 searching && results.isEmpty() -> Loading()
                 searchError -> Message("Could not load GIFs.", "Try again")
                 results.isEmpty() -> Message("No GIFs")
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                else -> LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalItemSpacing = 8.dp,
                 ) {
                     items(results, key = { it.id }) { gif ->
                         val full = gif.fullUrl
