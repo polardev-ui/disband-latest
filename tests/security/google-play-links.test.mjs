@@ -81,7 +81,9 @@ test("the app checkouts carry the token and the webhook reports to Google", asyn
   assert.match(plan, /subscription_data:[\s\S]*play_link: "1"/, "renewals keep the mark");
   for (const route of ["create-catalyst-checkout", "create-shop-checkout"]) {
     const source = await readFile(new URL(`../../src/app/api/stripe/${route}/route.ts`, import.meta.url), "utf8");
-    assert.match(source, /payment_intent_data: \{ metadata: \{ kind: "\w+", play_link: "1" \} \}/, `${route} marks the payment for refunds`);
+    // Every payment carries who bought what, so a refund or dispute can take
+    // it back; Google Play purchases also keep the play_link mark.
+    assert.match(source, /payment_intent_data: \{\s*metadata: \{\s*kind: "\w+",\s*user_id: user\.id,[\s\S]*?\.\.\.\(play \? \{ play_link: "1" \} : \{\}\)/, `${route} marks the payment for refunds`);
   }
 
   const webhook = await readFile(new URL("../../src/app/api/stripe/webhook/route.ts", import.meta.url), "utf8");

@@ -29,7 +29,7 @@ export async function POST(request: Request) {
 
   // Fail closed: no token, a bad token, a token from another form, or a
   // server without the secret all stop here (see requireTurnstile).
-  const blocked = await requireTurnstile(body.turnstileToken, { action: "anon-purge" });
+  const blocked = await requireTurnstile(body.turnstileToken, { action: "anon-purge", ip: ip === "unknown" ? undefined : ip });
   if (blocked) return blocked;
 
   if (!body.number || !isValidAccountNumber(body.number)) {

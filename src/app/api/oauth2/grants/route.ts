@@ -26,6 +26,8 @@ export async function DELETE(req: Request) {
   const supabase = getServiceSupabase();
   if (!supabase) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
   await supabase.from("oauth_grants").delete().eq("user_id", user.id).eq("link_id", linkId);
+  // Codes handed out but not yet swapped for tokens stop working too.
+  await supabase.from("oauth_codes").delete().eq("user_id", user.id).eq("link_id", linkId).is("used_at", null);
   await supabase.from("oauth_tokens").update({ revoked_at: new Date().toISOString() }).eq("user_id", user.id).eq("link_id", linkId).is("revoked_at", null);
   return NextResponse.json({ ok: true });
 }

@@ -70,7 +70,8 @@ export function cleanRedirects(raw: unknown): string[] | null {
 /** PKCE: S256 is base64url(sha256(verifier)); plain is the verifier itself. */
 export function pkceMatches(verifier: string, challenge: string, method: string | null): boolean {
   if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier)) return false;
-  const computed = method === "plain" ? verifier : createHash("sha256").update(verifier).digest("base64url");
+  if (method === "plain") return false; // codes issued before S256-only can't be exchanged this way
+  const computed = createHash("sha256").update(verifier).digest("base64url");
   const a = Buffer.from(computed);
   const b = Buffer.from(challenge);
   return a.length === b.length && timingSafeEqual(a, b);

@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { getServiceSupabase } from "@/lib/supabase/server";
+import { getServiceSupabase, satisfiesMfaRequirement, type AuthUserOptions } from "@/lib/supabase/server";
 
-export async function getUserFromToken(token: string) {
+export async function getUserFromToken(token: string, options?: AuthUserOptions) {
   if (!token || token.length > 16384) return null;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -17,14 +17,15 @@ export async function getUserFromToken(token: string) {
 
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) return null;
+  if (!satisfiesMfaRequirement(data.user, token, options)) return null;
   return data.user;
 }
 
-export async function getUserFromRequest(request: NextRequest) {
+export async function getUserFromRequest(request: NextRequest, options?: AuthUserOptions) {
   const authHeader = request.headers.get("authorization");
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
   if (!token) return null;
-  return getUserFromToken(token);
+  return getUserFromToken(token, options);
 }
 
 export async function requirePlatformOwner(userId: string): Promise<boolean> {

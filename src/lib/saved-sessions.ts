@@ -2,6 +2,7 @@
 
 import type { Profile } from "@/lib/supabase/types";
 import type { Session } from "@supabase/supabase-js";
+import { clearSavedRefreshToken } from "@/lib/switch-refresh-tokens";
 
 export interface SavedSession {
   user_id: string;
@@ -112,5 +113,6 @@ export function saveSession(session: Session | null | undefined, profileIn?: Pro
 
 export function removeSavedSession(userId: string): void {
   clearSavedSessionTokens(userId);
+  clearSavedRefreshToken(userId);
   persist(getSavedSessions().filter((s) => s.user_id !== userId));
 }

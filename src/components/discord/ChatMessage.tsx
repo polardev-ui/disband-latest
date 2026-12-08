@@ -9,7 +9,7 @@ import {
 } from "@/lib/utils";
 import { extractGiftCodes } from "@/lib/gifts";
 import { renderMarkdown, roleMentionColour } from "@/lib/markdown";
-import { embedColorHex, type Embed } from "@/lib/embeds";
+import { embedColorHex, safeEmbedUrl, type Embed } from "@/lib/embeds";
 import { safeImageUrl } from "@/lib/safe-url";
 import {
   CustomEmojiImg,
@@ -184,9 +184,9 @@ function EmbedCard({
               // eslint-disable-next-line @next/next/no-img-element
               <img src={authorIcon} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />
             )}
-            {embed.author.url ? (
+            {safeEmbedUrl(embed.author.url) ? (
               <a
-                href={embed.author.url}
+                href={safeEmbedUrl(embed.author.url)}
                 target="_blank"
                 rel="noreferrer noopener"
                 className="truncate text-[14px] font-semibold text-header-primary hover:underline"
@@ -203,9 +203,9 @@ function EmbedCard({
           <div className="min-w-0 flex-1">
             {embed.title && (
               <p className="text-[16px] font-semibold leading-[22px] text-header-primary">
-                {embed.url ? (
+                {safeEmbedUrl(embed.url) ? (
                   <a
-                    href={embed.url}
+                    href={safeEmbedUrl(embed.url)}
                     target="_blank"
                     rel="noreferrer noopener"
                     className="text-text-link hover:underline"

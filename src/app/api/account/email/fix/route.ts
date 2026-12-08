@@ -73,19 +73,21 @@ export async function POST(req: Request) {
   const { data: targetAuth } = await service.auth.admin.getUserById(target.id);
   const account = targetAuth?.user;
   if (!account?.email) return NextResponse.json({ error: GENERIC }, { status: 400 });
-  if (account.email_confirmed_at || account.last_sign_in_at) {
-    return NextResponse.json(
-      { error: "This account's email is already confirmed, so it can't be changed here. Log in and change it in Settings > My Account." },
-      { status: 409 },
-    );
-  }
 
   // Password check. A right password on an unconfirmed account comes back as
   // email_not_confirmed; anything else is a wrong password.
   const probe = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: signedIn, error: signInError } = await probe.auth.signInWithPassword({ email: account.email, password });
+  // Say an account is already confirmed only to someone who knows its
+  // password, so this can't be used to learn which accounts are.
   if (signedIn?.session) {
     await probe.auth.signOut().catch(() => {});
+    return NextResponse.json(
+      { error: "This account's email is already confirmed, so it can't be changed here. Log in and change it in Settings > My Account." },
+      { status: 409 },
+    );
+  }
+  if (account.email_confirmed_at || account.last_sign_in_at) {
     return NextResponse.json({ error: GENERIC }, { status: 400 });
   }
   if (signInError?.code !== "email_not_confirmed") return NextResponse.json({ error: GENERIC }, { status: 400 });

@@ -80,7 +80,11 @@ export async function POST(req: Request) {
   const scopes = parseScopes(body.scope);
   if (!scopes) return NextResponse.json({ error: "Unknown scope." }, { status: 400 });
   const challenge = body.code_challenge?.trim() || null;
-  const method = challenge ? (body.code_challenge_method === "plain" ? "plain" : "S256") : null;
+  // Only S256: a "plain" challenge is the verifier itself, so it protects nothing.
+  if (challenge && body.code_challenge_method && body.code_challenge_method !== "S256") {
+    return NextResponse.json({ error: "Use code_challenge_method S256." }, { status: 400 });
+  }
+  const method = challenge ? "S256" : null;
   if (!link.secret_hash && !challenge) return NextResponse.json({ error: "PKCE is required for this app." }, { status: 400 });
   if (challenge && !/^[A-Za-z0-9\-._~]{43,128}$/.test(challenge)) return NextResponse.json({ error: "Malformed code_challenge." }, { status: 400 });
 

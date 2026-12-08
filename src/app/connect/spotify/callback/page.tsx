@@ -35,7 +35,9 @@ function CallbackInner() {
       // does it from a tap.
       setState("app");
       setMessage("Returning to Disband…");
-      window.location.replace(`disband://spotify-callback?code=${encodeURIComponent(code)}`);
+      // The app checks the state against the one it started with.
+      const appState = params.get("state") ?? "";
+      window.location.replace(`disband://spotify-callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(appState)}`);
       return;
     }
     // No opener means this landed in the system browser — the desktop app's
@@ -45,6 +47,16 @@ function CallbackInner() {
       setMessage("Copy this code into Disband to finish connecting.");
       return;
     }
+    // Only finish a connect this browser started (the settings page saved
+    // the state), so a link someone else started can't land on this account.
+    let expected: string | null = null;
+    try { expected = localStorage.getItem("disband:spotify-state"); } catch { /* private mode */ }
+    if (!expected || expected !== params.get("state")) {
+      setState("error");
+      setMessage("This Spotify link wasn't started here. Connect Spotify again from settings.");
+      return;
+    }
+    try { localStorage.removeItem("disband:spotify-state"); } catch { /* private mode */ }
     void (async () => {
       try {
         // The server stores the tokens against the signed-in account, so the

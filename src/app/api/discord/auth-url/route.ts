@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { getRouteUser } from "@/lib/supabase/server";
-import { buildAuthorizeUrl, signOAuthState } from "@/lib/discord";
+import {
+  DISCORD_OAUTH_COOKIE,
+  buildAuthorizeUrl,
+  isAllowedDiscordGuild,
+  signOAuthCookie,
+  signOAuthState,
+} from "@/lib/discord";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { randomBytes } from "node:crypto";
 
@@ -16,13 +22,26 @@ export async function GET(req: Request) {
     if (!/^\d{5,25}$/.test(guild)) {
       return NextResponse.json({ error: "Missing Discord space." }, { status: 400 });
     }
+    if (!isAllowedDiscordGuild(guild)) {
+      return NextResponse.json({ error: "That Discord space is not allowed." }, { status: 403 });
+    }
 
-    const state = await signOAuthState({
-      userId: user.id,
-      guild,
-      nonce: randomBytes(16).toString("hex"),
+    const nonce = randomBytes(16).toString("hex");
+    const payload = { userId: user.id, guild, nonce };
+    const [state, cookieVal] = await Promise.all([
+      signOAuthState(payload),
+      signOAuthCookie(payload),
+    ]);
+
+    const res = NextResponse.json({ url: buildAuthorizeUrl(state) });
+    res.cookies.set(DISCORD_OAUTH_COOKIE, cookieVal, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/discord/callback",
+      maxAge: 600,
     });
-    return NextResponse.json({ url: buildAuthorizeUrl(state) });
+    return res;
   } catch (err) {
     console.error("Discord auth-url error:", err);
     const message = err instanceof Error ? err.message : "";

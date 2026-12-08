@@ -23,7 +23,7 @@ export const runtime = "nodejs";
 export async function DELETE(request: Request) {
   const token = getBearerToken(request);
   if (!token) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
-  const user = await getUserFromToken(token);
+  const user = await getUserFromToken(token, { allowAal1: true });
   if (!user) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
   const limit = rateLimit(`passkey-cleanup:${user.id}:${getClientIp(request)}`, 5, 60_000);

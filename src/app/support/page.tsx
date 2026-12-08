@@ -13,9 +13,11 @@ import { AppProvider, useApp } from "@/contexts/AppContext";
 import { ThemeProvider, useTheme } from "@/components/theme/ThemeProvider";
 import { Logo } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Avatar";
+import { Turnstile } from "@/components/ui/Turnstile";
 import { apiFetch } from "@/lib/api";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { friendlyMessage } from "@/lib/friendly-errors";
+import { PUBLIC_ENV } from "@/lib/public-env";
 import { withSupportFiles } from "@/lib/support/markers";
 
 interface Ticket {
@@ -113,6 +115,9 @@ function VerifyEmail({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needTurnstile, setNeedTurnstile] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
 
   async function send() {
     const clean = email.trim().toLowerCase();
@@ -144,10 +149,28 @@ function VerifyEmail({
       const res = await apiFetch("/api/auth/signup-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: clean, purpose: "support" }),
+        body: JSON.stringify({
+          email: clean,
+          purpose: "support",
+          ...(turnstileToken ? { turnstileToken } : {}),
+        }),
       });
-      const check = (await res.json().catch(() => ({}))) as { allowed?: boolean; error?: string };
-      if (!res.ok || !check.allowed) throw new Error(check.error ?? "Could not send the code.");
+      const check = (await res.json().catch(() => ({}))) as {
+        allowed?: boolean;
+        error?: string;
+        code?: string;
+        challengeRequired?: boolean;
+      };
+      if (!res.ok || !check.allowed) {
+        if (check.code === "TURNSTILE_REQUIRED" || check.challengeRequired) {
+          setNeedTurnstile(true);
+          setTurnstileToken(null);
+          setTurnstileKey((k) => k + 1);
+          setError("Please complete the verification check below, then press Send code again.");
+          return;
+        }
+        throw new Error(check.error ?? "Could not send the code.");
+      }
 
       const { error: err } = await supabase.auth.signInWithOtp({
         email: clean,
@@ -214,23 +237,34 @@ function VerifyEmail({
         </p>
       )}
       {!sent ? (
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            className="min-w-0 flex-1 rounded-lg border border-divider bg-bg-tertiary px-4 py-3 text-[15px] outline-none placeholder:text-text-muted focus:border-brand/60 "
-          />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void send()}
-            className="shrink-0 rounded-lg bg-brand px-6 py-3 text-[15px] font-bold text-white transition-all hover:bg-brand-hover disabled:opacity-50"
-          >
-            {busy ? <LoadingDots size={6} className="mx-auto" /> : "Send code"}
-          </button>
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              className="min-w-0 flex-1 rounded-lg border border-divider bg-bg-tertiary px-4 py-3 text-[15px] outline-none placeholder:text-text-muted focus:border-brand/60 "
+            />
+            <button
+              type="button"
+              disabled={busy || (needTurnstile && Boolean(PUBLIC_ENV.turnstileSiteKey) && !turnstileToken)}
+              onClick={() => void send()}
+              className="shrink-0 rounded-lg bg-brand px-6 py-3 text-[15px] font-bold text-white transition-all hover:bg-brand-hover disabled:opacity-50"
+            >
+              {busy ? <LoadingDots size={6} className="mx-auto" /> : "Send code"}
+            </button>
+          </div>
+          {needTurnstile && PUBLIC_ENV.turnstileSiteKey && (
+            <Turnstile
+              key={turnstileKey}
+              siteKey={PUBLIC_ENV.turnstileSiteKey}
+              onToken={(t) => { setTurnstileToken(t); setError(null); }}
+              onExpire={() => setTurnstileToken(null)}
+              onError={() => setTurnstileToken(null)}
+            />
+          )}
         </div>
       ) : (
         <div className="mt-4">

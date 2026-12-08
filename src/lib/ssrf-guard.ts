@@ -108,8 +108,30 @@ function validateUrl(rawUrl: string): URL {
   return url;
 }
 
+/**
+ * Checks a URL before the server fetches it: the scheme, the port, the host's
+ * name and every address the name resolves to must be public.
+ *
+ * This does not follow redirects. A caller that fetches the URL itself must
+ * pass `redirect: "manual"` and check each Location with this again. (Link
+ * previews fetch through the CDN worker, whose outbound requests Cloudflare
+ * already keeps off private addresses.)
+ */
 export async function assertSafeUrl(rawUrl: string): Promise<URL> {
-  return validateUrl(rawUrl);
+  const url = validateUrl(rawUrl);
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (parseIPv4(host) || host.includes(":")) return url;
+  let addresses: { address: string }[];
+  try {
+    const { lookup } = await import("node:dns/promises");
+    addresses = await lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new Error("Host doesn't resolve");
+  }
+  if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
+    throw new Error("Blocked address");
+  }
+  return url;
 }
 
 

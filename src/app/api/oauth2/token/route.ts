@@ -1,5 +1,6 @@
 import { getServiceSupabase } from "@/lib/supabase/server";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/request-ip";
 import { issueTokens, oauthError, oauthJson, OAUTH_CORS, pkceMatches, sameHash, sha256 } from "@/lib/oauth.server";
 
 /** Form-encoded per RFC 6749, with JSON accepted too. Client credentials may also arrive as HTTP Basic. */
@@ -27,7 +28,7 @@ export function OPTIONS() {
 }
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(req) || "unknown";
   const limit = rateLimit(`oauth-token:${ip}`, 60, 60_000);
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
 
@@ -52,7 +53,8 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (!code || code.link_id !== link.id) return oauthError("invalid_grant", "That code isn't valid.");
     if (code.used_at || new Date(code.expires_at).getTime() <= Date.now()) return oauthError("invalid_grant", "That code has expired or was already used.");
-    if (p.redirect_uri && p.redirect_uri !== code.redirect_uri) return oauthError("invalid_grant", "redirect_uri doesn't match the one used to get the code.");
+    // RFC 6749 4.1.3: the exchange must name the same redirect the code went to.
+    if (!p.redirect_uri || p.redirect_uri !== code.redirect_uri) return oauthError("invalid_grant", "redirect_uri doesn't match the one used to get the code.");
     if (code.code_challenge) {
       if (!p.code_verifier || !pkceMatches(p.code_verifier, code.code_challenge, code.code_challenge_method)) {
         return oauthError("invalid_grant", "code_verifier doesn't match.");
@@ -84,7 +86,15 @@ export async function POST(req: Request) {
     // what keeps a public app's refresh token safe without a secret.
     const { data: grant } = await supabase.from("oauth_grants").select("user_id").eq("user_id", old.user_id).eq("link_id", link.id).maybeSingle();
     if (!grant) return oauthError("invalid_grant", "The person removed this app's access.");
-    await supabase.from("oauth_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", old.id);
+    // Claimed atomically: two requests racing with the same refresh token
+    // can't both get a new pair.
+    const { data: rotated } = await supabase
+      .from("oauth_tokens")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", old.id)
+      .is("revoked_at", null)
+      .select("id");
+    if (!rotated?.length) return oauthError("invalid_grant", "That refresh token was already used.");
     return oauthJson(await issueTokens(link.id, old.user_id, old.scopes));
   }
 

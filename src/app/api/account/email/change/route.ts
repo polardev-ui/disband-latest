@@ -34,7 +34,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
     const newEmail = (body.newEmail ?? "").trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    // Plain addresses only: nothing that could carry markup into the emails.
+    if (newEmail.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(newEmail)) {
       return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
     }
     if (newEmail === currentEmail.toLowerCase()) {

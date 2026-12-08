@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
 import { generateWebhookToken } from "@/lib/webhooks.server";
-import { MAX_PER_CHANNEL, audit, authorize, cleanAvatar, jsonError, serializeWebhook, type WebhookRow } from "@/lib/server-webhooks.server";
+import { MAX_PER_CHANNEL, audit, authorize, cleanAvatar, jsonError, serializeWebhook, visibleChannels, type WebhookRow } from "@/lib/server-webhooks.server";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +23,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   const auth = await authorize(request, row.server_id);
   if (!auth.ok) return auth.response;
   const { service, userId } = auth;
+  if (!(await visibleChannels(service, userId, [row.channel_id])).has(row.channel_id)) return jsonError("Webhook not found.", 404);
 
   const body = (await request.json().catch(() => ({}))) as { name?: unknown; avatar_url?: unknown; channel_id?: unknown; reset_token?: unknown };
   const patch: Partial<WebhookRow> = {};
@@ -37,6 +38,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   if (typeof body.channel_id === "string" && body.channel_id !== row.channel_id) {
     const { data: ch } = await service.from("channels").select("id, server_id, type").eq("id", body.channel_id).maybeSingle();
     if (!ch || ch.server_id !== row.server_id || ch.type !== "text") return jsonError("Pick a text channel in this space.", 400);
+    if (!(await visibleChannels(service, userId, [ch.id])).has(ch.id)) return jsonError("Pick a text channel in this space.", 400);
     const { count } = await service.from("webhooks").select("id", { count: "exact", head: true }).eq("channel_id", ch.id).is("deleted_at", null);
     if ((count ?? 0) >= MAX_PER_CHANNEL) return jsonError(`That channel already has ${MAX_PER_CHANNEL} webhooks.`, 400);
     patch.channel_id = ch.id;
@@ -68,6 +70,7 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
   if (!row) return jsonError("Webhook not found.", 404);
   const auth = await authorize(request, row.server_id);
   if (!auth.ok) return auth.response;
+  if (!(await visibleChannels(auth.service, auth.userId, [row.channel_id])).has(row.channel_id)) return jsonError("Webhook not found.", 404);
   await auth.service.from("webhooks").update({ deleted_at: new Date().toISOString() }).eq("id", id);
   await audit(auth.service, row.server_id, auth.userId, "webhook.delete", row);
   return new NextResponse(null, { status: 204 });

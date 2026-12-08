@@ -141,6 +141,7 @@ final class MusicPresenceService {
     }
 
     private var authSession: ASWebAuthenticationSession?
+    private var pendingState: String?
     private let anchor = PresentationAnchor()
 
     /// Link a Spotify account. Spotify's sign-in opens in the system sheet;
@@ -161,13 +162,17 @@ final class MusicPresenceService {
             return "Couldn't reach Disband. Check your connection and try again."
         }
 
+        let expectedState = "app:\(UUID().uuidString)"
+        pendingState = expectedState
+        defer { pendingState = nil }
+
         var auth = URLComponents(string: "https://accounts.spotify.com/authorize")!
         auth.queryItems = [
             .init(name: "client_id", value: clientId),
             .init(name: "response_type", value: "code"),
             .init(name: "redirect_uri", value: redirect),
             .init(name: "scope", value: "user-read-currently-playing user-read-playback-state"),
-            .init(name: "state", value: "app:\(UUID().uuidString)"),
+            .init(name: "state", value: expectedState),
         ]
         guard let authURL = auth.url else { return "Couldn't start Spotify sign-in." }
 
@@ -181,10 +186,19 @@ final class MusicPresenceService {
         }
         authSession = nil
 
-        guard let callback,
-              let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "code" })?.value else {
+        let activeState = pendingState
+        pendingState = nil
+
+        guard let callback else {
             return nil  // cancelled
+        }
+        let queryItems = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems
+        guard let code = queryItems?.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+            return nil  // cancelled
+        }
+        let returnedState = queryItems?.first(where: { $0.name == "state" })?.value
+        guard let activeState, returnedState == activeState else {
+            return "Spotify sign-in could not be verified. Try again."
         }
 
         var exchange = URLRequest(url: AppConfig.webAppURL.appendingPathComponent("api/music/spotify/token"))

@@ -3,28 +3,38 @@ import type Stripe from "stripe";
 import { getStripe, PRICE_IDS } from "@/lib/stripe";
 import { GRANTING_STATUSES } from "@/lib/subscription";
 import { getRouteUser, getServiceSupabase } from "@/lib/supabase/server";
-import { PUBLIC_ENV } from "@/lib/public-env";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { extractSubscriptionPeriods } from "@/lib/checkout-grants.server";
 import type { SubscriptionPlan } from "@/lib/subscription";
 
-interface StripePeriodFields {
-  current_period_start?: number;
-  current_period_end?: number;
-  canceled_at?: number | null;
-}
-
 function planForSubscription(sub: Stripe.Subscription): SubscriptionPlan | null {
-  const metaPlan = (sub.metadata as Record<string, string> | undefined)?.plan;
-  if (metaPlan === "aero" || metaPlan === "basic" || metaPlan === "super") return "aero";
-  if (metaPlan === "lite") return "lite";
-
   for (const item of sub.items?.data ?? []) {
     const priceId = item.price?.id;
     if (!priceId) continue;
-    if (priceId === PRICE_IDS.aero || priceId === PRICE_IDS.aeroYearly) return "aero";
-    if (priceId === PRICE_IDS.lite || priceId === PRICE_IDS.liteYearly) return "lite";
-    if (PRICE_IDS.legacyBasic && priceId === PRICE_IDS.legacyBasic) return "aero";
+    if (
+      (PRICE_IDS.aero && priceId === PRICE_IDS.aero) ||
+      (PRICE_IDS.aeroYearly && priceId === PRICE_IDS.aeroYearly) ||
+      (PRICE_IDS.legacyBasic && priceId === PRICE_IDS.legacyBasic)
+    ) {
+      return "aero";
+    }
+    if (
+      (PRICE_IDS.lite && priceId === PRICE_IDS.lite) ||
+      (PRICE_IDS.liteYearly && priceId === PRICE_IDS.liteYearly)
+    ) {
+      return "lite";
+    }
   }
+
+  const metaPlan = (sub.metadata as Record<string, string> | undefined)?.plan;
+  if (metaPlan === "aero" || metaPlan === "basic" || metaPlan === "super") return "aero";
+  if (metaPlan === "lite") return "lite";
   return null;
+}
+
+function belongsToOtherUser(sub: Stripe.Subscription, userId: string): boolean {
+  const metaUserId = (sub.metadata as Record<string, string> | undefined)?.user_id;
+  return Boolean(metaUserId && metaUserId !== userId);
 }
 
 function rank(sub: Stripe.Subscription): number {
@@ -40,6 +50,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
+    const limit = rateLimit(`stripe:sync:${user.id}`, 6, 60_000);
+    if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
+
     const admin = getServiceSupabase();
     if (!admin) {
       return NextResponse.json(
@@ -50,36 +63,63 @@ export async function POST(req: Request) {
 
     const stripe = getStripe();
 
-    const found: Stripe.Subscription[] = [];
+    const byId = new Map<string, Stripe.Subscription>();
 
     try {
       const search = await stripe.subscriptions.search({
         query: `metadata['user_id']:'${user.id}'`,
         limit: 20,
       });
-      found.push(...search.data);
+      for (const sub of search.data) {
+        if (!belongsToOtherUser(sub, user.id)) {
+          byId.set(sub.id, sub);
+        }
+      }
     } catch {
 
     }
 
-    if (user.email) {
-      const customers = await stripe.customers.list({ email: user.email, limit: 10 });
+    // Matching by email only counts when this account has proved it owns the
+    // address; otherwise anyone could claim a stranger's Stripe customer.
+    const { data: authUser } = await admin.auth.admin.getUserById(user.id);
+    const confirmedEmail = authUser?.user?.email_confirmed_at ? authUser.user.email : null;
+    if (confirmedEmail) {
+      const customers = await stripe.customers.list({ email: confirmedEmail, limit: 10 });
       for (const customer of customers.data) {
         const subs = await stripe.subscriptions.list({
           customer: customer.id,
           status: "all",
           limit: 20,
         });
-        found.push(...subs.data);
+        for (const sub of subs.data) {
+          if (!belongsToOtherUser(sub, user.id)) {
+            byId.set(sub.id, sub);
+          }
+        }
       }
     }
 
+    const found = Array.from(byId.values());
     if (found.length === 0) {
       return NextResponse.json({ synced: false, reason: "no_stripe_subscription" });
     }
 
+    // Never steal a stripe_subscription_id already bound to a different account.
+    const { data: existingBindings } = await admin
+      .from("subscriptions")
+      .select("user_id, stripe_subscription_id")
+      .in(
+        "stripe_subscription_id",
+        found.map((s) => s.id),
+      );
+    const boundToOther = new Set(
+      ((existingBindings as Array<{ user_id: string; stripe_subscription_id: string | null }> | null) ?? [])
+        .filter((row) => row.stripe_subscription_id && row.user_id !== user.id)
+        .map((row) => row.stripe_subscription_id as string),
+    );
+
     const best = found
-      .filter((s) => planForSubscription(s) !== null)
+      .filter((s) => !boundToOther.has(s.id) && planForSubscription(s) !== null)
       .sort((a, b) => rank(b) - rank(a) || b.created - a.created)[0];
 
     if (!best) {
@@ -87,7 +127,7 @@ export async function POST(req: Request) {
     }
 
     const plan = planForSubscription(best)!;
-    const fields = best as unknown as StripePeriodFields;
+    const periods = extractSubscriptionPeriods(best);
     const granting = GRANTING_STATUSES.has(best.status);
 
     const { error } = await admin.from("subscriptions").upsert(
@@ -98,14 +138,10 @@ export async function POST(req: Request) {
         provider: "stripe",
         stripe_subscription_id: best.id,
         stripe_customer_id: typeof best.customer === "string" ? best.customer : best.customer?.id,
-        current_period_start: fields.current_period_start
-          ? new Date(fields.current_period_start * 1000).toISOString()
-          : null,
-        current_period_end: fields.current_period_end
-          ? new Date(fields.current_period_end * 1000).toISOString()
-          : null,
-        cancel_at_period_end: best.cancel_at_period_end === true,
-        canceled_at: fields.canceled_at ? new Date(fields.canceled_at * 1000).toISOString() : null,
+        current_period_start: periods.periodStart,
+        current_period_end: periods.periodEnd,
+        cancel_at_period_end: periods.cancelAtPeriodEnd,
+        canceled_at: periods.canceledAt,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id" },

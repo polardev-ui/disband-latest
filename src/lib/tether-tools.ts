@@ -604,6 +604,9 @@ async function setMyAvatar(
   return { ok: true, message: "Avatar updated." };
 }
 
+/** Tools that only read public data: safe in shared conversations. */
+const PUBLIC_TOOL_NAMES = new Set(["search_servers"]);
+
 export async function executeTetherTool(
   service: ServiceClient,
   name: string,
@@ -647,13 +650,21 @@ export async function chatWithTether(opts: {
   system: string;
   history: DeepSeekChatMessage[];
   attachedImageUrl?: string | null;
+  /**
+   * "all": every tool (a one-to-one DM with Tether). "public": only tools that
+   * read public data, for shared conversations where other people's messages
+   * are in the prompt and could try to steer Tether.
+   */
+  toolMode?: "all" | "public";
 }): Promise<string> {
   const { service, userId, system, history } = opts;
+  const tools = opts.toolMode === "all" ? TETHER_TOOLS : TETHER_TOOLS.filter((t) => PUBLIC_TOOL_NAMES.has(t.function.name));
+  const allowed = new Set(tools.map((t) => t.function.name));
   const ctx: TetherToolContext = { service, userId, attachedImageUrl: opts.attachedImageUrl ?? null };
   const messages: DeepSeekChatMessage[] = [...history];
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-    const res = await deepseekChat({ system, messages, tools: TETHER_TOOLS });
+    const res = await deepseekChat({ system, messages, tools });
     if (res.toolCalls.length === 0) {
       return res.content || "Done.";
     }
@@ -672,7 +683,9 @@ export async function chatWithTether(opts: {
       let result: ToolResult | { ok: false; error: string };
       try {
         const args = JSON.parse(tc.arguments || "{}") as Record<string, unknown>;
-        result = await executeTetherTool(service, tc.name, args, ctx);
+        result = allowed.has(tc.name)
+          ? await executeTetherTool(service, tc.name, args, ctx)
+          : { ok: false, error: "That tool only works in a direct message with Tether." };
       } catch (err) {
         result = { ok: false, error: err instanceof Error ? err.message : "The tool failed." };
       }

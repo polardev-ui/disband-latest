@@ -9,6 +9,7 @@ import {
   jsonError,
   randomWebhookName,
   serializeWebhook,
+  visibleChannels,
   type WebhookRow,
 } from "@/lib/server-webhooks.server";
 
@@ -28,7 +29,9 @@ export async function GET(request: NextRequest) {
     service.from("webhooks").select(COLUMNS).eq("server_id", serverId).is("deleted_at", null).order("created_at", { ascending: false }),
     service.rpc("ensure_server_webhook_key", { p_server_id: serverId }),
   ]);
-  const list = (rows ?? []) as WebhookRow[];
+  const all = (rows ?? []) as WebhookRow[];
+  const canSee = await visibleChannels(service, auth.userId, all.map((r) => r.channel_id));
+  const list = all.filter((r) => canSee.has(r.channel_id));
   const creatorIds = [...new Set(list.map((r) => r.created_by).filter((x): x is string => !!x))];
   const { data: creators } = creatorIds.length
     ? await service.from("profiles").select("id, username, display_name, avatar_url").in("id", creatorIds)
@@ -58,7 +61,9 @@ export async function POST(request: NextRequest) {
     .eq("server_id", serverId)
     .eq("type", "text")
     .order("position", { ascending: true });
-  const channelId = body.channelId && (channels ?? []).some((c) => c.id === body.channelId) ? body.channelId : channels?.[0]?.id;
+  const canSee = await visibleChannels(service, userId, (channels ?? []).map((c) => c.id as string));
+  const usable = (channels ?? []).filter((c) => canSee.has(c.id as string));
+  const channelId = body.channelId && usable.some((c) => c.id === body.channelId) ? body.channelId : usable[0]?.id;
   if (!channelId) return jsonError("Create a text channel first.", 400);
 
   const { count: perServer } = await service.from("webhooks").select("id", { count: "exact", head: true }).eq("server_id", serverId).is("deleted_at", null);

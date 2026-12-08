@@ -17,6 +17,7 @@ export type BotScope =
   | "webhooks.manage"
   | "roles.manage"
   | "servers.read"
+  | "servers.manage"
   | "audit.read";
 
 export const BOT_SCOPES: BotScope[] = [
@@ -33,6 +34,7 @@ export const BOT_SCOPES: BotScope[] = [
   "webhooks.manage",
   "roles.manage",
   "servers.read",
+  "servers.manage",
   "audit.read",
 ];
 

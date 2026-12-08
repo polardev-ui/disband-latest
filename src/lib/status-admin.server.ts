@@ -1,4 +1,5 @@
 import "server-only";
+import { isPrivateAddress } from "@/lib/ssrf-guard";
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getUserFromRequest, requirePlatformOwner } from "@/lib/server-auth";
@@ -50,9 +51,13 @@ export function monitorPatch(body: Record<string, unknown>, requireName = false)
       const url = new URL(raw);
       if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("protocol");
       if (url.username || url.password) throw new Error("credentials");
+      // Monitors are probed from our own servers: public addresses only.
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+      if (!host || host === "localhost" || /\.(local|internal|localhost)$/.test(host)) throw new Error("private");
+      if ((/^[\d.]+$/.test(host) || host.includes(":")) && isPrivateAddress(host)) throw new Error("private");
       patch.url = url.toString();
     } catch {
-      return { patch, error: "Enter a valid http or https URL." };
+      return { patch, error: "Enter a valid, public http or https URL." };
     }
   }
 

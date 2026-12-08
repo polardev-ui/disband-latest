@@ -10,7 +10,7 @@
     "beforeBuildCommand": "pnpm build:tauri"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "macOSPrivateApi": true,
     "windows": [
       {
@@ -24,7 +24,6 @@
         "resizable": true,
         "fullscreen": false,
         "center": true,
-        "devtools": true,
         "zoomHotkeysEnabled": false,
         "backgroundColor": "#0b0c0e",
         "titleBarStyle": "Overlay",
@@ -40,7 +39,7 @@
       "csp": {
         "default-src": "'self' blob: data: media: mediastream: tauri: asset: http://asset.localhost https://asset.localhost",
         "connect-src": "'self' blob: data: ipc: http://ipc.localhost https://*.supabase.co wss://*.supabase.co https://cdn.disband.dev https://api.github.com https://ws.audioscrobbler.com https://disband.dev https://*.disband.dev https://challenges.cloudflare.com wss: ws: http://localhost:* ws://localhost:*",
-        "script-src": "'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://challenges.cloudflare.com",
+        "script-src": "'self' 'unsafe-inline' 'wasm-unsafe-eval' https://js.stripe.com https://challenges.cloudflare.com",
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' blob: data: https: http:",
         "media-src": "'self' blob: data: mediastream: https: http:",

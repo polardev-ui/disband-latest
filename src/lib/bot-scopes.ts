@@ -53,6 +53,10 @@ export const BOT_SCOPE_LABELS: Record<BotScope, { label: string; description: st
     label: "Read space info",
     description: "Read a space's name, description, icon, and member count.",
   },
+  "servers.manage": {
+    label: "Manage space settings",
+    description: "Change a space's name and description, and whether it shows in Discover.",
+  },
   "audit.read": {
     label: "Read audit log",
     description: "Read recent moderation and management actions in a space.",
@@ -73,5 +77,6 @@ export const BOT_SCOPE_ORDER: BotScope[] = [
   "webhooks.manage",
   "roles.manage",
   "servers.read",
+  "servers.manage",
   "audit.read",
 ];

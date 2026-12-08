@@ -204,7 +204,8 @@ test('CDN Worker applies plan limits and accepts large uploads in parts', async 
     assert.equal(started.status, 200);
     const { key, uploadId, partBytes } = await started.json();
     assert.equal(partBytes, 50 * 1024 * 1024);
-    assert.ok(key.startsWith(`${USER}/`));
+    // Parts are put together where nothing serves them.
+    assert.ok(key.startsWith(`staging/${USER}/`));
 
     // Someone else's key is refused.
     const foreign = await worker.fetch(new Request(
@@ -230,8 +231,11 @@ test('CDN Worker applies plan limits and accepts large uploads in parts', async 
     }), state.env);
     assert.equal(done.status, 200);
     const out = await done.json();
-    assert.equal(out.key, key);
-    assert.deepEqual(state.objects.get(key).bytes, mp4);
+    // Published under a fresh public key once checked; the staged copy is gone.
+    assert.ok(out.key.startsWith(`${USER}/`));
+    assert.notEqual(out.key, key);
+    assert.equal(state.objects.has(key), false);
+    assert.deepEqual(state.objects.get(out.key).bytes, mp4);
     assert.equal(state.records.at(-1).sha256, createHash('sha256').update(mp4).digest('hex'));
   } finally {
     globalThis.fetch = oldFetch;

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { getStripe } from "@/lib/stripe";
+import { getStripe, PRICE_IDS } from "@/lib/stripe";
 import { getServiceSupabase } from "@/lib/supabase/server";
 import { sendPaymentFailedEmail } from "@/lib/billing-email";
 import type Stripe from "stripe";
-import { normalizePlan } from "@/lib/subscription";
+import { normalizePlan, type SubscriptionPlan } from "@/lib/subscription";
 import { grantShopPurchase } from "@/lib/shop-purchase.server";
 import {
   extractSubscriptionPeriods,
@@ -59,6 +59,28 @@ async function cancelSubscription(subscriptionId: string) {
 
 function getMetadata(sub: Stripe.Subscription): Record<string, string> {
   return sub.metadata ?? {};
+}
+
+function resolveSubscriptionPlan(sub: Stripe.Subscription): SubscriptionPlan | undefined {
+  for (const item of sub.items?.data ?? []) {
+    const priceId = item.price?.id;
+    if (!priceId) continue;
+    if (
+      (PRICE_IDS.aero && priceId === PRICE_IDS.aero) ||
+      (PRICE_IDS.aeroYearly && priceId === PRICE_IDS.aeroYearly) ||
+      (PRICE_IDS.legacyBasic && priceId === PRICE_IDS.legacyBasic)
+    ) {
+      return "aero";
+    }
+    if (
+      (PRICE_IDS.lite && priceId === PRICE_IDS.lite) ||
+      (PRICE_IDS.liteYearly && priceId === PRICE_IDS.liteYearly)
+    ) {
+      return "lite";
+    }
+  }
+  const metaPlan = getMetadata(sub).plan;
+  return metaPlan ? normalizePlan(metaPlan) : undefined;
 }
 
 /** Stripe moved `subscription` under `parent` in recent API versions. */
@@ -238,7 +260,7 @@ export async function POST(req: Request) {
           const sub = await getStripe().subscriptions.retrieve(invSubId);
           const meta = getMetadata(sub);
           const userId = meta.user_id;
-          const plan = meta.plan ? normalizePlan(meta.plan) : undefined;
+          const plan = resolveSubscriptionPlan(sub);
           if (userId && (plan === "aero" || plan === "lite")) {
             const periods = extractSubscriptionPeriods(sub);
             await upsertSubscription(
@@ -292,6 +314,66 @@ export async function POST(req: Request) {
             if (error) throw new Error(error.message);
           }
         }
+        if (charge.refunded && refundMeta.kind !== "donation" && refundMeta.kind !== "gift") {
+          const paymentIntentId =
+            typeof charge.payment_intent === "string"
+              ? charge.payment_intent
+              : charge.payment_intent?.id ?? null;
+          const supabase = getServiceSupabase();
+          if (supabase && paymentIntentId) {
+            let session: Stripe.Checkout.Session | null = null;
+            try {
+              const sessions = await getStripe().checkout.sessions.list({
+                payment_intent: paymentIntentId,
+                limit: 1,
+              });
+              session = sessions.data[0] ?? null;
+            } catch (err) {
+              console.error("Failed to look up checkout session for refunded charge", charge.id, err);
+            }
+
+            const effectiveMeta = { ...(session?.metadata ?? {}), ...refundMeta };
+            const kind = session?.metadata?.kind ?? refundMeta.kind;
+
+            if (kind === "shop") {
+              if (session?.id) {
+                const { error } = await supabase
+                  .from("user_shop_items")
+                  .delete()
+                  .eq("stripe_session_id", session.id);
+                if (error) throw new Error(error.message);
+              } else {
+                const ownerId = effectiveMeta.recipient_id || effectiveMeta.user_id;
+                const itemId = effectiveMeta.item_id;
+                if (ownerId && itemId) {
+                  const { error } = await supabase
+                    .from("user_shop_items")
+                    .delete()
+                    .eq("user_id", ownerId)
+                    .eq("item_id", itemId);
+                  if (error) throw new Error(error.message);
+                }
+              }
+            } else if (kind === "catalyst") {
+              if (session?.id) {
+                const { error } = await supabase
+                  .from("server_catalysts")
+                  .delete()
+                  .eq("stripe_session_id", session.id)
+                  .eq("source", "purchase");
+                if (error) throw new Error(error.message);
+              }
+            } else if (kind === "promotion") {
+              if (session?.id) {
+                const { error } = await supabase
+                  .from("server_promotions")
+                  .delete()
+                  .eq("stripe_session_id", session.id);
+                if (error) throw new Error(error.message);
+              }
+            }
+          }
+        }
         await reportToGoogle(() => reportRefundToGoogle(charge));
         break;
       }
@@ -300,7 +382,7 @@ export async function POST(req: Request) {
         const updatedSub = event.data.object as Stripe.Subscription;
         const meta = getMetadata(updatedSub);
         const userId2 = meta.user_id;
-        const plan2 = meta.plan ? normalizePlan(meta.plan) : undefined;
+        const plan2 = resolveSubscriptionPlan(updatedSub);
 
         if (updatedSub.status === "canceled" || updatedSub.status === "unpaid" || updatedSub.status === "incomplete_expired") {
           await cancelSubscription(updatedSub.id);

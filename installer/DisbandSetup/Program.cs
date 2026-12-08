@@ -101,6 +101,7 @@ internal sealed class SetupForm : Form
 {
     private const string RepoSlug = "polardev-ui/disband-latest";
     private const string ReleasesApi = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
+    private const string ReleaseDownloadPrefix = "https://github.com/" + RepoSlug + "/releases/download/";
 
     private static readonly Color Bg = Color.FromArgb(30, 31, 34);
     private static readonly Color Fg = Color.White;
@@ -243,7 +244,9 @@ internal sealed class SetupForm : Form
 
     private async Task RunAsync()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "DisbandSetup");
+        // A fresh, unguessable folder per run: nothing can be swapped into a
+        // known path between the download and the launch.
+        string tempDir = Path.Combine(Path.GetTempPath(), "DisbandSetup-" + Guid.NewGuid().ToString("N"));
         try
         {
 #if SLIM
@@ -277,6 +280,12 @@ internal sealed class SetupForm : Form
             }
             if (assetUrl == null || assetName == null)
                 throw new InvalidOperationException($"No setup asset found in {tag}.");
+            // Only our own GitHub release downloads, and only a plain file name.
+            if (!assetUrl.StartsWith(ReleaseDownloadPrefix, StringComparison.Ordinal))
+                throw new InvalidOperationException("The release download link isn't from Disband's GitHub releases.");
+            assetName = Path.GetFileName(assetName);
+            if (string.IsNullOrWhiteSpace(assetName) || !assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The release asset has an unexpected name.");
 
             // 2. Download with progress.
             Directory.CreateDirectory(tempDir);
@@ -332,7 +341,7 @@ internal sealed class SetupForm : Form
             string exe = LocateInstalledApp() ?? throw new InvalidOperationException("Installed, but the app executable was not found.");
             Process.Start(new ProcessStartInfo { FileName = exe, UseShellExecute = true });
 
-            try { File.Delete(installerPath); } catch { /* best effort */ }
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* best effort */ }
             Close();
         }
         catch (Exception ex)
@@ -394,6 +403,10 @@ internal sealed class SetupForm : Form
             }
         }
 
+        // The one file that runs elevated must carry Microsoft's valid signature.
+        if (!IsTrustedMicrosoftSigned(installerPath))
+            throw new InvalidOperationException("The .NET runtime download isn't signed by Microsoft, so it wasn't run.");
+
         Say("Almost there — approving the runtime install…");
         int exit;
         using (var p = new Process())
@@ -426,6 +439,75 @@ internal sealed class SetupForm : Form
         if (!DotNetDesktopPresent())
             throw new InvalidOperationException("The .NET runtime still isn't detected after install.");
         _bar.Value = 1;
+    }
+
+    // WinVerifyTrust: the signature is intact and chains to a trusted root.
+    [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
+    private static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, IntPtr pWVTData);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WinTrustFileInfo
+    {
+        public uint cbStruct;
+        public IntPtr pcwszFilePath;
+        public IntPtr hFile;
+        public IntPtr pgKnownSubject;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WinTrustData
+    {
+        public uint cbStruct;
+        public IntPtr pPolicyCallbackData;
+        public IntPtr pSIPClientData;
+        public uint dwUIChoice;
+        public uint fdwRevocationChecks;
+        public uint dwUnionChoice;
+        public IntPtr pFile;
+        public uint dwStateAction;
+        public IntPtr hWVTStateData;
+        public IntPtr pwszURLReference;
+        public uint dwProvFlags;
+        public uint dwUIContext;
+        public IntPtr pSignatureSettings;
+    }
+
+    private static readonly Guid WintrustActionGenericVerifyV2 = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+    private static bool IsTrustedMicrosoftSigned(string path)
+    {
+        IntPtr pathPtr = Marshal.StringToCoTaskMemUni(path);
+        var fileInfo = new WinTrustFileInfo { cbStruct = (uint)Marshal.SizeOf<WinTrustFileInfo>(), pcwszFilePath = pathPtr };
+        IntPtr filePtr = Marshal.AllocCoTaskMem(Marshal.SizeOf<WinTrustFileInfo>());
+        Marshal.StructureToPtr(fileInfo, filePtr, false);
+        var data = new WinTrustData
+        {
+            cbStruct = (uint)Marshal.SizeOf<WinTrustData>(),
+            dwUIChoice = 2,          // WTD_UI_NONE
+            fdwRevocationChecks = 0, // WTD_REVOKE_NONE
+            dwUnionChoice = 1,       // WTD_CHOICE_FILE
+            pFile = filePtr,
+            dwStateAction = 0,
+            dwProvFlags = 0x00001000, // WTD_CACHE_ONLY_URL_RETRIEVAL: no network fetches during the check
+        };
+        IntPtr dataPtr = Marshal.AllocCoTaskMem(Marshal.SizeOf<WinTrustData>());
+        Marshal.StructureToPtr(data, dataPtr, false);
+        try
+        {
+            if (WinVerifyTrust(IntPtr.Zero, WintrustActionGenericVerifyV2, dataPtr) != 0) return false;
+            using var cert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(path);
+            return cert.Subject.Contains("O=Microsoft Corporation", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(dataPtr);
+            Marshal.FreeCoTaskMem(filePtr);
+            Marshal.FreeCoTaskMem(pathPtr);
+        }
     }
 
     private static bool DotNetDesktopPresent()

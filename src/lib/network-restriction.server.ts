@@ -37,7 +37,14 @@ interface Payload {
 }
 
 function secret(): string {
-  return `${process.env.NETWORK_RESTRICTION_SECRET || process.env.IP_HASH_SALT || "disband-ip-salt"}:network-restriction:v1`;
+  const base = process.env.NETWORK_RESTRICTION_SECRET || process.env.IP_HASH_SALT;
+  if (!base) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("NETWORK_RESTRICTION_SECRET and IP_HASH_SALT are not set: restriction tokens use the public default.");
+    }
+    return "disband-ip-salt:network-restriction:v1";
+  }
+  return `${base}:network-restriction:v1`;
 }
 
 function sign(body: string): string {

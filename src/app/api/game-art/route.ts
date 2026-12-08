@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/request-ip";
 
 /**
  * Art for a game shown in someone's activity, looked up by name (and the
@@ -141,6 +143,7 @@ async function detectableArt(name: string): Promise<string | null> {
 }
 
 export async function GET(req: Request) {
+  // Cache hits are free; only lookups that go out to other services count.
   const url = new URL(req.url);
   const name = (url.searchParams.get("name") ?? "").trim().slice(0, 100);
   const app = url.searchParams.get("app") ?? "";
@@ -150,6 +153,9 @@ export async function GET(req: Request) {
   const key = `${app}|${keyOf(name)}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < (hit.art.url ? TTL_MS : 3600_000)) return reply(hit.art);
+
+  const limit = rateLimit(`game-art:${getClientIp(req) || "unknown"}`, 30, 60_000);
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
 
   let found: string | null = null;
   if (app) found = await discordIcon(app);

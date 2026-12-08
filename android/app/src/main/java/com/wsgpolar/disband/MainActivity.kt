@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class MainActivity : ComponentActivity() {
     companion object {
+        internal const val EXTRA_INTERNAL_TOKEN = "com.wsgpolar.disband.INTERNAL_INTENT_TOKEN"
+        internal val INTERNAL_INTENT_TOKEN: String = java.util.UUID.randomUUID().toString()
+
         private val _pendingNav = MutableStateFlow<PendingNav?>(null)
         val pendingNav: StateFlow<PendingNav?> = _pendingNav.asStateFlow()
 
@@ -64,9 +67,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        val isInternal = intent.getStringExtra(EXTRA_INTERNAL_TOKEN) == INTERNAL_INTENT_TOKEN
         // Answer on the ring notification opens the app; the call screen
         // then answers once the microphone is allowed.
-        if (intent.getStringExtra(CallForegroundService.EXTRA_CALL_ACTION) == CallForegroundService.CALL_ACTION_ANSWER) {
+        if (isInternal && intent.getStringExtra(CallForegroundService.EXTRA_CALL_ACTION) == CallForegroundService.CALL_ACTION_ANSWER) {
             intent.removeExtra(CallForegroundService.EXTRA_CALL_ACTION)
             (application as DisbandApp).container.calls.requestAnswer()
             return
@@ -99,12 +103,15 @@ class MainActivity : ComponentActivity() {
                 return
             }
             // Generic source navigation from push data that arrived as a VIEW intent
-            val source = intent.getStringExtra("source")
-            if (!source.isNullOrBlank()) {
-                postPending(PendingNav(source = source))
-                return
+            if (isInternal) {
+                val source = intent.getStringExtra("source")
+                if (!source.isNullOrBlank()) {
+                    postPending(PendingNav(source = source))
+                    return
+                }
             }
         }
+        if (!isInternal) return
         // 2) Extras placed by MessagingService (call push or message push)
         val callId = intent.getStringExtra("callId")
         if (callId != null) {
@@ -122,14 +129,11 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        // 3) Single "source" extra without URI (standard message push)
         val source = intent.getStringExtra("source")
         if (!source.isNullOrBlank()) {
             postPending(PendingNav(source = source))
             return
-        }
-        // 3) Single "source" extra without URI (standard message push)
-        intent.getStringExtra("source")?.takeIf { it.isNotBlank() }?.let { src ->
-            postPending(PendingNav(source = src))
         }
     }
 }

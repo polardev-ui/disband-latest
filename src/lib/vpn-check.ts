@@ -62,6 +62,7 @@ type VpnVerdict = { blocked: boolean; flagged: boolean; unavailable: boolean; re
 // degraded provider) is not re-hit for every request.
 const vpnCache = new Map<string, { verdict: VpnVerdict; expires: number }>();
 const VPN_CACHE_TTL_MS = 10 * 60_000; // 10 min — wins vs the 60s burst cap.
+const MAX_VPN_CACHE = 5_000;
 
 async function fetchAny(urls: string[], timeoutMs = 5000): Promise<{ ok: boolean; data?: unknown }> {
   for (const url of urls) {
@@ -131,8 +132,11 @@ export async function checkVpnStrict(ip: string): Promise<VpnCheckResult> {
   }
 
   const cached = vpnCache.get(ip);
-  if (cached && cached.expires > Date.now()) {
-    return cached.verdict;
+  if (cached) {
+    if (cached.expires > Date.now()) {
+      return cached.verdict;
+    }
+    vpnCache.delete(ip);
   }
 
   const apiKey = process.env.IPQUALITYSCORE_API_KEY;
@@ -216,7 +220,19 @@ export async function isVpnOrProxy(ip: string): Promise<boolean> {
 }
 
 function setCache(ip: string, verdict: VpnVerdict): void {
-  vpnCache.set(ip, { verdict, expires: Date.now() + VPN_CACHE_TTL_MS });
+  const now = Date.now();
+  if (vpnCache.has(ip)) vpnCache.delete(ip);
+  if (vpnCache.size >= MAX_VPN_CACHE) {
+    for (const [k, entry] of vpnCache) {
+      if (entry.expires <= now) vpnCache.delete(k);
+    }
+    while (vpnCache.size >= MAX_VPN_CACHE) {
+      const oldest = vpnCache.keys().next().value;
+      if (oldest === undefined) break;
+      vpnCache.delete(oldest);
+    }
+  }
+  vpnCache.set(ip, { verdict, expires: now + VPN_CACHE_TTL_MS });
 }
 
 function isBypassIp(ip: string): boolean {

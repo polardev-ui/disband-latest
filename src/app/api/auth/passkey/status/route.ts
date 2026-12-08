@@ -18,7 +18,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const token = getBearerToken(request);
   if (!token) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
-  const user = await getUserFromToken(token);
+  const user = await getUserFromToken(token, { allowAal1: true });
   if (!user) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
   const limit = rateLimit(`passkey-status:${user.id}:${getClientIp(request)}`, 60, 60_000);

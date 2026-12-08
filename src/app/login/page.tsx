@@ -10,14 +10,25 @@ import { useApp } from "@/contexts/AppContext";
 import Link from "next/link";
 import { isTauri } from "@/lib/platform";
 
+/** Only same-site paths: "/\evil.example" and similar resolve to another site. */
+function safeNextPath(next: string | null): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/app";
+  try {
+    const u = new URL(next, window.location.origin);
+    if (u.origin !== window.location.origin) return "/app";
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return "/app";
+  }
+}
+
 function LoginGate() {
   const { ready, session, mfaRequired } = useApp();
   const router = useRouter();
 
   useEffect(() => {
     if (ready && session && !mfaRequired) {
-      const next = new URLSearchParams(window.location.search).get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/app");
+      router.replace(safeNextPath(new URLSearchParams(window.location.search).get("next")));
     }
   }, [ready, session, mfaRequired, router]);
 

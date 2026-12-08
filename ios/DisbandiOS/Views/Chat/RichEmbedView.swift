@@ -84,11 +84,11 @@ struct RichEmbedView: View {
                 .lineLimit(1)
         }
         .contentShape(Rectangle())
-        .onTapGesture { if let url = author.url.flatMap(URL.init(string:)) { openURL(url) } }
+        .onTapGesture { if let url = author.url.flatMap(Self.safeWebURL) { openURL(url) } }
     }
 
     @ViewBuilder private func titleView(_ title: String) -> some View {
-        if let link = embed.url.flatMap(URL.init(string:)) {
+        if let link = embed.url.flatMap(Self.safeWebURL) {
             Button { openURL(link) } label: {
                 Text(title)
                     .font(.body.weight(.semibold))
@@ -109,9 +109,14 @@ struct RichEmbedView: View {
                                  mentionColor: UIColor(Brand.accent)))
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in
-                guard let name = ChatMarkdown.mentionedUsername(from: url) else { return .systemAction }
-                onTapMention(name)
-                return .handled
+                if let name = ChatMarkdown.mentionedUsername(from: url) {
+                    onTapMention(name)
+                    return .handled
+                }
+                guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+                    return .discarded
+                }
+                return .systemAction
             })
     }
 
@@ -172,8 +177,18 @@ struct RichEmbedView: View {
         return parts.joined(separator: " • ")
     }
 
+    private static func safeWebURL(_ raw: String) -> URL? {
+        guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     private func open(_ string: String) {
-        guard let url = URL(string: string) else { return }
+        guard let url = Self.safeWebURL(string) else { return }
         viewing = ViewedMedia(url: url, kind: url.pathExtension.lowercased() == "gif" ? .gif : .image)
     }
 }

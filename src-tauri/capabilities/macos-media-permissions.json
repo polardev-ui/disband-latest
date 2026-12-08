@@ -4,5 +4,10 @@
   "description": "macOS system permission prompts for microphone and camera.",
   "platforms": ["macOS"],
   "windows": ["main"],
-  "permissions": ["macos-permissions:default"]
+  "permissions": [
+    "macos-permissions:allow-check-microphone-permission",
+    "macos-permissions:allow-request-microphone-permission",
+    "macos-permissions:allow-check-camera-permission",
+    "macos-permissions:allow-request-camera-permission"
+  ]
 }

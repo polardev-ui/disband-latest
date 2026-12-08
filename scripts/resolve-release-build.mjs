@@ -4,8 +4,16 @@ import { readFileSync, appendFileSync } from "node:fs";
 const phase = process.argv.find((arg) => arg.startsWith("--phase="))?.split("=")[1] ?? "pre";
 
 function out(key, value) {
+  // A newline would let a value write its own outputs.
+  if (/[\r\n]/.test(String(value))) {
+    console.error(`Refusing an output value with a line break for "${key}".`);
+    process.exit(1);
+  }
   appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 }
+
+// Branch names, tags and commit SHAs only.
+const safeRef = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,199}$/;
 
 const semverTag = /^v\d+\.\d+\.\d+$/;
 
@@ -38,6 +46,10 @@ if (phase === "pre") {
       process.exit(0);
     }
 
+    if (!safeRef.test(inputRef) || inputRef.includes("..")) {
+      console.error(`Invalid ref "${inputRef}".`);
+      process.exit(1);
+    }
     out("mode", "branch");
     out("checkout_ref", inputRef);
     console.log(`Manual build from ref "${inputRef}" (tag will come from package.json).`);

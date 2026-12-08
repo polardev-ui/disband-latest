@@ -1,8 +1,14 @@
 import "server-only";
-import { createHmac, timingSafeEqual, randomBytes, createHash } from "node:crypto";
+import { createHmac, timingSafeEqual, randomBytes, createHash, createCipheriv, createDecipheriv } from "node:crypto";
+
+export const CREATOR_OAUTH_COOKIE = "disband_creator_oauth";
 
 export function generateCodeVerifier(): string {
   return randomBytes(32).toString("base64url");
+}
+
+export function generateOAuthNonce(): string {
+  return randomBytes(16).toString("hex");
 }
 
 export function codeChallenge(verifier: string): string {
@@ -45,24 +51,112 @@ function stateSecret(): string {
   return env("CREATOR_STATE_SECRET") || env("SUPABASE_SERVICE_ROLE_KEY");
 }
 
-/** A signed, ten-minute state tying the callback to the user who started it. */
-export function signState(userId: string, platform: CreatorPlatform, codeVerifier: string): string {
-  const payload = `${userId}.${platform}.${Date.now()}.${codeVerifier}`;
-  const sig = createHmac("sha256", stateSecret()).update(payload).digest("base64url");
+function signToken(purpose: "state" | "cookie", data: Record<string, unknown>): string {
+  const secret = stateSecret();
+  if (!secret) throw new Error("Creator signing secret is not configured.");
+  const payload = JSON.stringify({ ...data, issuedAt: Date.now() });
+  const sig = createHmac("sha256", `creator-${purpose}:${secret}`).update(payload).digest("base64url");
   return `${Buffer.from(payload).toString("base64url")}.${sig}`;
 }
 
-export function verifyState(state: string, platform: CreatorPlatform): { userId: string; codeVerifier: string } | null {
-  const [body, sig] = state.split(".");
-  if (!body || !sig || !stateSecret()) return null;
-  const payload = Buffer.from(body, "base64url").toString();
-  const expected = createHmac("sha256", stateSecret()).update(payload).digest();
-  const given = Buffer.from(sig, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  const [userId, p, at, codeVerifier] = payload.split(".");
-  if (p !== platform || Date.now() - Number(at) > 10 * 60_000) return null;
-  if (!userId || !codeVerifier) return null;
-  return { userId, codeVerifier };
+function verifyToken(purpose: "state" | "cookie", token: string): Record<string, unknown> | null {
+  try {
+    const [body, sig] = token.split(".");
+    const secret = stateSecret();
+    if (!body || !sig || !secret) return null;
+    const payload = Buffer.from(body, "base64url").toString("utf8");
+    const expected = createHmac("sha256", `creator-${purpose}:${secret}`).update(payload).digest();
+    const given = Buffer.from(sig, "base64url");
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+    const parsed = JSON.parse(payload) as Record<string, unknown>;
+    const issuedAt = parsed.issuedAt;
+    if (typeof issuedAt !== "number" || !Number.isFinite(issuedAt)) return null;
+    const age = Date.now() - issuedAt;
+    if (age > 10 * 60_000 || age < -30_000) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function verifierKey(): Buffer {
+  return createHash("sha256").update(`creator-verifier:${stateSecret()}`).digest();
+}
+
+/** The PKCE verifier, encrypted, for the desktop app: its browser has no cookie. */
+function sealVerifier(verifier: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", verifierKey(), iv);
+  const sealed = Buffer.concat([cipher.update(verifier, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), sealed]).toString("base64url");
+}
+
+function openVerifier(sealed: string): string | null {
+  try {
+    const raw = Buffer.from(sealed, "base64url");
+    if (raw.length < 29) return null;
+    const decipher = createDecipheriv("aes-256-gcm", verifierKey(), raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A signed, ten-minute state tying the callback to the user and CSRF nonce.
+ * The PKCE verifier rides along only encrypted.
+ */
+export function signState(userId: string, platform: CreatorPlatform, nonce: string, codeVerifier: string): string {
+  return signToken("state", { userId, platform, nonce, ev: sealVerifier(codeVerifier) });
+}
+
+/** The verifier from a state, for a callback that arrives without the cookie. */
+export function verifierFromState(state: string, platform: CreatorPlatform): string | null {
+  const parsed = verifyToken("state", state);
+  if (!parsed || parsed.platform !== platform || typeof parsed.ev !== "string") return null;
+  return openVerifier(parsed.ev);
+}
+
+export function verifyState(
+  state: string,
+  platform: CreatorPlatform,
+): { userId: string; platform: CreatorPlatform; nonce: string } | null {
+  const parsed = verifyToken("state", state);
+  if (!parsed) return null;
+  const { userId, platform: p, nonce } = parsed;
+  if (typeof userId !== "string" || !userId || p !== platform || typeof nonce !== "string" || !nonce) {
+    return null;
+  }
+  return { userId, platform, nonce };
+}
+
+/** Signed HttpOnly cookie carrying the PKCE verifier and CSRF nonce bound to the initiating session. */
+export function signOAuthCookie(data: {
+  nonce: string;
+  codeVerifier: string;
+  userId: string;
+  platform: CreatorPlatform;
+}): string {
+  return signToken("cookie", data);
+}
+
+export function verifyOAuthCookie(
+  cookieValue: string,
+  platform: CreatorPlatform,
+): { nonce: string; codeVerifier: string; userId: string; platform: CreatorPlatform } | null {
+  const parsed = verifyToken("cookie", cookieValue);
+  if (!parsed) return null;
+  const { nonce, codeVerifier, userId, platform: p } = parsed;
+  if (
+    typeof nonce !== "string" || !nonce ||
+    typeof codeVerifier !== "string" || !codeVerifier ||
+    typeof userId !== "string" || !userId ||
+    p !== platform
+  ) {
+    return null;
+  }
+  return { nonce, codeVerifier, userId, platform };
 }
 
 export function redirectUri(origin: string, p: CreatorPlatform): string {

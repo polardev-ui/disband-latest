@@ -76,6 +76,7 @@ enum BotInviteAPI {
         "webhooks.manage": ("Manage webhooks", "Create, edit and delete webhooks."),
         "roles.manage": ("Manage roles", "Create, edit and hand out roles below its own."),
         "servers.read": ("Read space info", "Read a space's name, description, icon and member count."),
+        "servers.manage": ("Manage space settings", "Change a space's name and description, and whether it shows in Discover."),
         "audit.read": ("Read audit log", "Read recent moderation and management actions in a space."),
     ]
 }

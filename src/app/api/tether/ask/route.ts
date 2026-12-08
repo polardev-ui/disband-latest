@@ -187,10 +187,12 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     if (msg) {
       // Service role bypasses RLS, so check channel visibility explicitly.
+      // Tether replies in the channel on the asker's behalf, so the asker must
+      // be allowed to post there, not just read it.
       const { data: allowed } = await service.rpc("channel_permission_for", {
         p_actor: user.id,
         p_channel_id: msg.channel_id,
-        p_permission: "view",
+        p_permission: "post",
       });
       visible = allowed === true;
       loaded = msg && {
@@ -258,6 +260,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true }, { status: 200 });
   }
 
+  // Only the person who wrote the message can ask Tether about it. Without
+  // this, anyone could point Tether (and the asker's account) at a message
+  // somebody else wrote.
+  if (loaded.authorId !== user.id) {
+    return NextResponse.json({ error: "That message is not available." }, { status: 404 });
+  }
+
   // Tether's tool loop is intentionally bounded and always has a hard
   // deadline — one concern with function calling is a model that loops forever.
   const history = await buildTetherContextWindow(service, surface, loaded);
@@ -294,13 +303,21 @@ export async function POST(request: NextRequest) {
       ? await attachmentAsDataUrl(attachmentUrl)
       : null;
 
-    const messages = tetherHistoryMessages(history, tetherUserId, { finalImageDataUrl: imageDataUrl });
+    // In a shared channel, group or DM other people's messages are mixed into
+    // the history. They are labelled as someone else's words, and Tether gets
+    // no tools there, so a planted message can't read or change the asker's
+    // account. The full tool set is only for a one-to-one DM with Tether.
+    const messages = tetherHistoryMessages(history, tetherUserId, {
+      finalImageDataUrl: imageDataUrl,
+      askerId: isTetherDm ? null : user.id,
+    });
 
     reply = await chatWithTether({
       service,
       userId: user.id,
       system: TETHER_SYSTEM_PROMPT,
       history: messages,
+      toolMode: isTetherDm ? "all" : "public",
       // The avatar tool wants the original Disband-hosted URL, not the
       // base64 copy we hand to the model.
       attachedImageUrl: attachmentUrl && isTrustedUploadUrl(attachmentUrl) ? attachmentUrl : null,

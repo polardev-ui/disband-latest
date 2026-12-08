@@ -42,7 +42,11 @@ def _query(**params):
 
 
 def _path_segment(value):
-    return quote(str(value), safe="")
+    text = str(value)
+    # "." and ".." survive quoting and would move the request to another route.
+    if text in ("", ".", ".."):
+        raise ValueError(f"Invalid id: {text!r}")
+    return quote(text, safe="")
 
 
 async def _await_handler(result):

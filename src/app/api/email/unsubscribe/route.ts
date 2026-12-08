@@ -23,10 +23,14 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function emailUpdatesToken(userId: string): string | null {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) return null;
+function tokenForKey(userId: string, key: string): string {
   return createHmac("sha256", key).update(`email-updates:${userId}`).digest("base64url").slice(0, 32);
+}
+
+function emailUpdatesToken(userId: string): string | null {
+  const key = process.env.EMAIL_UNSUBSCRIBE_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) return null;
+  return tokenForKey(userId, key);
 }
 
 function verifiedUser(req: Request): string | null {
@@ -34,11 +38,20 @@ function verifiedUser(req: Request): string | null {
   const u = url.searchParams.get("u") ?? "";
   const t = url.searchParams.get("t") ?? "";
   if (!UUID.test(u) || t.length !== 32) return null;
-  const want = emailUpdatesToken(u);
-  if (!want) return null;
+
+  const keys = [process.env.EMAIL_UNSUBSCRIBE_SECRET, process.env.SUPABASE_SERVICE_ROLE_KEY].filter(
+    (k, i, all): k is string => Boolean(k) && all.indexOf(k) === i,
+  );
+  if (keys.length === 0) return null;
+
   const a = Buffer.from(t);
-  const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b) ? u : null;
+  for (const key of keys) {
+    const b = Buffer.from(tokenForKey(u, key));
+    if (a.length === b.length && timingSafeEqual(a, b)) {
+      return u;
+    }
+  }
+  return null;
 }
 
 function page(title: string, body: string, button = false, status = 200) {

@@ -37,8 +37,8 @@ export async function POST(request: Request) {
   }
 
   const [passkeyUser, passwordUser] = await Promise.all([
-    getUserFromToken(passkeyToken),
-    getUserFromToken(passwordToken),
+    getUserFromToken(passkeyToken, { allowAal1: true }),
+    getUserFromToken(passwordToken, { allowAal1: true }),
   ]);
   if (!passkeyUser || !passwordUser) {
     return NextResponse.json({ error: "Your sign-in has expired." }, { status: 401 });

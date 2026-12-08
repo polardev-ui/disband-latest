@@ -317,11 +317,14 @@ mod detect {
 mod ipc {
     use super::{ActivityState, RpcActivity};
     use serde_json::{json, Value};
-    use std::io::{Read, Write};
+    use std::fs::{self, DirBuilder, Permissions};
+    use std::io::{ErrorKind, Read, Write};
+    use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::time::Duration;
     use tauri::{AppHandle, Emitter};
 
     const HANDSHAKE: u32 = 0;
@@ -330,8 +333,31 @@ mod ipc {
     const PING: u32 = 3;
     const PONG: u32 = 4;
     const MAX_FRAME: u32 = 64 * 1024;
+    const MAX_CONNS: usize = 16;
+    const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+    const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
     static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
+    static ACTIVE_CONNS: AtomicUsize = AtomicUsize::new(0);
+
+    struct ConnGuard;
+
+    impl ConnGuard {
+        fn try_acquire() -> Option<Self> {
+            ACTIVE_CONNS
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                    (n < MAX_CONNS).then_some(n + 1)
+                })
+                .ok()
+                .map(|_| Self)
+        }
+    }
+
+    impl Drop for ConnGuard {
+        fn drop(&mut self) {
+            ACTIVE_CONNS.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
 
     /// Where Discord's own client (and every RPC library) looks for the socket.
     fn socket_dir() -> PathBuf {
@@ -345,32 +371,89 @@ mod ipc {
         PathBuf::from("/tmp")
     }
 
-    /// The first `discord-ipc-N` nobody is listening on. A file left behind
-    /// by a crash refuses connections and is taken over.
+    /// The first `discord-ipc-N` nobody is listening on. A stale socket left
+    /// behind by our own user after a crash is replaced safely without
+    /// following symlinks or exposing looser permissions.
     fn bind() -> Option<(UnixListener, PathBuf)> {
         let dir = socket_dir();
-        for i in 0..10 {
-            let path = dir.join(format!("discord-ipc-{i}"));
-            if path.exists() {
-                if UnixStream::connect(&path).is_ok() {
-                    continue;
+        let pid = std::process::id();
+        let stage_dir = dir.join(format!(".disband-ipc-{pid}"));
+        let _ = fs::remove_dir_all(&stage_dir);
+        let mut builder = DirBuilder::new();
+        builder.mode(0o700);
+        let our_uid = if builder.create(&stage_dir).is_ok() {
+            fs::symlink_metadata(&stage_dir).ok().map(|m| m.uid())
+        } else {
+            None
+        };
+
+        let result = (|| {
+            for i in 0..10 {
+                let path = dir.join(format!("discord-ipc-{i}"));
+                match fs::symlink_metadata(&path) {
+                    Ok(meta) => {
+                        if !meta.file_type().is_socket() {
+                            continue;
+                        }
+                        if let Some(uid) = our_uid {
+                            if meta.uid() != uid {
+                                continue;
+                            }
+                        }
+                        if UnixStream::connect(&path).is_ok() {
+                            continue;
+                        }
+                        if fs::remove_file(&path).is_err() {
+                            continue;
+                        }
+                    }
+                    Err(err) if err.kind() == ErrorKind::NotFound => {}
+                    Err(_) => continue,
                 }
-                let _ = std::fs::remove_file(&path);
+
+                // Bind in the 0700 staging dir, restrict the socket to 0600,
+                // then move it atomically into place so it is never exposed
+                // with wider permissions.
+                if our_uid.is_some() {
+                    let staged = stage_dir.join(format!("discord-ipc-{i}"));
+                    let _ = fs::remove_file(&staged);
+                    if let Ok(listener) = UnixListener::bind(&staged) {
+                        if fs::set_permissions(&staged, Permissions::from_mode(0o600)).is_ok()
+                            && fs::rename(&staged, &path).is_ok()
+                        {
+                            return Some((listener, path));
+                        }
+                        let _ = fs::remove_file(&staged);
+                    }
+                }
+
+                if let Ok(listener) = UnixListener::bind(&path) {
+                    if fs::set_permissions(&path, Permissions::from_mode(0o600)).is_err() {
+                        let _ = fs::remove_file(&path);
+                        continue;
+                    }
+                    return Some((listener, path));
+                }
             }
-            if let Ok(listener) = UnixListener::bind(&path) {
-                return Some((listener, path));
-            }
-        }
-        None
+            None
+        })();
+
+        let _ = fs::remove_dir_all(&stage_dir);
+        result
     }
 
     pub fn spawn(app: AppHandle, state: Arc<ActivityState>) {
         std::thread::spawn(move || {
             let Some((listener, _path)) = bind() else { return };
             for stream in listener.incoming().flatten() {
+                let Some(guard) = ConnGuard::try_acquire() else {
+                    drop(stream);
+                    continue;
+                };
                 let app = app.clone();
                 let state = state.clone();
                 std::thread::spawn(move || {
+                    let _guard = guard;
                     let id = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
                     let mut client_id = String::new();
                     let _ = serve(stream, &app, &state, id, &mut client_id);
@@ -415,6 +498,8 @@ mod ipc {
         id: u64,
         client_id: &mut String,
     ) -> std::io::Result<()> {
+        stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
+        stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
         loop {
             let (op, msg) = read_frame(&mut stream)?;
             match op {
@@ -431,6 +516,9 @@ mod ipc {
                         "nonce": null
                     });
                     write_frame(&mut stream, FRAME, &ready)?;
+                    // Games may set their status once and then stay quiet for
+                    // hours; the protocol has no keepalive, so no idle limit.
+                    stream.set_read_timeout(None)?;
                 }
                 FRAME => {
                     let cmd = msg.get("cmd").and_then(Value::as_str).unwrap_or_default().to_string();

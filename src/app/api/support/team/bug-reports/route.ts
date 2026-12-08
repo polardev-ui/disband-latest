@@ -84,7 +84,12 @@ export async function PATCH(req: Request) {
   if (error) return NextResponse.json({ error: "Couldn't update the report." }, { status: 500 });
 
   let notified = false;
-  if (status === "resolved" && before.status !== "resolved" && before.reporter_user_id) {
+  // At most one "fixed" notice per report a week: reopening and resolving
+  // again must not become a way to send @disband emails over and over.
+  const firstResolve = status === "resolved" && before.status !== "resolved" && before.reporter_user_id
+    ? !(await service.rpc("platform_rate_limit", { p_key: `bug-resolved-notice:${id}`, p_max: 1, p_window_seconds: 7 * 86400 })).error
+    : false;
+  if (firstResolve && before.reporter_user_id) {
     try {
       await sendBroadcast({
         audience: "user",

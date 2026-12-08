@@ -86,6 +86,14 @@ export async function POST(request: NextRequest) {
     .eq("user_id", user.id)
     .maybeSingle();
   if (!seat) return NextResponse.json({ error: "Join the voice channel first." }, { status: 403 });
+  // A seat isn't proof of access on its own: a private channel's sound and
+  // video are only for people who can see the channel.
+  const { data: canView } = await service.rpc("channel_permission_for", {
+    p_actor: user.id,
+    p_channel_id: channelId,
+    p_permission: "view",
+  });
+  if (canView !== true) return NextResponse.json({ error: "Join the voice channel first." }, { status: 403 });
 
   if (body.action === "session") {
     const r = await cf("/sessions/new", "POST");

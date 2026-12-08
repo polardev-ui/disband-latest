@@ -20,9 +20,12 @@ test('checkout returns only trusted destinations, localhost only in development'
   } finally { process.env.NODE_ENV = before; }
 });
 
-test('rate limiter rejects bursts and caps allocation for unique keys', () => {
+test('rate limiter rejects bursts and stays bounded without locking everyone out', () => {
   assert.equal(rateLimit('burst', 1, 60000).allowed, true);
   assert.equal(rateLimit('burst', 1, 60000).allowed, false);
+  // A flood of unique keys evicts the oldest buckets instead of refusing every
+  // new caller (which turned one spammer into an outage for all routes).
   for (let i=0; i<10000; i++) rateLimit(`spray-${i}`,1,60000);
+  assert.equal(rateLimit('after-capacity',1,60000).allowed, true);
   assert.equal(rateLimit('after-capacity',1,60000).allowed, false);
 });

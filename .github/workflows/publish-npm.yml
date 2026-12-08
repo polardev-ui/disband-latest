@@ -10,7 +10,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
 
 jobs:
@@ -24,9 +24,12 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Bump version if provided
         if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Invalid version"; exit 1; }
           cd packages/bot
-          npm version ${{ inputs.version }} --no-git-tag-version
+          npm version "$VERSION" --no-git-tag-version
       - name: Publish to npm
         run: cd packages/bot && npm publish --access public
         env:

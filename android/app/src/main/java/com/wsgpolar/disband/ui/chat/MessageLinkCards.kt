@@ -287,7 +287,8 @@ private fun LinkPreviewCard(url: String) {
     Row(
         Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(palette.elevated)
             .clickable(role = Role.Button, onClickLabel = "Open link") {
-                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                val safe = safeWebUri(url) ?: return@clickable
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, safe)) }
             }
             .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
     ) {

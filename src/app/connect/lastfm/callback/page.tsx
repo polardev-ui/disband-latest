@@ -16,6 +16,14 @@ function CallbackInner() {
       setMessage("Last.fm didn't send an authorisation token. Try again from settings.");
       return;
     }
+    // Only finish a connect this browser started.
+    let started: string | null = null;
+    try { started = localStorage.getItem("disband:lastfm-started"); } catch { /* private mode */ }
+    if (!started || started !== token) {
+      setState("error");
+      setMessage("This Last.fm link wasn't started here. Connect Last.fm again from settings.");
+      return;
+    }
     void (async () => {
       try {
         const username = await fetchLastfmSession(token);

@@ -197,13 +197,13 @@ export const infoCommands: Command[] = [
       const { data } = await ctx.service.from("channels").select("id, name, type, topic, created_at, slow_mode_seconds").eq("id", ctx.channelId).maybeSingle();
       const c = data as { id: string; name: string; type: string; topic: string | null; created_at: string; slow_mode_seconds: number | null } | null;
       if (!c) return fail("I couldn't read this channel.");
-      const msgs = await count(ctx, "messages", { channel_id: c.id });
+      const { count: msgs } = await ctx.service.from("messages").select("*", { count: "exact", head: true }).eq("channel_id", c.id).is("ephemeral_to", null);
       return embed({
         title: `#${c.name}`,
         description: c.topic ?? undefined,
         fields: [
           { name: "Type", value: c.type, inline: true },
-          { name: "Messages", value: fmt(msgs), inline: true },
+          { name: "Messages", value: fmt(msgs ?? 0), inline: true },
           { name: "Slow mode", value: c.slow_mode_seconds ? `${c.slow_mode_seconds}s` : "Off", inline: true },
           { name: "Created", value: dateLong(c.created_at), inline: true },
           { name: "Channel ID", value: `\`${c.id}\``, inline: false },
@@ -242,7 +242,7 @@ export const infoCommands: Command[] = [
     category: "Info",
     description: "The first message in this channel",
     run: async (ctx) => {
-      const { data } = await ctx.service.from("messages").select("content, author_id, created_at").eq("channel_id", ctx.channelId).order("created_at").limit(1).maybeSingle();
+      const { data } = await ctx.service.from("messages").select("content, author_id, created_at").eq("channel_id", ctx.channelId).is("ephemeral_to", null).order("created_at").limit(1).maybeSingle();
       const m = data as { content: string | null; author_id: string; created_at: string } | null;
       if (!m) return fail("This channel has no messages yet.");
       const who = await ctx.member(m.author_id);
@@ -255,7 +255,7 @@ export const infoCommands: Command[] = [
     description: "Message counts for this channel and this space today",
     run: async (ctx) => {
       const since = new Date(Date.now() - 86400_000).toISOString();
-      const { count: here } = await ctx.service.from("messages").select("*", { count: "exact", head: true }).eq("channel_id", ctx.channelId).gte("created_at", since);
+      const { count: here } = await ctx.service.from("messages").select("*", { count: "exact", head: true }).eq("channel_id", ctx.channelId).is("ephemeral_to", null).gte("created_at", since);
       return embed({ title: "Last 24 hours", description: `💬 **${fmt(here ?? 0)}** messages in this channel.` });
     },
   },

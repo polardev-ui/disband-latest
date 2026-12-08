@@ -44,7 +44,41 @@ export function getUserScopedSupabase(req: Request): SupabaseClient | null {
   });
 }
 
-export async function getRouteUser(req: Request): Promise<{ id: string; email?: string } | null> {
+export interface AuthUserOptions {
+  /** Allow an AAL1 token even when the user has a verified MFA factor enrolled. */
+  allowAal1?: boolean;
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function satisfiesMfaRequirement(
+  user: { id?: string; factors?: Array<{ status?: string }> | null },
+  token: string | null | undefined,
+  options?: AuthUserOptions,
+): boolean {
+  if (options?.allowAal1) return true;
+  const hasVerifiedFactor = user.factors?.some((f) => f.status === "verified") === true;
+  if (!hasVerifiedFactor) return true;
+  if (!token) return false;
+  const payload = decodeJwtPayload(token);
+  if (!payload || payload.aal !== "aal2") return false;
+  if (user.id && payload.sub !== user.id) return false;
+  return true;
+}
+
+export async function getRouteUser(
+  req: Request,
+  options?: AuthUserOptions,
+): Promise<{ id: string; email?: string } | null> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
   if (!url || !anonKey) return null;
@@ -55,7 +89,9 @@ export async function getRouteUser(req: Request): Promise<{ id: string; email?: 
     if (!token || token.length > 16384) return null;
     const client = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: { user }, error } = await client.auth.getUser(token);
-    return error || !user ? null : { id: user.id, email: user.email ?? undefined };
+    if (error || !user) return null;
+    if (!satisfiesMfaRequirement(user, token, options)) return null;
+    return { id: user.id, email: user.email ?? undefined };
   }
 
   if (req.headers.get("sec-fetch-site") === "cross-site") return null;
@@ -77,7 +113,13 @@ export async function getRouteUser(req: Request): Promise<{ id: string; email?: 
       },
     });
     const { data: { user } } = await supabase.auth.getUser();
-    if (user) return { id: user.id, email: user.email ?? undefined };
+    if (user) {
+      if (!options?.allowAal1 && user.factors?.some((f) => f.status === "verified")) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!satisfiesMfaRequirement(user, session?.access_token, options)) return null;
+      }
+      return { id: user.id, email: user.email ?? undefined };
+    }
   } catch {
 
   }

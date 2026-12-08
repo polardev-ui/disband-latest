@@ -65,18 +65,33 @@ object DisbandSupabase {
  * in the Android Keystore), so the refresh/access tokens are not sitting in
  * plaintext XML. The one pre-encryption entry is migrated on first read so
  * existing installs stay signed in; the plaintext copy is deleted after a
- * successful move. If the Keystore is unusable (broken hardware, some
- * emulators) it falls back to plaintext rather than locking the user out.
+ * successful move. If the encrypted file can't be opened (a Keystore key
+ * lost after a restore, say) it is reset and opened again; only if the
+ * Keystore is unusable altogether (broken hardware, some emulators) does it
+ * fall back to app-private plaintext, and says so in the log, rather than
+ * crash at launch or lock the user out.
  */
 class PrefsSessionManager(context: Context) : SessionManager {
     private val appContext = context.applicationContext
     private val key = "supabase.session"
 
     private val encrypted: SharedPreferences by lazy {
+        try {
+            openEncrypted()
+        } catch (first: Exception) {
+            // A corrupt file or a key that no longer opens it: start it again.
+            // The session in it is lost either way; signing in once fixes it.
+            android.util.Log.w("PrefsSessionManager", "Resetting encrypted session storage", first)
+            appContext.deleteSharedPreferences("disband_sessions_enc")
+            openEncrypted()
+        }
+    }
+
+    private fun openEncrypted(): SharedPreferences {
         val masterKey = MasterKey.Builder(appContext, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-        EncryptedSharedPreferences.create(
+        return EncryptedSharedPreferences.create(
             appContext,
             "disband_sessions_enc",
             masterKey,
@@ -85,18 +100,22 @@ class PrefsSessionManager(context: Context) : SessionManager {
         )
     }
 
+    private fun legacyStore(): SharedPreferences =
+        appContext.getSharedPreferences("disband_sessions", Context.MODE_PRIVATE)
+
     private fun store(): SharedPreferences {
         return try {
             val store = encrypted
             // One-time migration from the legacy plaintext file.
-            val legacy = appContext.getSharedPreferences("disband_sessions", Context.MODE_PRIVATE)
+            val legacy = legacyStore()
             legacy.getString(key, null)?.let { raw ->
                 if (!store.contains(key)) store.edit().putString(key, raw).apply()
                 legacy.edit().remove(key).apply()
             }
             store
-        } catch (_: Exception) {
-            appContext.getSharedPreferences("disband_sessions", Context.MODE_PRIVATE)
+        } catch (e: Exception) {
+            android.util.Log.e("PrefsSessionManager", "Encrypted session storage unavailable; using app-private storage", e)
+            legacyStore()
         }
     }
 
@@ -111,7 +130,8 @@ class PrefsSessionManager(context: Context) : SessionManager {
     }
 
     override suspend fun deleteSession() {
-        store().edit().remove(key).apply()
+        runCatching { encrypted.edit().remove(key).apply() }
+        runCatching { legacyStore().edit().remove(key).apply() }
     }
 }
 

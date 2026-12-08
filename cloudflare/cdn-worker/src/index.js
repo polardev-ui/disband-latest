@@ -155,7 +155,13 @@ export default {
 
     if ((request.method === "GET" || request.method === "HEAD")
         && pathname.startsWith("/v1/images/")) {
-      return serve(request, env, decodeURIComponent(pathname.slice("/v1/images/".length)), ctx);
+      let key;
+      try {
+        key = decodeURIComponent(pathname.slice("/v1/images/".length));
+      } catch {
+        return json({ error: "Bad key" }, 400, env);
+      }
+      return serve(request, env, key, ctx);
     }
 
     // Migration endpoint: pulls an object from the old host straight into R2
@@ -163,6 +169,10 @@ export default {
     // that only the migration script knows.
     if (request.method === "POST" && pathname === "/v1/admin/ingest") {
       return ingest(request, env);
+    }
+
+    if (request.method === "POST" && pathname === "/v1/admin/delete") {
+      return adminDelete(request, env);
     }
 
     if (request.method === "POST" && pathname === "/v1/admin/quarantine") {
@@ -333,12 +343,17 @@ async function upload(request, env) {
  * single upload gets: the plan upload-size limit, the type sniff, the
  * banned-hash list, and asset registration for scanning.
  *
+ * The parts are put together under staging/, which serve() never answers,
+ * and the file only moves to its public key once every check has passed.
+ *
  * R2 discards unfinished uploads after a week on its own.
  */
 function ownsKey(auth, key) {
-  return typeof key === "string"
-    && key.startsWith(`${auth.userId}/`)
-    && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[a-z0-9]+$/i.test(key);
+  if (typeof key !== "string") return false;
+  // Uploads started before staging/ existed still finish.
+  const bare = key.startsWith("staging/") ? key.slice("staging/".length) : key;
+  return bare.startsWith(`${auth.userId}/`)
+    && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[a-z0-9]+$/i.test(bare);
 }
 
 async function createMultipart(request, env) {
@@ -355,7 +370,7 @@ async function createMultipart(request, env) {
 
   const type = String(body.type || "application/octet-stream").toLowerCase().slice(0, 100);
   const name = String(body.name ?? "").slice(0, 200);
-  const key = `${auth.userId}/${crypto.randomUUID()}.${extensionOf(name, type)}`;
+  const key = `staging/${auth.userId}/${crypto.randomUUID()}.${extensionOf(name, type)}`;
   const upload = await env.MEDIA.createMultipartUpload(key, {
     httpMetadata: {
       contentType: storageTypeFor(type),
@@ -425,38 +440,49 @@ async function completeMultipart(request, env) {
   }
 
   // The type was only declared at the start; trust the bytes, as `upload`
-  // does. A mismatch is kept as a plain download under a fresh key.
-  let finalKey = key;
+  // does. A mismatch is kept as a plain download.
   const head = await env.MEDIA.get(key, { range: { offset: 0, length: 16 } });
   const declaredType = stored.customMetadata?.declaredType ?? "application/octet-stream";
   const sniffed = head ? sniffBytes(new Uint8Array(await new Response(head.body).arrayBuffer())) : null;
   let contentType = stored.httpMetadata?.contentType ?? "application/octet-stream";
-  if (sniffed !== declaredType && contentType !== "application/octet-stream") {
-    finalKey = `${auth.userId}/${crypto.randomUUID()}.${extensionOf(stored.customMetadata?.originalName ?? "", "application/octet-stream")}`;
+  const mismatch = sniffed !== declaredType && contentType !== "application/octet-stream";
+  if (mismatch) contentType = "application/octet-stream";
+
+  // Hash the staged copy before anything is public.
+  let sha256;
+  try {
+    const object = await env.MEDIA.get(key);
+    const digest = new crypto.DigestStream("SHA-256");
+    await object.body.pipeTo(digest);
+    sha256 = hex(await digest.digest);
+  } catch (error) {
+    await env.MEDIA.delete(key).catch(() => undefined);
+    throw error;
+  }
+  if (await isHashBanned(env, sha256)) {
+    await env.MEDIA.delete(key);
+    await recordBlockedUpload(env, sha256, auth.userId);
+    return json({ error: "That file can't be uploaded. If you believe this is a mistake, contact support." }, 451, env);
+  }
+
+  // Publish under a fresh public key, then drop the staged copy.
+  const ext = mismatch
+    ? extensionOf(stored.customMetadata?.originalName ?? "", "application/octet-stream")
+    : key.slice(key.lastIndexOf(".") + 1);
+  const finalKey = `${auth.userId}/${crypto.randomUUID()}.${ext}`;
+  try {
     const source = await env.MEDIA.get(key);
     await env.MEDIA.put(finalKey, source.body, {
-      httpMetadata: { contentType: "application/octet-stream", cacheControl: "public, max-age=31536000, immutable" },
+      httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" },
       customMetadata: stored.customMetadata,
     });
     await env.MEDIA.delete(key);
-    contentType = "application/octet-stream";
-  }
-
-  try {
-    const object = await env.MEDIA.get(finalKey);
-    const digest = new crypto.DigestStream("SHA-256");
-    await object.body.pipeTo(digest);
-    const sha256 = hex(await digest.digest);
-    if (await isHashBanned(env, sha256)) {
-      await env.MEDIA.delete(finalKey);
-      await recordBlockedUpload(env, sha256, auth.userId);
-      return json({ error: "That file can't be uploaded. If you believe this is a mistake, contact support." }, 451, env);
-    }
     const url = `${env.PUBLIC_BASE}/v1/images/${finalKey}`;
     await registerAsset(env, { url, key: finalKey, sha256, bytes: size, contentType, userId: auth.userId });
     return json({ url, key: finalKey }, 200, env);
   } catch (error) {
     await env.MEDIA.delete(finalKey).catch(() => undefined);
+    await env.MEDIA.delete(key).catch(() => undefined);
     throw error;
   }
 }
@@ -547,7 +573,8 @@ async function importFromUrl(request, env) {
   const uploadLimit = await env.UPLOAD_RATE_LIMITER.limit({ key: auth.userId });
   if (!uploadLimit.success) return json({ error: "Too many uploads. Try again shortly." }, 429, env);
 
-  const limit = maxUploadBytes(env);
+  // The plan's own limit, as for uploads, never more than the global cap.
+  const limit = Math.min(maxUploadBytes(env), (await planLimitsFor(env, auth.token)).uploadBytes);
   const limitMb = Math.round(limit / (1024 * 1024));
 
   let sourceUrl;
@@ -713,6 +740,21 @@ async function registerAsset(env, { url, key, sha256, bytes, contentType, userId
 }
 
 /** Preserve a blocked object outside public media routes for later review. */
+// Secret DMs: the server's sweep deletes attachments of expired messages.
+// Admin-secret only; takes up to 100 media keys per call.
+async function adminDelete(request, env) {
+  const secret = request.headers.get("x-admin-secret");
+  if (!env.ADMIN_SECRET || !secret || !constantTimeEqual(secret, env.ADMIN_SECRET)) {
+    return json({ error: "Unauthorized" }, 401, env);
+  }
+  const body = await request.json().catch(() => ({}));
+  const mediaKey = /^[0-9a-f-]{36}(?:\/[0-9a-f-]{36})?\.[a-z0-9]+$/i;
+  const keys = Array.isArray(body.keys) ? body.keys.filter((k) => typeof k === "string" && mediaKey.test(k)) : [];
+  if (keys.length === 0 || keys.length > 100) return json({ error: "Give 1 to 100 valid keys" }, 400, env);
+  await env.MEDIA.delete(keys);
+  return json({ deleted: keys.length }, 200, env);
+}
+
 async function quarantine(request, env) {
   const secret = request.headers.get("x-admin-secret");
   if (!env.ADMIN_SECRET || !secret || !constantTimeEqual(secret, env.ADMIN_SECRET)) {

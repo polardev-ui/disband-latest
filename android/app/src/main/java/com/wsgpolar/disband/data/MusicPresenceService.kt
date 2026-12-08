@@ -165,8 +165,9 @@ class MusicPresenceService(
 
     // MARK: Connecting
 
-    /** The redirect the sign-in started with; the code exchange must repeat it. */
+    /** The redirect and CSRF state nonce for the active sign-in flow. */
     private var pendingRedirect: String? = null
+    private var pendingState: String? = null
 
     /**
      * Open Spotify's sign-in in the browser. The web callback page hands the
@@ -186,18 +187,24 @@ class MusicPresenceService(
         val clientId = config?.clientId
         val redirect = config?.redirectUri
         if (clientId == null || redirect == null) return "Couldn't reach Disband. Check your connection and try again."
+        val state = "app:${java.util.UUID.randomUUID()}"
         pendingRedirect = redirect
+        pendingState = state
         val url = Uri.parse("https://accounts.spotify.com/authorize").buildUpon()
             .appendQueryParameter("client_id", clientId)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", redirect)
             .appendQueryParameter("scope", "user-read-currently-playing user-read-playback-state")
-            .appendQueryParameter("state", "app:${java.util.UUID.randomUUID()}")
+            .appendQueryParameter("state", state)
             .build()
         return runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
-        }.getOrElse { "No browser to open Spotify's sign-in in." }
+        }.getOrElse {
+            pendingRedirect = null
+            pendingState = null
+            "No browser to open Spotify's sign-in in."
+        }
     }
 
     private val _connectError = MutableStateFlow<String?>(null)
@@ -208,11 +215,22 @@ class MusicPresenceService(
 
     /** The browser came back on `disband://spotify-callback`. */
     fun finishConnect(uri: Uri) {
+        val expectedState = pendingState
+        val redirect = pendingRedirect
+        if (expectedState == null || redirect == null) return // no active connect flow
+        // Consume immediately so the nonce cannot be replayed.
+        pendingState = null
+        pendingRedirect = null
+
         val code = uri.getQueryParameter("code")
         if (code.isNullOrBlank()) return // cancelled
+        val returnedState = uri.getQueryParameter("state")
+        if (returnedState != expectedState) {
+            _connectError.value = "Spotify sign-in could not be verified. Try again."
+            return
+        }
         scope.launch {
             val token = token()
-            val redirect = pendingRedirect ?: "${AppConfig.WEB_APP_URL}/connect/spotify/callback"
             val ok = token != null && runCatching {
                 ApiHttp.client.post("${AppConfig.WEB_APP_URL}/api/music/spotify/token") {
                     header("Authorization", "Bearer $token")
@@ -221,7 +239,6 @@ class MusicPresenceService(
                 }.status.isSuccess()
             }.getOrDefault(false)
             if (ok) {
-                pendingRedirect = null
                 _connected.value = true
                 _connectError.value = null
                 refreshNow()

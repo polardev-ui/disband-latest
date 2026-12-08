@@ -67,8 +67,13 @@ struct BotButtonsView: View {
     private func buttonView(_ b: MessageButton) -> some View {
         let busy = pressing != nil && pressing == b.customId
         return Button {
-            if b.style == "link", let s = b.url, let url = URL(string: s) {
-                openURL(url)
+            if b.style == "link", let s = b.url {
+                if let url = URL(string: s.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   let scheme = url.scheme?.lowercased(),
+                   (scheme == "https" || scheme == "http"),
+                   let host = url.host, !host.isEmpty {
+                    openURL(url)
+                }
                 return
             }
             guard let id = b.customId, pressing == nil else { return }

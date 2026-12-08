@@ -3,9 +3,12 @@ package com.wsgpolar.disband.core
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.net.Uri
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,12 +112,39 @@ fun TurnstileDialog(action: String, onDone: (String?) -> Unit) {
                                 setBackgroundColor(Color.TRANSPARENT)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                @Suppress("DEPRECATION")
+                                run {
+                                    settings.allowFileAccessFromFileURLs = false
+                                    settings.allowUniversalAccessFromFileURLs = false
+                                }
+                                val disbandHost = runCatching { Uri.parse(AppConfig.WEB_APP_URL).host?.lowercase() }.getOrNull()
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                        val uri = request?.url ?: return true
+                                        val scheme = uri.scheme?.lowercase()
+                                        val host = uri.host?.lowercase()
+                                        val allowed = scheme == "https" && (
+                                            host == "challenges.cloudflare.com" ||
+                                                host == "www.disband.dev" ||
+                                                host == "disband.dev" ||
+                                                (disbandHost != null && host == disbandHost)
+                                        )
+                                        return !allowed
+                                    }
+                                }
                                 addJavascriptInterface(object {
                                     @JavascriptInterface
                                     fun token(value: String) { post { onDone(value) } }
                                     @JavascriptInterface
                                     fun error(@Suppress("UNUSED_PARAMETER") code: String) { post { failed = true } }
                                 }, "DisbandTurnstile")
+                                val safeAction = JSONObject.quote(action)
+                                    .replace("<", "\\u003c")
+                                    .replace(">", "\\u003e")
+                                    .replace("\u2028", "\\u2028")
+                                    .replace("\u2029", "\\u2029")
                                 val html = """
                                     <!doctype html><html><head>
                                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
@@ -123,7 +153,7 @@ fun TurnstileDialog(action: String, onDone: (String?) -> Unit) {
                                     <script>
                                       function go() {
                                         turnstile.render('#t', {
-                                          sitekey: '$TURNSTILE_SITE_KEY', theme: 'dark', action: '$action',
+                                          sitekey: '$TURNSTILE_SITE_KEY', theme: 'dark', action: $safeAction,
                                           callback: function (t) { DisbandTurnstile.token(t); },
                                           'error-callback': function (c) { DisbandTurnstile.error(String(c || '')); }
                                         });

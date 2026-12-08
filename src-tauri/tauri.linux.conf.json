@@ -13,7 +13,6 @@
         "resizable": true,
         "fullscreen": false,
         "center": true,
-        "devtools": true,
         "zoomHotkeysEnabled": false,
         "dragDropEnabled": false,
         "backgroundColor": "#0b0c0e",

@@ -26,6 +26,131 @@ async function findRole(ctx: Ctx, ref: string) {
   return findRoleRef(ctx, ref);
 }
 
+interface RoleRow {
+  id: string;
+  name: string;
+  position: number;
+  is_default: boolean;
+  permissions: Record<string, boolean> | null;
+}
+
+interface MemberRank {
+  isOwner: boolean;
+  topPosition: number;
+  hasAdministrator: boolean;
+  permissions: Set<string>;
+}
+
+async function getMemberRank(ctx: Ctx, userId: string): Promise<MemberRank> {
+  const [{ data: srv }, { data: mem }, { data: assigned }, { data: allRoles }] = await Promise.all([
+    ctx.service.from("servers").select("owner_id").eq("id", ctx.serverId).maybeSingle(),
+    ctx.service.from("server_members").select("role, role_id").eq("server_id", ctx.serverId).eq("user_id", userId).maybeSingle(),
+    ctx.service.from("member_roles").select("role_id").eq("server_id", ctx.serverId).eq("user_id", userId),
+    ctx.service.from("server_roles").select("id, name, position, is_default, permissions").eq("server_id", ctx.serverId),
+  ]);
+
+  const ownerId = (srv as { owner_id?: string } | null)?.owner_id;
+  if (ownerId && ownerId === userId) {
+    return {
+      isOwner: true,
+      topPosition: Number.MAX_SAFE_INTEGER,
+      hasAdministrator: true,
+      permissions: new Set(["administrator"]),
+    };
+  }
+
+  // Old-style space admins (server_members.role = 'owner' | 'admin') keep the
+  // full reach the database gives them: above every role, below the owner.
+  const legacyRole = (mem as { role?: string | null } | null)?.role;
+  if (legacyRole === "owner" || legacyRole === "admin") {
+    return {
+      isOwner: false,
+      topPosition: Number.MAX_SAFE_INTEGER - 1,
+      hasAdministrator: true,
+      permissions: new Set(["administrator"]),
+    };
+  }
+
+  const roleIds = new Set<string>();
+  const legacyRoleId = (mem as { role_id?: string | null } | null)?.role_id;
+  if (legacyRoleId) roleIds.add(legacyRoleId);
+  for (const row of (assigned ?? []) as { role_id: string }[]) {
+    if (row.role_id) roleIds.add(row.role_id);
+  }
+
+  let topPosition = 0;
+  const permissions = new Set<string>();
+  for (const r of (allRoles ?? []) as RoleRow[]) {
+    const holdsRole = roleIds.has(r.id);
+    if (holdsRole && !r.is_default && typeof r.position === "number" && r.position > topPosition) {
+      topPosition = r.position;
+    }
+    if (holdsRole || r.is_default) {
+      for (const [k, v] of Object.entries(r.permissions ?? {})) {
+        if (v === true) permissions.add(k);
+      }
+    }
+  }
+
+  return {
+    isOwner: false,
+    topPosition,
+    hasAdministrator: permissions.has("administrator"),
+    permissions,
+  };
+}
+
+async function checkMemberHierarchy(ctx: Ctx, targetUserId: string): Promise<string | null> {
+  const [callerRank, targetRank] = await Promise.all([
+    getMemberRank(ctx, ctx.user.id),
+    getMemberRank(ctx, targetUserId),
+  ]);
+  if (targetRank.isOwner) return "You can't do that to the space owner.";
+  if (!callerRank.isOwner && targetRank.topPosition >= callerRank.topPosition) {
+    return "You can only do that to members whose highest role is below yours.";
+  }
+  return null;
+}
+
+async function checkRoleHierarchy(ctx: Ctx, targetUserId: string, roleId: string): Promise<string | null> {
+  const [{ data: roleData }, callerRank, targetRank] = await Promise.all([
+    ctx.service
+      .from("server_roles")
+      .select("id, name, position, is_default, permissions")
+      .eq("server_id", ctx.serverId)
+      .eq("id", roleId)
+      .maybeSingle(),
+    getMemberRank(ctx, ctx.user.id),
+    targetUserId === ctx.user.id ? Promise.resolve(null) : getMemberRank(ctx, targetUserId),
+  ]);
+
+  const role = roleData as RoleRow | null;
+  if (!role) return "No role with that name.";
+  if (role.is_default) return "You can't assign or remove the @everyone role.";
+
+  if (callerRank.isOwner) return null;
+
+  if (callerRank.topPosition <= role.position) {
+    return "You can only manage roles below your highest role.";
+  }
+  if (targetRank && (targetRank.isOwner || callerRank.topPosition <= targetRank.topPosition)) {
+    return "You can't change roles for someone whose highest role is equal to or above yours.";
+  }
+
+  const rolePerms = role.permissions ?? {};
+  if (rolePerms.administrator === true && !callerRank.hasAdministrator) {
+    return "Only the space owner or an Administrator can manage an Administrator role.";
+  }
+  if (!callerRank.hasAdministrator) {
+    for (const [perm, enabled] of Object.entries(rolePerms)) {
+      if (enabled === true && !callerRank.permissions.has(perm)) {
+        return `You can't manage a role with a permission you don't have (${perm.replace(/_/g, " ")}).`;
+      }
+    }
+  }
+  return null;
+}
+
 function target(ctx: Ctx) {
   return ctx.member(ctx.opt.user);
 }
@@ -42,6 +167,8 @@ export const moderationCommands: Command[] = [
       const p = await target(ctx);
       if (!p) return fail("I can't find that member here.");
       if (p.id === ctx.user.id) return fail("You can't kick yourself.");
+      const hierarchyErr = await checkMemberHierarchy(ctx, p.id);
+      if (hierarchyErr) return fail(hierarchyErr);
       const err = await botCall(ctx, "bot_kick_member", { p_server_id: ctx.serverId, p_user_id: p.id });
       if (err) return fail(err);
       await modlog(ctx, "👢 Kicked", mention(p), str(ctx.opt.reason));
@@ -59,6 +186,8 @@ export const moderationCommands: Command[] = [
       const p = await target(ctx);
       if (!p) return fail("I can't find that member here.");
       if (p.id === ctx.user.id) return fail("You can't ban yourself.");
+      const hierarchyErr = await checkMemberHierarchy(ctx, p.id);
+      if (hierarchyErr) return fail(hierarchyErr);
       const err = await botCall(ctx, "bot_ban_member", { p_server_id: ctx.serverId, p_user_id: p.id, p_reason: str(ctx.opt.reason) || null });
       if (err) return fail(err);
       await modlog(ctx, "🔨 Banned", mention(p), str(ctx.opt.reason));
@@ -76,6 +205,9 @@ export const moderationCommands: Command[] = [
     run: async (ctx) => {
       const p = await target(ctx);
       if (!p) return fail("I can't find that member here.");
+      if (p.id === ctx.user.id) return fail("You can't time yourself out.");
+      const hierarchyErr = await checkMemberHierarchy(ctx, p.id);
+      if (hierarchyErr) return fail(hierarchyErr);
       const minutes = parseDuration(ctx.opt.duration);
       if (!minutes || minutes > 40320) return fail("Give a time up to 28 days, like `10m`, `2h` or `3d`.");
       const err = await botCall(ctx, "bot_timeout_member", { p_server_id: ctx.serverId, p_user_id: p.id, p_minutes: minutes, p_reason: str(ctx.opt.reason) || null });
@@ -246,6 +378,8 @@ export const moderationCommands: Command[] = [
       const r = await findRole(ctx, str(ctx.opt.role));
       if (!p) return fail("I can't find that member here.");
       if (!r) return fail("No role with that name.");
+      const hierarchyErr = await checkRoleHierarchy(ctx, p.id, r.id);
+      if (hierarchyErr) return fail(hierarchyErr);
       const err = await botCall(ctx, "bot_add_member_role", { p_server_id: ctx.serverId, p_user_id: p.id, p_role_id: r.id });
       return err ? fail(err) : ok(`Gave **${nameOf(p)}** the **${r.name}** role.`);
     },
@@ -263,6 +397,8 @@ export const moderationCommands: Command[] = [
       const r = await findRole(ctx, str(ctx.opt.role));
       if (!p) return fail("I can't find that member here.");
       if (!r) return fail("No role with that name.");
+      const hierarchyErr = await checkRoleHierarchy(ctx, p.id, r.id);
+      if (hierarchyErr) return fail(hierarchyErr);
       const err = await botCall(ctx, "bot_remove_member_role", { p_server_id: ctx.serverId, p_user_id: p.id, p_role_id: r.id });
       return err ? fail(err) : ok(`Took **${r.name}** from **${nameOf(p)}**.`);
     },

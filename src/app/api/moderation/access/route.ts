@@ -6,7 +6,7 @@ import { getUserFromRequest } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await getUserFromRequest(request);
+    const user = await getUserFromRequest(request, { allowAal1: true });
     if (!user) {
       return NextResponse.json({ banned: false });
     }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/request-ip";
 
 type Params = { params: Promise<{ id: string }> };
 /** `assets`: Rich Presence image keys → CDN URLs, so "large_image": "map_dust2" can be shown. */
@@ -9,16 +11,32 @@ type AppInfo = { name: string; icon_url: string | null; assets?: Record<string, 
 // asking Discord again for every Rich Presence update.
 const cache = new Map<string, { info: AppInfo | null; at: number }>();
 const TTL_MS = 6 * 3600_000;
+const CACHE_MAX = 2000;
+
+function remember(id: string, info: AppInfo | null) {
+  cache.delete(id);
+  cache.set(id, { info, at: Date.now() });
+  // Oldest first in a Map: drop from the front once full.
+  while (cache.size > CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
 
 /**
  * The name and icon behind a Rich Presence application id. Games that speak
  * Discord's protocol send only a numeric id; Discord publishes the name for
  * it. A Disband Link id resolves to the Link.
  */
-export async function GET(_req: Request, { params }: Params) {
+export async function GET(req: Request, { params }: Params) {
   const { id } = await params;
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < TTL_MS) return reply(hit.info);
+
+  // Only lookups we haven't cached count, so a running game never hits this.
+  const limit = rateLimit(`rpc-app:${getClientIp(req) || "unknown"}`, 30, 60_000);
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
 
   let info: AppInfo | null = null;
   if (/^[0-9a-f-]{36}$/i.test(id)) {
@@ -47,7 +65,7 @@ export async function GET(_req: Request, { params }: Params) {
   } else {
     return NextResponse.json({ error: "Bad application id" }, { status: 400 });
   }
-  cache.set(id, { info, at: Date.now() });
+  remember(id, info);
   return reply(info);
 }
 

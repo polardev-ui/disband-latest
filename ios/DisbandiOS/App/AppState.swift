@@ -103,7 +103,10 @@ final class AppState {
             let levels = try await client.auth.mfa.getAuthenticatorAssuranceLevel()
             return levels.currentLevel == "aal1" && levels.nextLevel == "aal2"
         } catch {
-            return false
+            // Reading the level can fail offline (it may refresh the session).
+            // Fall back to the cached account: anyone with a verified second
+            // factor gets the challenge, anyone without one is never stuck on it.
+            return (client.auth.currentUser?.factors ?? []).contains { $0.status == .verified }
         }
     }
 

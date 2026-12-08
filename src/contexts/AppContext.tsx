@@ -5039,7 +5039,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { window.localStorage.removeItem(BOOT_SNAPSHOT_PREFIX + userId); } catch { /* ignore */ }
       await getSupabaseClient().from("profiles").update({ status: "offline", listening: null, activity: null }).eq("id", userId);
     }
+    // The server only revokes the session for a live access token, and the
+    // client doesn't refresh on its own: renew a stale one first so signing
+    // out really ends the session.
+    try {
+      const { data: current } = await getSupabaseClient().auth.getSession();
+      const expiresAt = (current.session?.expires_at ?? 0) * 1000;
+      if (current.session && expiresAt < Date.now() + 30_000) {
+        await getSupabaseClient().auth.refreshSession();
+      }
+    } catch { /* signing out locally still happens below */ }
     await getSupabaseClient().auth.signOut({ scope: "local" });
+    // Nothing that could sign this account back in stays in the browser.
+    if (userId) {
+      clearSavedRefreshToken(userId);
+      clearSavedSessionTokens(userId);
+      dropSavedSession(userId);
+    }
     resetSupabaseClient();
     setProfile(null);
     setViewMode("home");

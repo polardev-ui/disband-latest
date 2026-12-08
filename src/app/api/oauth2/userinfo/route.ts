@@ -9,6 +9,9 @@ export function OPTIONS() {
 export async function GET(req: Request) {
   const caller = await oauthCaller(req);
   if (!caller) return oauthError("invalid_token", "Missing, expired or revoked access token.", 401);
+  if (!caller.scopes.includes("identify") && !caller.scopes.includes("email")) {
+    return oauthError("insufficient_scope", "This token wasn't granted the identify scope.", 403);
+  }
   const supabase = getServiceSupabase();
   if (!supabase) return oauthError("temporarily_unavailable", "Try again shortly.", 503);
   const { data: profile } = await supabase

@@ -10,7 +10,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
 
 jobs:
@@ -25,9 +25,12 @@ jobs:
         run: pip install build twine
       - name: Bump version if provided
         if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([a-z0-9.]+)?$ ]] || { echo "Invalid version"; exit 1; }
           cd packages/disband-bot-python
-          sed -i "s/^version = .*/version = \\"${{ inputs.version }}\\"/" pyproject.toml
+          sed -i "s/^version = .*/version = \"$VERSION\"/" pyproject.toml
       - name: Build
         run: cd packages/disband-bot-python && python -m build
       - name: Publish to PyPI

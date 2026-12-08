@@ -3,7 +3,12 @@ import { Message } from "./message.js";
 import { AuthError } from "./errors.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const pathSegment = (value) => encodeURIComponent(String(value));
+const pathSegment = (value) => {
+  const text = String(value);
+  // "." and ".." survive encoding and would move the request to another route.
+  if (text === "" || text === "." || text === "..") throw new TypeError(`Invalid id: ${JSON.stringify(text)}`);
+  return encodeURIComponent(text);
+};
 const messagePath = (channelId, messageId) =>
   `/api/v1/channels/${pathSegment(channelId)}/messages/${pathSegment(messageId)}`;
 const query = (params) => {

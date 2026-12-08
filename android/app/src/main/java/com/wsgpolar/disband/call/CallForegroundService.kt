@@ -156,6 +156,7 @@ class CallForegroundService : Service() {
                 3001,
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_INTERNAL_TOKEN, MainActivity.INTERNAL_INTENT_TOKEN)
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -184,6 +185,7 @@ class CallForegroundService : Service() {
                     Intent(context, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                         putExtra(EXTRA_CALL_ACTION, CALL_ACTION_ANSWER)
+                        putExtra(MainActivity.EXTRA_INTERNAL_TOKEN, MainActivity.INTERNAL_INTENT_TOKEN)
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )

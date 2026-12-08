@@ -279,11 +279,16 @@ class AppState(
     }
 
     private suspend fun mfaChallengeRequired(): Boolean = try {
-        val levels = client.auth.mfa.getAuthenticatorAssuranceLevel("")
+        val levels = client.auth.mfa.getAuthenticatorAssuranceLevel()
         levels.current == AuthenticatorAssuranceLevel.AAL1 &&
             levels.next == AuthenticatorAssuranceLevel.AAL2
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (_: Exception) {
-        false
+        // The level is read from the local token, so this only fails without a
+        // usable session. Fall back to the cached account: anyone with a second
+        // factor gets the challenge, anyone without one is never stuck on it.
+        client.auth.currentSessionOrNull()?.user?.factors?.isNotEmpty() ?: false
     }
 
     private suspend fun completeSignedIn() {

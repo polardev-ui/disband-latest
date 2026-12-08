@@ -88,9 +88,7 @@ export async function POST(request: Request) {
   // a phone), which is the gap VPN sign-up waves were using.
   {
     const token = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
-    // The Support page's one-time-code sign-in has no widget; it keeps its
-    // own rate limits.
-    if (!token && process.env.TURNSTILE_SECRET_KEY && !forSupport) {
+    if (!token && process.env.TURNSTILE_SECRET_KEY) {
       return NextResponse.json(
         { allowed: false, code: "TURNSTILE_REQUIRED", challengeRequired: true, error: "Please complete the verification to continue." },
         { status: 403 },
@@ -332,11 +330,18 @@ async function releaseUnfinishedSignup(
     const { data: profile } = await service
       .from("profiles").select("username").eq("id", userId).maybeSingle();
     const held = ((profile as { username?: string | null } | null)?.username ?? "").toLowerCase();
-    const ageMs = Date.now() - new Date(user.created_at).getTime();
+    const createdAtMs = new Date(user.created_at).getTime();
+    if (!Number.isFinite(createdAtMs)) return "kept";
+    const ageMs = Date.now() - createdAtMs;
     const stillHoldsName = Boolean(held) && !held.startsWith("pending_");
 
-    if (ageMs < UNFINISHED_SIGNUP_GRACE_MS && stillHoldsName && (!username || held === username)) {
-      return "resend";
+    // Always honor the 10-minute grace window so another caller supplying a
+    // different username cannot delete someone else's unfinished sign-up.
+    if (ageMs < UNFINISHED_SIGNUP_GRACE_MS) {
+      if (stillHoldsName && (!username || held === username)) {
+        return "resend";
+      }
+      return "kept";
     }
 
     const { error: deleteError } = await service.auth.admin.deleteUser(userId);

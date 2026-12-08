@@ -14,6 +14,7 @@ export type BotScope =
   | "webhooks.manage"
   | "roles.manage"
   | "servers.read"
+  | "servers.manage"
   | "audit.read";
 
 export type MessageEventType = "messageCreate" | "messageUpdate" | "messageDelete";

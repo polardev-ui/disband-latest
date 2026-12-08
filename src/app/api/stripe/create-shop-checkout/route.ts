@@ -134,8 +134,17 @@ export async function POST(req: Request) {
         ...(recipientId ? { recipient_id: recipientId } : {}),
         ...play?.metadata,
       },
-      // A refund is reported to Google too, so the payment keeps the mark.
-      ...(play ? { payment_intent_data: { metadata: { kind: "shop", play_link: "1" } } } : {}),
+      // The payment carries who bought what, so a refund or dispute can take
+      // it back. Google Play purchases also keep the play_link mark.
+      payment_intent_data: {
+        metadata: {
+          kind: "shop",
+          user_id: user.id,
+          item_id: item.id,
+          ...(recipientId ? { recipient_id: recipientId } : {}),
+          ...(play ? { play_link: "1" } : {}),
+        } as Record<string, string>,
+      },
     } satisfies Stripe.Checkout.SessionCreateParams;
 
     if (fromApp) {

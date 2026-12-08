@@ -125,8 +125,9 @@ fun GroupChatScreen(
     LaunchedEffect(group.id) { val latest = { timeline.rows.map { it.id } }; reactions.watch(latest, uid) }
 
     fun openAttachment(url: String) {
+        val safe = safeWebUri(url) ?: return
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, safe))
         }
     }
 
@@ -388,8 +389,9 @@ fun ChannelChatScreen(app: AppState, channel: Channel, serverName: String, onBac
     LaunchedEffect(channel.id) { val latest = { timeline.rows.map { it.id } }; reactions.watch(latest, uid) }
 
     fun openAttachment(url: String) {
+        val safe = safeWebUri(url) ?: return
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, safe))
         }
     }
 

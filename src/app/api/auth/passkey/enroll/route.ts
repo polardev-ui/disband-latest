@@ -30,7 +30,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function POST(request: Request) {
   const token = getBearerToken(request);
   if (!token) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
-  const user = await getUserFromToken(token);
+  const user = await getUserFromToken(token, { allowAal1: true });
   if (!user) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
   const limit = rateLimit(`passkey-enroll:${user.id}:${getClientIp(request)}`, 10, 60_000);

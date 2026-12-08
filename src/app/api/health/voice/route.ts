@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/request-ip";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +15,23 @@ const CLOUDFLARE_TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys";
  * Cloudflare relay is reachable without putting a usable secret on the
  * status page. Only a boolean outcome and latency are returned.
  */
-export async function GET() {
+// The status page asks about once a minute; a short shared answer covers
+// everyone else without minting a credential per request.
+let lastAnswer: { body: Record<string, unknown>; status: number; at: number } | null = null;
+const ANSWER_TTL_MS = 30_000;
+
+export async function GET(req: Request) {
+  if (lastAnswer && Date.now() - lastAnswer.at < ANSWER_TTL_MS) {
+    return NextResponse.json(lastAnswer.body, { status: lastAnswer.status, headers: { "Cache-Control": "no-store" } });
+  }
+  const limit = rateLimit(`health-voice:${getClientIp(req) || "unknown"}`, 10, 60_000);
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
+  const res = await probe();
+  lastAnswer = { body: (await res.clone().json()) as Record<string, unknown>, status: res.status, at: Date.now() };
+  return res;
+}
+
+async function probe(): Promise<NextResponse> {
   const started = Date.now();
   const keyId = process.env.CLOUDFLARE_TURN_KEY_ID;
   const token = process.env.CLOUDFLARE_TURN_API_TOKEN;

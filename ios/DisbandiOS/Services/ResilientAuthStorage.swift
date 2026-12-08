@@ -1,40 +1,32 @@
 import Foundation
+import Security
 import Supabase
 
-/// Session storage that keeps working when the Keychain does not.
+/// Session storage backed by the iOS Keychain.
 ///
-/// supabase-swift stores the session in the Keychain, and every Keychain item
-/// is scoped by the app's `application-identifier` entitlement. A build without
-/// that entitlement — an unsigned local build, or an install signed in a way
-/// the device will not vend a keychain to — fails every read *and* write with
-/// OSStatus `-34018` (`errSecMissingEntitlement`).
-///
-/// The failure mode is nasty out of proportion to its cause. The sign-in
-/// request itself succeeds, so the UI advances; but the session is never
-/// persisted, so the very next request goes out unauthenticated. Every RLS
-/// policy is scoped to the `authenticated` role, so those requests return
-/// *empty results rather than errors*, and the app reports a session that
-/// expired seconds after it was issued while showing an account with no data
-/// in it.
-///
-/// Auth is too important to leave resting on an entitlement. This tries the
-/// Keychain first and falls back to a file in the app's own container, which is
-/// sandboxed to this app and excluded from backups. The fallback is chosen once,
-/// on the first failure, and used for every subsequent operation so a session is
-/// never split across two backends.
+/// Only when the Keychain refuses with OSStatus `-34018`
+/// (`errSecMissingEntitlement`) — a build that can't have a keychain at all,
+/// such as an unsigned local build — does this fall back to a backup-excluded,
+/// file-protected file in Application Support. Any other Keychain error (the
+/// device being locked, for one) is passed on, never answered with a
+/// downgrade. A session left in the file by an earlier launch is moved into
+/// the Keychain once the Keychain works, and `remove(key:)` always wipes the
+/// file.
 final class ResilientAuthStorage: AuthLocalStorage, @unchecked Sendable {
-    /// True once the Keychain has failed and the file fallback is in use.
-    /// Read by diagnostics; not used to make decisions about auth itself.
+    /// True once the Keychain has refused for want of an entitlement and the
+    /// file fallback is in use. Read by diagnostics; not used to make
+    /// decisions about auth itself.
     private(set) var usingFallback = false
 
     private let keychain = KeychainLocalStorage()
     private let lock = NSLock()
-    private let directory: URL
+    private let directory: URL?
 
     init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        directory = base.appendingPathComponent("DisbandAuth", isDirectory: true)
+        directory = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?
+            .appendingPathComponent("DisbandAuth", isDirectory: true)
     }
 
     func store(key: String, value: Data) throws {
@@ -44,9 +36,10 @@ final class ResilientAuthStorage: AuthLocalStorage, @unchecked Sendable {
         if !usingFallback {
             do {
                 try keychain.store(key: key, value: value)
+                wipeFallbackFile(for: key)
                 return
             } catch {
-                // Migrate to the fallback rather than losing the session.
+                guard Self.isMissingEntitlement(error) else { throw error }
                 fallBack(because: error, while: "storing")
             }
         }
@@ -61,13 +54,17 @@ final class ResilientAuthStorage: AuthLocalStorage, @unchecked Sendable {
             do {
                 if let data = try keychain.retrieve(key: key) { return data }
             } catch {
+                guard Self.isMissingEntitlement(error) else { throw error }
                 fallBack(because: error, while: "reading")
                 return try readFile(key: key)
             }
-            // The Keychain is working and simply has nothing under this key.
-            // Still check the fallback: an earlier launch may have written
-            // there before the entitlement was in place.
-            return try readFile(key: key)
+            // The Keychain works and has nothing: move over a session an
+            // earlier launch wrote to the file, so nobody is signed out.
+            guard let legacy = try readFile(key: key) else { return nil }
+            if (try? keychain.store(key: key, value: legacy)) != nil {
+                wipeFallbackFile(for: key)
+            }
+            return legacy
         }
         return try readFile(key: key)
     }
@@ -76,27 +73,56 @@ final class ResilientAuthStorage: AuthLocalStorage, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        if !usingFallback {
-            try? keychain.remove(key: key)
-        }
-        // Always clear the fallback too, so signing out cannot leave a stale
-        // session behind in the other backend.
-        try? FileManager.default.removeItem(at: fileURL(for: key))
+        try? keychain.remove(key: key)
+        // Always wipe any fallback file on delete/logout (including legacy files).
+        wipeFallbackFile(for: key)
     }
 
     // MARK: - File backend
+
+    private static func isMissingEntitlement(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.code == Int(errSecMissingEntitlement) { return true }
+        return String(describing: error).contains("-34018")
+    }
 
     private func fallBack(because error: Error, while action: String) {
         usingFallback = true
         print("""
         Auth storage: the Keychain rejected \(action) (\(error)). \
-        Falling back to the app container so the session still persists. \
+        Falling back to Application Support so the session still persists. \
         This usually means the build is missing its application-identifier \
         entitlement.
         """)
     }
 
-    private func fileURL(for key: String) -> URL {
+    private func writeFile(key: String, value: Data) throws {
+        guard let directory, let url = fileURL(for: key) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: directory.path) {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true,
+                                   attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        }
+        try value.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+
+        // A session token has no business in iCloud or an iTunes backup.
+        var mutableURL = url
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? mutableURL.setResourceValues(resourceValues)
+    }
+
+    private func readFile(key: String) throws -> Data? {
+        guard let url = fileURL(for: key), FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+        return try Data(contentsOf: url)
+    }
+
+    private func fileURL(for key: String) -> URL? {
+        guard let directory else { return nil }
         // Keys are library-controlled ("supabase.auth.token"), but a path
         // separator in one would escape the directory, so encode defensively.
         let safe = key.replacingOccurrences(of: "/", with: "_")
@@ -104,24 +130,17 @@ final class ResilientAuthStorage: AuthLocalStorage, @unchecked Sendable {
         return directory.appendingPathComponent(safe)
     }
 
-    private func writeFile(key: String, value: Data) throws {
+    private func wipeFallbackFile(for key: String) {
+        guard let url = fileURL(for: key) else { return }
         let fm = FileManager.default
-        if !fm.fileExists(atPath: directory.path) {
-            try fm.createDirectory(at: directory, withIntermediateDirectories: true,
-                                   attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        guard fm.fileExists(atPath: url.path) else { return }
+        if let attrs = try? fm.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? Int, size > 0,
+           let handle = try? FileHandle(forWritingTo: url) {
+            try? handle.write(contentsOf: Data(repeating: 0, count: size))
+            try? handle.synchronize()
+            try? handle.close()
         }
-        try value.write(to: fileURL(for: key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-
-        // A session token has no business in iCloud or an iTunes backup.
-        var url = fileURL(for: key)
-        var resourceValues = URLResourceValues()
-        resourceValues.isExcludedFromBackup = true
-        try? url.setResourceValues(resourceValues)
-    }
-
-    private func readFile(key: String) throws -> Data? {
-        let url = fileURL(for: key)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return try Data(contentsOf: url)
+        try? fm.removeItem(at: url)
     }
 }

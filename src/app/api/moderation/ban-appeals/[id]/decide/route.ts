@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
-import { getUserFromRequest, requireSupportStaff } from "@/lib/server-auth";
+import { getUserFromRequest, requirePlatformManager, requireSupportStaff } from "@/lib/server-auth";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -24,20 +24,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const approve = body.approve === true;
     const newStatus = approve ? "approved" : "denied";
 
-    // Fetch appeal to get user_id
-    const { data: appeal } = await service
-      .from("ban_appeals")
-      .select("user_id")
-      .eq("id", id)
-      .maybeSingle();
-    if (!appeal) return NextResponse.json({ error: "Appeal not found." }, { status: 404 });
-
-    // If approved, unban
-    if (approve) {
-      await service.from("platform_bans").delete().eq("user_id", appeal.user_id);
+    // Lifting a platform ban is a manager's call, the same as banning in the
+    // first place. Staff can still turn an appeal down.
+    if (approve && !(await requirePlatformManager(user.id))) {
+      return NextResponse.json({ error: "Only a platform manager can approve an appeal." }, { status: 403 });
     }
 
-    const { error } = await service
+    // Decided once: only a pending appeal changes, and only the request that
+    // flips it goes on to lift the ban.
+    const { data: decided, error } = await service
       .from("ban_appeals")
       .update({
         status: newStatus,
@@ -46,7 +41,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         reviewed_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id);
+      .eq("id", id)
+      .in("status", ["pending", "reviewing"])
+      .select("user_id");
+    if (!error && !decided?.length) {
+      return NextResponse.json({ error: "That appeal has already been decided." }, { status: 409 });
+    }
+
+    if (!error && approve) {
+      const appealUser = (decided as { user_id: string }[])[0].user_id;
+      await service.from("platform_bans").delete().eq("user_id", appealUser);
+    }
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, status: newStatus });

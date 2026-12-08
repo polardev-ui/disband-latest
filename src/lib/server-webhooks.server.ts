@@ -38,6 +38,22 @@ export async function authorize(
   return { ok: true, userId: user.id, service };
 }
 
+/**
+ * Channels this person can see, out of the ones given. Manage Webhooks is a
+ * space-wide permission, but a private channel's webhooks (and their tokens)
+ * are only for people who can see that channel.
+ */
+export async function visibleChannels(service: SupabaseClient, userId: string, channelIds: string[]): Promise<Set<string>> {
+  const unique = [...new Set(channelIds)];
+  const results = await Promise.all(
+    unique.map(async (id) => {
+      const { data } = await service.rpc("channel_permission_for", { p_actor: userId, p_channel_id: id, p_permission: "view" });
+      return data === true ? id : null;
+    }),
+  );
+  return new Set(results.filter((id): id is string => !!id));
+}
+
 export interface WebhookRow {
   id: string;
   server_id: string;

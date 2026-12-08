@@ -240,11 +240,21 @@ private fun AppTag(palette: Palette) {
  * Android dropped them entirely, so a GitHub push showed only its one-line
  * summary and never the commits.
  */
+/** Only allow external http/https web URLs with a non-blank host before opening. */
+internal fun safeWebUri(raw: String?): android.net.Uri? {
+    if (raw.isNullOrBlank()) return null
+    val uri = runCatching { android.net.Uri.parse(raw.trim()) }.getOrNull() ?: return null
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "https" && scheme != "http") return null
+    if (uri.host.isNullOrBlank()) return null
+    return uri
+}
+
 @Composable
 private fun EmbedCard(embed: com.wsgpolar.disband.data.Embed, palette: Palette) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val open: (String?) -> Unit = { url ->
-        if (url != null && url.startsWith("https://")) runCatching { uriHandler.openUri(url) }
+        safeWebUri(url)?.let { safe -> runCatching { uriHandler.openUri(safe.toString()) } }
     }
     val bar = embed.color?.let { androidx.compose.ui.graphics.Color(0xFF000000 or (it and 0xFFFFFF)) } ?: palette.textMuted
 
@@ -791,7 +801,7 @@ private fun BotButtons(
                             .background(if (b.disabled) color.copy(alpha = 0.5f) else color)
                             .clickable(enabled = !b.disabled && pressing == null, role = Role.Button) {
                                 if (b.style == "link" && b.url != null) {
-                                    runCatching { uri.openUri(b.url) }
+                                    safeWebUri(b.url)?.let { safe -> runCatching { uri.openUri(safe.toString()) } }
                                     return@clickable
                                 }
                                 val id = b.customId ?: return@clickable

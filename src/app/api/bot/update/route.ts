@@ -3,6 +3,7 @@ import { getServiceSupabase } from "@/lib/supabase/server";
 import { getUserFromRequest } from "@/lib/server-auth";
 import { isBotScope } from "@/lib/bot-auth";
 import { checkBotRateLimit, botRateLimited } from "@/lib/bot-gateway-guard";
+import { isTrustedUploadUrl } from "@/lib/media/uploadMedia";
 
 export async function POST(request: NextRequest) {
   try {
@@ -43,6 +44,17 @@ export async function POST(request: NextRequest) {
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found or not owned by you." }, { status: 404 });
+    }
+
+    // Pictures must be our own uploads, like people's (an outside link would
+    // load from someone else's server and see each viewer's address).
+    for (const key of ["avatarUrl", "bannerUrl"] as const) {
+      const v = body[key];
+      if (v === undefined) continue;
+      if (v === null || v === "") { body[key] = null; continue; }
+      if (!isTrustedUploadUrl(v)) {
+        return NextResponse.json({ error: "Upload the picture to Disband first." }, { status: 400 });
+      }
     }
 
     const updates: Record<string, unknown> = {};

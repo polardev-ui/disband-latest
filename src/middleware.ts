@@ -14,14 +14,15 @@ const csp = [
   "font-src 'self' data:",
   "connect-src 'self' https: wss:",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https:",
+  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com",
 ].join("; ");
 
-// The ad page loads AppLixir's player, which pulls ad scripts from whichever
-// network fills the slot, so its scripts and styles can come from any https origin.
+// The ad page loads AppLixir's player, which pulls ad scripts, styles, and frames from
+// whichever network fills the slot, so those directives allow https origins on /rewards/ad only.
 const adCsp = csp
   .replace("script-src 'self'", "script-src 'self' https:")
-  .replace("style-src 'self'", "style-src 'self' https:");
+  .replace("style-src 'self'", "style-src 'self' https:")
+  .replace("frame-src 'self'", "frame-src 'self' https:");
 
 const ALLOWED_ORIGINS = new Set([
   "tauri://localhost",
@@ -29,8 +30,9 @@ const ALLOWED_ORIGINS = new Set([
   "http://tauri.localhost",
   "https://www.disband.dev",
   "https://disband.dev",
-  "http://localhost:3000",
-  "http://localhost:1420",
+  ...(process.env.NODE_ENV !== "production"
+    ? ["http://localhost:3000", "http://localhost:1420"]
+    : []),
 ]);
 
 const CORS_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
@@ -68,7 +70,7 @@ export function middleware(_request: NextRequest) {
       }
       const url = new URL("/app", _request.url);
       url.search = _request.nextUrl.search;
-      return NextResponse.rewrite(url);
+      return withPageHeaders(_request, NextResponse.rewrite(url));
     }
   }
 

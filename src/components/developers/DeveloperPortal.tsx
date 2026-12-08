@@ -89,7 +89,7 @@ const GROUPS: { label: string; scopes: BotScope[] }[] = [
   { label: "Messages", scopes: ["messages.read", "messages.write", "messages.delete", "messages.react"] },
   { label: "Members", scopes: ["members.read", "members.kick", "members.ban", "members.timeout"] },
   { label: "Channels", scopes: ["channels.read", "channels.manage", "webhooks.manage"] },
-  { label: "Roles and the space", scopes: ["roles.manage", "servers.read", "audit.read"] },
+  { label: "Roles and the space", scopes: ["roles.manage", "servers.read", "servers.manage", "audit.read"] },
 ];
 
 const INPUT =

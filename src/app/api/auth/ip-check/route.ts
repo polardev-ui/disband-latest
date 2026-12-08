@@ -5,6 +5,8 @@ import { getClientIp, hashIp, hashValue } from "@/lib/request-ip";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { persistentRateLimitCheck } from "@/lib/auth-guard";
 import { isLoginAllowlisted } from "@/lib/login-allowlist";
+import { verifyTurnstileToken } from "@/lib/turnstile";
+import { activeRestriction, restrictedResponse } from "@/lib/network-restriction.server";
 import { sendResendEmail } from "@/lib/resend";
 import { PUBLIC_ENV } from "@/lib/public-env";
 
@@ -27,15 +29,16 @@ import { PUBLIC_ENV } from "@/lib/public-env";
 
 const CHALLENGE_MINUTES = 30;
 const EMAILS_PER_15_MIN = 3;
+const LOGIN_GATE_WINDOW_MS = 60_000;
 
 export async function POST(request: Request) {
   const ip = getClientIp(request);
-  const burst = rateLimit(`ip-check:${ip || "unknown"}`, 10, 60_000);
+  const burst = rateLimit(`ip-check:${ip || "unknown"}`, 5, 60_000);
   if (!burst.allowed) return tooManyRequests(burst.retryAfterSeconds);
 
-  let body: { email?: string; password?: string };
+  let body: { email?: string; password?: string; turnstileToken?: string; nr?: string };
   try {
-    body = (await request.json()) as { email?: string; password?: string };
+    body = (await request.json()) as { email?: string; password?: string; turnstileToken?: string; nr?: string };
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
   }
@@ -47,13 +50,64 @@ export async function POST(request: Request) {
   // Can't tell where someone is, or can't check: don't stand in the way.
   if (!service || !ip || isLoginAllowlisted(email)) return NextResponse.json({ ok: true });
 
+  const held = activeRestriction(request, body.nr);
+  if (held) return restrictedResponse(held);
+
   const ipHash = hashIp(ip);
+  const emailHash = hashValue(email, "login-email");
   const limited = await persistentRateLimitCheck(service, [
-    { key: `ipcheck:ip:${ipHash}:hr`, max: 30, windowSeconds: 3600 },
-    { key: `ipcheck:email:${hashValue(email, "login-email")}:hr`, max: 30, windowSeconds: 3600 },
+    { key: `ipcheck:ip:${ipHash}:min`, max: 5, windowSeconds: 60 },
+    { key: `ipcheck:ip:${ipHash}:hr`, max: 20, windowSeconds: 3600 },
+    { key: `ipcheck:email:${emailHash}:min`, max: 5, windowSeconds: 60 },
+    { key: `ipcheck:email:${emailHash}:hr`, max: 20, windowSeconds: 3600 },
   ]);
   if (limited) {
     return NextResponse.json({ ok: false, error: "Too many sign-in attempts. Try again later." }, { status: 429 });
+  }
+
+  // Neutralize direct unauthenticated password-oracle abuse: when Turnstile is
+  // configured, callers must either present a valid Turnstile token OR arrive
+  // immediately after passing /api/auth/login-check (which verifies Turnstile
+  // and logs a single-use `login_allowed` gate event for this IP + email).
+  if (process.env.TURNSTILE_SECRET_KEY) {
+    let verified = false;
+    if (typeof body.turnstileToken === "string" && body.turnstileToken.length > 0 && body.turnstileToken.length <= 2048) {
+      verified = await verifyTurnstileToken(body.turnstileToken, ip);
+    }
+    if (!verified) {
+      const recentSince = new Date(Date.now() - LOGIN_GATE_WINDOW_MS).toISOString();
+      const { data: gateEvent } = await service
+        .from("auth_gate_events")
+        .select("id")
+        .eq("kind", "login_allowed")
+        .eq("ip_hash", ipHash)
+        .eq("email_hash", emailHash)
+        .gte("created_at", recentSince)
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (gateEvent?.id != null) {
+        const { error: consumeError } = await service.rpc("platform_rate_limit", {
+          p_key: `ipcheck:gate:${gateEvent.id}`,
+          p_max: 1,
+          p_window_seconds: 120,
+        });
+        if (!consumeError) {
+          verified = true;
+        }
+      }
+    }
+    if (!verified) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "TURNSTILE_REQUIRED",
+          error: "Please complete the verification to continue.",
+        },
+        { status: 403 },
+      );
+    }
   }
 
   const { data: userId, error: pwError } = await service.rpc("verify_login_password", {

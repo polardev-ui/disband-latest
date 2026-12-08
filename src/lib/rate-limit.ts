@@ -25,10 +25,14 @@ export function rateLimit(key: string, limit: number, windowMs: number): RateLim
 
   const existing = buckets.get(key);
   if (!existing || existing.resetAt <= now) {
-
-    if (!existing && buckets.size >= MAX_BUCKETS) {
+    if (existing) buckets.delete(key);
+    if (buckets.size >= MAX_BUCKETS) {
       for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
-      if (buckets.size >= MAX_BUCKETS) return { allowed: false, remaining: 0, retryAfterSeconds: 60 };
+      while (buckets.size >= MAX_BUCKETS) {
+        const oldest = buckets.keys().next().value;
+        if (oldest === undefined) break;
+        buckets.delete(oldest);
+      }
     }
     buckets.set(key, { count: 1, resetAt: now + windowMs });
     return { allowed: true, remaining: limit - 1, retryAfterSeconds: 0 };

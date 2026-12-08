@@ -482,7 +482,11 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
     setSpotifyNote(null);
     setSpotifyPasteError(null);
     setSpotifyPasteCode("");
-    const url = spotifyConnectUrl(user?.id ?? "disband");
+    // A random state, checked by the callback page, so a code someone else
+    // started can't be finished on this account.
+    const spotifyState = crypto.randomUUID();
+    try { localStorage.setItem("disband:spotify-state", spotifyState); } catch { /* private mode */ }
+    const url = spotifyConnectUrl(spotifyState);
     if (!url) return;
     if (isTauri()) {
       // The desktop WebView refuses window.open. Open the real browser and
@@ -610,6 +614,8 @@ export function SettingsModal({ open, onClose, initialTab }: SettingsModalProps)
       }
 
       const token = data.token;
+      // The callback page only finishes a connect this browser started.
+      try { localStorage.setItem("disband:lastfm-started", token); } catch { /* private mode */ }
       const check = async (): Promise<boolean> => {
         try {
           const name = await fetchLastfmSession(token);

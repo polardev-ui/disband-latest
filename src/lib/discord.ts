@@ -2,6 +2,8 @@ import { PUBLIC_ENV } from "@/lib/public-env";
 
 const API = "https://discord.com/api/v10";
 
+export const DISCORD_OAUTH_COOKIE = "disband_discord_oauth";
+
 export function discordCallbackUrl(): string {
   return `${PUBLIC_ENV.webAppUrl}/api/discord/callback`;
 }
@@ -16,20 +18,44 @@ export function getDiscordClientId(): string {
   return requireEnv("DISCORD_CLIENT_ID");
 }
 
-async function hmacKey(): Promise<CryptoKey> {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+/**
+ * Check whether a guild ID is permitted for Discord linking.
+ * Uses DISCORD_ALLOWED_GUILD_IDS (comma-separated) when set, falling back to
+ * DISCORD_GUILD_ID / NEXT_PUBLIC_DISCORD_GUILD_ID. If none are configured,
+ * allows any syntactically valid guild ID.
+ */
+export function isAllowedDiscordGuild(guildId: string): boolean {
+  const explicit = (process.env.DISCORD_ALLOWED_GUILD_IDS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowlist = explicit.length > 0
+    ? explicit
+    : [process.env.DISCORD_GUILD_ID?.trim(), process.env.NEXT_PUBLIC_DISCORD_GUILD_ID?.trim()].filter(
+        (v): v is string => !!v,
+      );
+  if (allowlist.length === 0) return true;
+  return allowlist.includes(guildId);
+}
+
+async function hmacKey(purpose: "state" | "cookie" = "state"): Promise<CryptoKey> {
+  const secret = process.env.DISCORD_STATE_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!secret) throw new Error("Space signing key is not configured");
+  const prefix = purpose === "cookie" ? "discord-oauth-cookie" : "discord-oauth";
   return crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(`discord-oauth:${secret}`),
+    new TextEncoder().encode(`${prefix}:${secret}`),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"],
   );
 }
 
-export async function signOAuthState(payload: { userId: string; guild: string; nonce: string }): Promise<string> {
-  const key = await hmacKey();
+async function signPayload(
+  payload: { userId: string; guild: string; nonce: string },
+  purpose: "state" | "cookie",
+): Promise<string> {
+  const key = await hmacKey(purpose);
   const body = JSON.stringify({ ...payload, issuedAt: Date.now() });
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
   const bytes = new Uint8Array(sig);
@@ -38,12 +64,15 @@ export async function signOAuthState(payload: { userId: string; guild: string; n
   return `${Buffer.from(body).toString("base64url")}.${hex}`;
 }
 
-export async function verifyOAuthState(state: string): Promise<{ userId: string; guild: string; nonce: string; issuedAt: number } | null> {
+async function verifyPayload(
+  token: string,
+  purpose: "state" | "cookie",
+): Promise<{ userId: string; guild: string; nonce: string; issuedAt: number } | null> {
   try {
-    const [b64, hex] = state.split(".");
+    const [b64, hex] = token.split(".");
     if (!b64 || !hex) return null;
     const body = Buffer.from(b64, "base64url").toString("utf8");
-    const key = await hmacKey();
+    const key = await hmacKey(purpose);
     const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
     const bytes = new Uint8Array(sig);
     let expected = "";
@@ -63,6 +92,22 @@ export async function verifyOAuthState(state: string): Promise<{ userId: string;
   } catch {
     return null;
   }
+}
+
+export async function signOAuthState(payload: { userId: string; guild: string; nonce: string }): Promise<string> {
+  return signPayload(payload, "state");
+}
+
+export async function verifyOAuthState(state: string): Promise<{ userId: string; guild: string; nonce: string; issuedAt: number } | null> {
+  return verifyPayload(state, "state");
+}
+
+export async function signOAuthCookie(payload: { userId: string; guild: string; nonce: string }): Promise<string> {
+  return signPayload(payload, "cookie");
+}
+
+export async function verifyOAuthCookie(cookieValue: string): Promise<{ userId: string; guild: string; nonce: string; issuedAt: number } | null> {
+  return verifyPayload(cookieValue, "cookie");
 }
 
 export function buildAuthorizeUrl(state: string): string {
@@ -112,7 +157,32 @@ function botHeaders(): Record<string, string> {
   };
 }
 
-export async function ensureGuildRole(guildId: string, roleName: string): Promise<{ id: string; name: string }> {
+interface DiscordRole {
+  id: string;
+  name: string;
+  permissions?: string;
+  managed?: boolean;
+}
+
+function isSafeCosmeticRole(role: DiscordRole, guildId: string): boolean {
+  if (role.managed || role.id === guildId) return false;
+  try {
+    return BigInt(role.permissions ?? "0") === 0n;
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureGuildRole(
+  guildId: string,
+  roleName: string,
+  options?: { existingRoleId?: string | null },
+): Promise<{ id: string; name: string }> {
+  const verifiedRoleId = process.env.DISCORD_VERIFIED_ROLE_ID?.trim();
+  if (verifiedRoleId && /^\d{5,25}$/.test(verifiedRoleId)) {
+    return { id: verifiedRoleId, name: "Verified" };
+  }
+
   const list = await fetch(`${API}/guilds/${guildId}/roles`, { headers: botHeaders() });
   if (!list.ok) {
     if (list.status === 403 || list.status === 401) {
@@ -120,13 +190,25 @@ export async function ensureGuildRole(guildId: string, roleName: string): Promis
     }
     throw new Error("Could not read the space's roles");
   }
-  const roles = (await list.json()) as { id: string; name: string }[];
-  const existing = roles.find((r) => r.name.toLowerCase() === roleName.toLowerCase());
-  if (existing) return { id: existing.id, name: existing.name };
+  const roles = (await list.json()) as DiscordRole[];
+
+  // Never match arbitrary existing roles by display name — only reuse a
+  // previously tracked zero-permission cosmetic role belonging to this link.
+  if (options?.existingRoleId) {
+    const tracked = roles.find((r) => r.id === options.existingRoleId);
+    if (tracked && isSafeCosmeticRole(tracked, guildId)) {
+      return { id: tracked.id, name: tracked.name };
+    }
+  }
+
   const created = await fetch(`${API}/guilds/${guildId}/roles`, {
     method: "POST",
     headers: botHeaders(),
-    body: JSON.stringify({ name: roleName.slice(0, 100), mentionable: false }),
+    body: JSON.stringify({
+      name: roleName.slice(0, 100),
+      permissions: "0",
+      mentionable: false,
+    }),
   });
   if (!created.ok) {
     if (created.status === 403) {

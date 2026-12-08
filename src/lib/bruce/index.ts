@@ -152,8 +152,88 @@ function toReply(r: Result): Reply | null {
   return typeof r === "string" ? { content: r } : r;
 }
 
-function makeCtx(service: Service, me: Identity, serverId: string, channelId: string, user: Person, guild: Guild): Omit<Ctx, "opt" | "via" | "invoked"> {
+const HAS_MASS_MENTION_RE = /@(everyone|here)\b/i;
+const MASS_MENTION_RE = /@(everyone|here)\b/gi;
+
+function neutralizeMassMentions(text: string): string {
+  return text.replace(MASS_MENTION_RE, "@\u200b$1");
+}
+
+function replyHasMassMention(reply: Reply): boolean {
+  if (reply.content && HAS_MASS_MENTION_RE.test(reply.content)) return true;
+  if (reply.embeds) {
+    for (const e of reply.embeds) {
+      if (e.title && HAS_MASS_MENTION_RE.test(e.title)) return true;
+      if (e.description && HAS_MASS_MENTION_RE.test(e.description)) return true;
+      if (e.footer?.text && HAS_MASS_MENTION_RE.test(e.footer.text)) return true;
+      if (e.author?.name && HAS_MASS_MENTION_RE.test(e.author.name)) return true;
+      if (e.fields) {
+        for (const f of e.fields) {
+          if (HAS_MASS_MENTION_RE.test(f.name) || HAS_MASS_MENTION_RE.test(f.value)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function sanitizeReplyMentions(reply: Reply): Reply {
   return {
+    ...reply,
+    ...(reply.content !== undefined ? { content: neutralizeMassMentions(reply.content) } : {}),
+    ...(reply.embeds
+      ? {
+          embeds: reply.embeds.map((e) => ({
+            ...e,
+            ...(e.title !== undefined ? { title: neutralizeMassMentions(e.title) } : {}),
+            ...(e.description !== undefined ? { description: neutralizeMassMentions(e.description) } : {}),
+            ...(e.fields
+              ? {
+                  fields: e.fields.map((f) => ({
+                    ...f,
+                    name: neutralizeMassMentions(f.name),
+                    value: neutralizeMassMentions(f.value),
+                  })),
+                }
+              : {}),
+            ...(e.footer ? { footer: { ...e.footer, text: neutralizeMassMentions(e.footer.text) } } : {}),
+            ...(e.author ? { author: { ...e.author, name: neutralizeMassMentions(e.author.name) } } : {}),
+          })),
+        }
+      : {}),
+  };
+}
+
+async function guardReplyMentions(
+  reply: Reply,
+  canMentionEveryone: () => Promise<boolean>,
+): Promise<Reply> {
+  if (!replyHasMassMention(reply)) return reply;
+  if (await canMentionEveryone()) return reply;
+  return sanitizeReplyMentions(reply);
+}
+
+function makeCtx(service: Service, me: Identity, serverId: string, channelId: string, user: Person, guild: Guild): {
+  base: Omit<Ctx, "opt" | "via" | "invoked">;
+  canMentionEveryone: () => Promise<boolean>;
+} {
+  let mentionAllowed: Promise<boolean> | null = null;
+  const canMentionEveryone = () => {
+    if (!mentionAllowed) {
+      mentionAllowed = Promise.resolve(
+        service.rpc("user_has_server_permission", {
+          p_server_id: serverId,
+          p_user_id: user.id,
+          p_permission: "mention_everyone",
+        }),
+      )
+        .then(({ data }) => data === true)
+        .catch(() => false);
+    }
+    return mentionAllowed;
+  };
+
+  const base: Omit<Ctx, "opt" | "via" | "invoked"> = {
     service,
     botId: me.botId,
     botUserId: me.userId,
@@ -179,13 +259,16 @@ function makeCtx(service: Service, me: Identity, serverId: string, channelId: st
       return m ? (data as Person) : null;
     },
     send: async (target, reply) => {
-      const r = typeof reply === "string" ? { content: reply } : reply;
+      const raw = typeof reply === "string" ? { content: reply } : reply;
+      const r = await guardReplyMentions(raw, canMentionEveryone);
       await service.rpc("bot_send_message", {
         p_bot_id: me.botId, p_channel_id: target, p_content: r.content ?? "", p_reply_to_id: null,
         p_embeds: r.embeds ?? null, p_components: r.components ?? null,
       });
     },
   };
+
+  return { base, canMentionEveryone };
 }
 
 async function runCommand(cmd: Command, ctx: Ctx): Promise<Reply> {
@@ -217,8 +300,9 @@ export async function handleMessage(service: Service, me: Identity, ev: MessageE
   if (!ev.server_id || ev.author.is_bot || ev.webhook_id || ev.author.id === me.userId) return;
   const content = (ev.content ?? "").trim();
   const guild = await guildFor(service, ev.server_id);
-  const base = makeCtx(service, me, ev.server_id, ev.channel_id, ev.author, guild);
-  const reply = async (r: Reply) => {
+  const { base, canMentionEveryone } = makeCtx(service, me, ev.server_id, ev.channel_id, ev.author, guild);
+  const reply = async (raw: Reply) => {
+    const r = await guardReplyMentions(raw, canMentionEveryone);
     await service.rpc("bot_send_message", {
       p_bot_id: me.botId, p_channel_id: ev.channel_id, p_content: r.content ?? "", p_reply_to_id: ev.id,
       p_embeds: r.embeds ?? null, p_components: r.components ?? null,
@@ -260,8 +344,9 @@ type InteractionEvent = {
 
 export async function handleInteraction(service: Service, me: Identity, ev: InteractionEvent) {
   const guild = await guildFor(service, ev.server_id);
-  const base = makeCtx(service, me, ev.server_id, ev.channel_id, ev.user, guild);
-  const respond = async (r: Reply) => {
+  const { base, canMentionEveryone } = makeCtx(service, me, ev.server_id, ev.channel_id, ev.user, guild);
+  const respond = async (raw: Reply) => {
+    const r = await guardReplyMentions(raw, canMentionEveryone);
     await service.rpc("bot_interaction_respond", {
       p_bot_id: me.botId, p_interaction_id: ev.id, p_content: r.content ?? "",
       p_embeds: r.embeds ?? null, p_components: r.components ?? null, p_update: !!r.update,
@@ -294,9 +379,24 @@ export async function deliverReminders(service: Service, me: Identity) {
     await service.from("bruce_reminders").update({ done: true }).eq("id", r.id);
     const { data: who } = await service.from("profiles").select("username").eq("id", r.user_id).maybeSingle();
     const name = (who as { username?: string } | null)?.username;
+    let body = `⏰ ${name ? `@${name}` : "Reminder"}: ${r.content}`;
+    if (HAS_MASS_MENTION_RE.test(body)) {
+      const { data: ch } = await service.from("channels").select("server_id").eq("id", r.channel_id).maybeSingle();
+      const serverId = (ch as { server_id?: string } | null)?.server_id;
+      let allowed = false;
+      if (serverId) {
+        const { data: perm } = await service.rpc("user_has_server_permission", {
+          p_server_id: serverId,
+          p_user_id: r.user_id,
+          p_permission: "mention_everyone",
+        });
+        allowed = perm === true;
+      }
+      if (!allowed) body = neutralizeMassMentions(body);
+    }
     await service.rpc("bot_send_message", {
       p_bot_id: me.botId, p_channel_id: r.channel_id,
-      p_content: `⏰ ${name ? `@${name}` : "Reminder"}: ${r.content}`, p_reply_to_id: null, p_embeds: null, p_components: null,
+      p_content: body, p_reply_to_id: null, p_embeds: null, p_components: null,
     });
   }
 }

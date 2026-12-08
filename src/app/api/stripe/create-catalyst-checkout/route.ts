@@ -82,8 +82,17 @@ export async function POST(req: Request) {
         quantity: String(qty),
         ...play?.metadata,
       },
-      // A refund is reported to Google too, so the payment keeps the mark.
-      ...(play ? { payment_intent_data: { metadata: { kind: "catalyst", play_link: "1" } } } : {}),
+      // The payment carries who bought what, so a refund or dispute can take
+      // it back. Google Play purchases also keep the play_link mark.
+      payment_intent_data: {
+        metadata: {
+          kind: "catalyst",
+          user_id: user.id,
+          server_id,
+          quantity: String(qty),
+          ...(play ? { play_link: "1" } : {}),
+        } as Record<string, string>,
+      },
     } satisfies Stripe.Checkout.SessionCreateParams;
 
     // The phone apps open a page Stripe hosts in the browser, which comes

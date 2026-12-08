@@ -2,7 +2,17 @@ import { NextResponse } from "next/server";
 import { getRouteUser, getServiceSupabase } from "@/lib/supabase/server";
 import { checkoutOrigin } from "@/lib/checkout-origin";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
-import { PLATFORMS, authorizeUrl, platformConfigured, signState, generateCodeVerifier, type CreatorPlatform } from "@/lib/creator.server";
+import {
+  CREATOR_OAUTH_COOKIE,
+  PLATFORMS,
+  authorizeUrl,
+  generateCodeVerifier,
+  generateOAuthNonce,
+  platformConfigured,
+  signOAuthCookie,
+  signState,
+  type CreatorPlatform,
+} from "@/lib/creator.server";
 import { syncCreatorBadge } from "./badge";
 
 /** Which platforms can be connected on this deployment. */
@@ -21,8 +31,18 @@ export async function POST(req: Request) {
   const p = platform as CreatorPlatform;
   if (!platformConfigured(p)) return NextResponse.json({ error: "That platform isn't available yet." }, { status: 503 });
   const codeVerifier = generateCodeVerifier();
-  const state = signState(user.id, p, codeVerifier);
-  return NextResponse.json({ url: authorizeUrl(p, checkoutOrigin(req), state, codeVerifier) });
+  const nonce = generateOAuthNonce();
+  const state = signState(user.id, p, nonce, codeVerifier);
+  const cookieVal = signOAuthCookie({ nonce, codeVerifier, userId: user.id, platform: p });
+  const res = NextResponse.json({ url: authorizeUrl(p, checkoutOrigin(req), state, codeVerifier) });
+  res.cookies.set(CREATOR_OAUTH_COOKIE, cookieVal, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api/creator/callback",
+    maxAge: 600,
+  });
+  return res;
 }
 
 /** Disconnect a platform and re-check the badge. */

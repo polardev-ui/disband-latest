@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServiceSupabase } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/request-ip";
 import { normalizeEmbeds, safeEmbedUrl, type Embed } from "@/lib/embeds";
 import {
   DISCORD_CODES,
@@ -25,6 +26,12 @@ import {
 type Params = { serverKey: string; token: string; messageId?: string };
 
 const unknownWebhook = () => discordError("Unknown Webhook", DISCORD_CODES.unknownWebhook, 404);
+
+function rateLimitByIp(request: NextRequest, scope: string, limit: number, windowMs: number) {
+  const ip = getClientIp(request) || "unknown";
+  const res = rateLimit(`webhook:${scope}:ip:${ip}`, limit, windowMs);
+  return res.allowed ? null : discordRateLimited(res.retryAfterSeconds);
+}
 
 function validParams(p: Params) {
   return isServerKey(p.serverKey) && isWebhookToken(p.token);
@@ -68,12 +75,9 @@ function webhookObject(hook: { id: string; server_id: string; channel_id: string
 // --- /webhook/<key>/<token> ------------------------------------------------
 
 export async function executeWebhook(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "exec", 15, 2000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
-
-  // Discord allows 5 requests per 2 seconds per webhook; match it, keyed on
-  // the token so one noisy webhook can't slow another.
-  const burst = rateLimit(`webhook:${p.token}`, 5, 2000);
-  if (!burst.allowed) return discordRateLimited(burst.retryAfterSeconds);
 
   const read = await readWebhookBody(request);
   if (!read.ok) return read.response;
@@ -104,7 +108,9 @@ export async function executeWebhook(request: NextRequest, p: Params) {
   return new NextResponse(null, { status: 204 });
 }
 
-export async function getWebhook(_request: NextRequest, p: Params) {
+export async function getWebhook(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "mgmt", 30, 10_000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
   const { hook } = await loadHook(p);
   if (!hook) return unknownWebhook();
@@ -112,6 +118,8 @@ export async function getWebhook(_request: NextRequest, p: Params) {
 }
 
 export async function modifyWebhook(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "mgmt", 30, 10_000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
   const { service, hook } = await loadHook(p);
   if (!service || !hook) return unknownWebhook();
@@ -119,6 +127,9 @@ export async function modifyWebhook(request: NextRequest, p: Params) {
   if (!read.ok) return read.response;
   const name = typeof read.body.name === "string" ? read.body.name.trim().slice(0, 80) : null;
   if (name === "") return discordError("Invalid Form Body: name: This field is required", DISCORD_CODES.invalidBody, 400);
+  if (name && /disband|clyde/i.test(name)) {
+    return discordError('Invalid Form Body: name: Name cannot contain "disband"', DISCORD_CODES.invalidBody, 400);
+  }
   if (name) {
     await service.from("webhooks").update({ name }).eq("id", hook.id);
     await service.from("profiles").update({ display_name: name }).eq("id", hook.author_id);
@@ -127,7 +138,9 @@ export async function modifyWebhook(request: NextRequest, p: Params) {
   return NextResponse.json(webhookObject(hook, p));
 }
 
-export async function deleteWebhook(_request: NextRequest, p: Params) {
+export async function deleteWebhook(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "mgmt", 30, 10_000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
   const { service, hook } = await loadHook(p);
   if (!service || !hook) return unknownWebhook();
@@ -141,7 +154,9 @@ function messageId(p: Params): number | null {
   return p.messageId && /^[0-9]{1,18}$/.test(p.messageId) ? Number(p.messageId) : null;
 }
 
-export async function getWebhookMessage(_request: NextRequest, p: Params) {
+export async function getWebhookMessage(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "mgmt", 30, 10_000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
   const id = messageId(p);
   const { service, hook } = await loadHook(p);
@@ -153,11 +168,11 @@ export async function getWebhookMessage(_request: NextRequest, p: Params) {
 }
 
 export async function editWebhookMessage(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "exec", 15, 2000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
   const id = messageId(p);
   if (id === null) return discordError("Unknown Message", DISCORD_CODES.unknownMessage, 404);
-  const burst = rateLimit(`webhook:${p.token}`, 5, 2000);
-  if (!burst.allowed) return discordRateLimited(burst.retryAfterSeconds);
 
   const read = await readWebhookBody(request);
   if (!read.ok) return read.response;
@@ -188,16 +203,18 @@ export async function editWebhookMessage(request: NextRequest, p: Params) {
 }
 
 export async function executeGitHubWebhook(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "exec", 15, 2000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
-
-  const burst = rateLimit(`webhook:${p.token}`, 5, 2000);
-  if (!burst.allowed) return discordRateLimited(burst.retryAfterSeconds);
 
   const service = getServiceSupabase();
   if (!service) return discordError("503: Service Unavailable", 0, 503);
 
   const { hook } = await loadHook(p);
   if (!hook) return unknownWebhook();
+
+  const burst = rateLimit(`webhook:id:${hook.id}`, 5, 2000);
+  if (!burst.allowed) return discordRateLimited(burst.retryAfterSeconds);
 
   let body: Record<string, unknown> = {};
   try {
@@ -519,7 +536,9 @@ function formatGitHubEvent(event: string, body: Record<string, unknown>): { cont
     ],
   };
 }
-export async function deleteWebhookMessage(_request: NextRequest, p: Params) {
+export async function deleteWebhookMessage(request: NextRequest, p: Params) {
+  const ipLimited = rateLimitByIp(request, "mgmt", 30, 10_000);
+  if (ipLimited) return ipLimited;
   if (!validParams(p)) return unknownWebhook();
   const id = messageId(p);
   if (id === null) return discordError("Unknown Message", DISCORD_CODES.unknownMessage, 404);

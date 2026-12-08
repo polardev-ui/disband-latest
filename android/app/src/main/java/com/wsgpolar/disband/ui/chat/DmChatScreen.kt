@@ -121,8 +121,9 @@ fun DmChatScreen(app: AppState, thread: DmThread, onBack: () -> Unit, onRequestC
     LaunchedEffect(thread.id) { val latest = { timeline.rows.map { it.id } }; reactions.watch(latest, uid) }
 
     fun openAttachment(url: String) {
+        val safe = safeWebUri(url) ?: return
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, safe))
         }
     }
 
