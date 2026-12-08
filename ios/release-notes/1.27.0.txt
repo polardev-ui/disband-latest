@@ -1,5 +1,6 @@
 What's new in Disband 1.27
 
+• Secret Chats: in a DM, swipe up past the newest message to start a secret chat that deletes itself when you leave, or after a day, two days or a week.
 • Streaks: open Disband every day to grow your streak and level up the new Streak badge.
 • New Reviewer badge for everyone who reviews Disband at disband.dev/review.
 • Add up to ten photos or videos to your notes at once.
