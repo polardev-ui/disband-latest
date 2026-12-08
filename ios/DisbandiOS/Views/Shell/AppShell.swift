@@ -32,7 +32,9 @@ struct AppShell: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if chrome.dockVisible {
+            // A full-screen call covers the dock; it stays out of the way
+            // so it can't be drawn over the call's controls.
+            if chrome.dockVisible && !(call.phase == .incoming || ((call.phase == .outgoing || call.phase == .active) && !call.minimized)) {
                 FloatingDock(selection: Bindable(chrome).destination,
                              badges: [.home: inboxUnread, .friends: chrome.friendRequests],
                              onReselect: { chrome.reselect($0) })

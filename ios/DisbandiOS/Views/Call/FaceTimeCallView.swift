@@ -475,7 +475,7 @@ struct FaceTimeCallView: View {
                     .padding(.vertical, 7)
                     .background(Color.black.opacity(0.55), in: Squircle())
                 }
-            } else if call.phase == .outgoing || call.phase == .active {
+            } else if (call.phase == .outgoing || call.phase == .active) && remoteVideo != nil {
                 // Keep the connection state visible even when the peer's
                 // camera is on. Without this, the only "Connecting…" label
                 // lived under the avatar and disappeared behind video.
