@@ -1,0 +1,9 @@
+What's new in Disband 1.27
+
+• Streaks: open Disband every day to grow your streak and level up the new Streak badge.
+• New Reviewer badge for everyone who reviews Disband at disband.dev/review.
+• Add up to ten photos or videos to your notes at once.
+• Cancel a friend request you sent. Sending one to someone who already asked you now makes you friends.
+• The GIF picker shows each GIF in its real shape, and stickers play in the sticker picker.
+• Shop decorations download once and stay on your phone.
+• Fixes: swipe to reply moves again, reactions appear straight away, the composer scrolls with you past six lines, closed DMs come back with new messages, and bots show as online.
