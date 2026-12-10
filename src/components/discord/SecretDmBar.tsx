@@ -120,7 +120,9 @@ export function SecretDmBar({
   const who = setBy && setBy === currentUserId ? "You" : friendName;
 
   return (
-    <div className="relative">
+    // Stacks above the chat header (z-30) that follows it, so the menu is
+    // never painted under the header's search field.
+    <div className="relative z-40">
       {mode !== "off" && (
         <div className="flex items-center gap-2 border-b border-white/5 bg-violet-500/10 px-4 py-1.5 text-xs text-violet-200">
           <Ghost className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -133,7 +135,7 @@ export function SecretDmBar({
         </div>
       )}
       {menuOpen && (
-        <div role="menu" className="absolute right-3 top-2 z-30 w-60 rounded-lg border border-white/10 bg-[#1e1f22] p-1 text-sm shadow-xl">
+        <div role="menu" className="absolute right-3 top-[calc(100%+60px)] w-60 rounded-lg border border-white/10 bg-[#1e1f22] p-1 text-sm shadow-xl">
           <div className="px-3 py-2 text-xs text-white/50">Secret Chat: delete messages</div>
           {(Object.keys(SECRET_MODE_LABEL) as SecretMode[]).map((m) => (
             <button
