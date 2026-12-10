@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Ghost } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { OVERLAY_Z, handleTopmostEscape, pushEscapeHandler } from "@/lib/overlay";
 
 /**
  * Secret DMs on web and desktop (migration 0311). Messages disappear: this is
@@ -25,6 +27,17 @@ function describe(mode: SecretMode): string {
 }
 
 const SECRET_DM_MENU_EVENT = "disband:secret-dm-menu";
+const MENU_WIDTH = 240;
+
+/** Where the menu opens: just under the control that opened it. */
+type MenuAnchor = { top: number; left: number };
+
+function anchorBelow(el: Element): MenuAnchor {
+  const r = el.getBoundingClientRect();
+  // Line the menu up with the control's left edge, kept inside the window.
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - MENU_WIDTH - 8));
+  return { top: r.bottom + 8, left };
+}
 
 /** The ghost in the DM header: opens the Secret Chat menu. */
 export function SecretDmMenuButton() {
@@ -33,7 +46,10 @@ export function SecretDmMenuButton() {
       type="button"
       title="Secret Chat"
       aria-label="Secret Chat"
-      onClick={() => window.dispatchEvent(new Event(SECRET_DM_MENU_EVENT))}
+      aria-haspopup="menu"
+      onClick={(e) =>
+        window.dispatchEvent(new CustomEvent<MenuAnchor>(SECRET_DM_MENU_EVENT, { detail: anchorBelow(e.currentTarget) }))
+      }
       className="rounded-md p-1.5 text-white/60 hover:bg-white/5 hover:text-white"
     >
       <Ghost className="h-5 w-5" aria-hidden />
@@ -55,10 +71,13 @@ export function SecretDmBar({
 }) {
   const [mode, setMode] = useState<SecretMode>("off");
   const [setBy, setSetBy] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null);
 
   useEffect(() => {
-    const open = () => setMenuOpen((o) => !o);
+    const open = (e: Event) => {
+      const at = (e as CustomEvent<MenuAnchor>).detail;
+      setMenuAt((cur) => (cur ? null : at));
+    };
     window.addEventListener(SECRET_DM_MENU_EVENT, open);
     return () => window.removeEventListener(SECRET_DM_MENU_EVENT, open);
   }, []);
@@ -106,8 +125,19 @@ export function SecretDmBar({
     };
   }, [threadId]);
 
+  useEffect(() => {
+    if (!menuAt) return;
+    const pop = pushEscapeHandler(() => setMenuAt(null));
+    const onKey = (e: KeyboardEvent) => void handleTopmostEscape(e);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      pop();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuAt]);
+
   const choose = async (next: SecretMode) => {
-    setMenuOpen(false);
+    setMenuAt(null);
     const sb = getSupabaseClient();
     if (!sb) return;
     const { error } = await sb.rpc("dm_set_secret_mode", { p_thread: threadId, p_mode: next });
@@ -120,36 +150,51 @@ export function SecretDmBar({
   const who = setBy && setBy === currentUserId ? "You" : friendName;
 
   return (
-    // Stacks above the chat header (z-30) that follows it, so the menu is
-    // never painted under the header's search field.
-    <div className="relative z-40">
+    <div className="relative">
       {mode !== "off" && (
         <div className="flex items-center gap-2 border-b border-white/5 bg-violet-500/10 px-4 py-1.5 text-xs text-violet-200">
           <Ghost className="h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 truncate">
             {who} turned on Secret Chat · {describe(mode)}. Messages disappear; they are not encrypted.
           </span>
-          <button type="button" className="shrink-0 underline-offset-2 hover:underline" onClick={() => setMenuOpen((o) => !o)}>
+          <button type="button" className="shrink-0 underline-offset-2 hover:underline" aria-haspopup="menu" onClick={(e) => { const at = anchorBelow(e.currentTarget); setMenuAt((cur) => (cur ? null : at)); }}>
             Change
           </button>
         </div>
       )}
-      {menuOpen && (
-        <div role="menu" className="absolute right-3 top-[calc(100%+60px)] w-60 rounded-lg border border-white/10 bg-[#1e1f22] p-1 text-sm shadow-xl">
-          <div className="px-3 py-2 text-xs text-white/50">Secret Chat: delete messages</div>
-          {(Object.keys(SECRET_MODE_LABEL) as SecretMode[]).map((m) => (
-            <button
-              key={m}
-              role="menuitemradio"
-              aria-checked={mode === m}
-              type="button"
-              onClick={() => void choose(m)}
-              className={`flex w-full rounded px-3 py-1.5 text-left hover:bg-white/5 ${mode === m ? "text-violet-300" : "text-white/80"}`}
-            >
-              {m === "off" ? "Turn off Secret Chat" : SECRET_MODE_LABEL[m]}
-            </button>
-          ))}
-        </div>
+      {menuAt && createPortal(
+        // Portalled, so neither the chat header nor the message list can
+        // paint over it; styled like the header's other menus.
+        <div className="fixed inset-0" style={{ zIndex: OVERLAY_Z.contextMenu }}>
+          <button type="button" tabIndex={-1} aria-label="Close menu" className="absolute inset-0 cursor-default" onClick={() => setMenuAt(null)} />
+          <div
+            role="menu"
+            aria-label="Secret Chat"
+            className="menu-pop absolute origin-top-left rounded-xl border border-border-subtle bg-bg-floating px-1.5 py-1.5 shadow-[var(--elevation-high)]"
+            style={{ top: menuAt.top, left: menuAt.left, width: MENU_WIDTH }}
+          >
+            <div className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-[12px] font-semibold text-text-muted">
+              <Ghost className="h-3.5 w-3.5" aria-hidden />
+              Delete messages
+            </div>
+            {(Object.keys(SECRET_MODE_LABEL) as SecretMode[]).map((m) => (
+              <button
+                key={m}
+                role="menuitemradio"
+                aria-checked={mode === m}
+                type="button"
+                onClick={() => void choose(m)}
+                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[14px] font-medium text-interactive-normal hover:bg-interactive-hover hover:text-interactive-active"
+              >
+                {m === "off" ? "Never (Secret Chat off)" : SECRET_MODE_LABEL[m]}
+                <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${mode === m ? "border-brand" : "border-current"}`}>
+                  {mode === m && <span className="h-2 w-2 rounded-full bg-brand" />}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
