@@ -1,6 +1,6 @@
 import SwiftUI
 
-@main
+/// The full app. Started by `AppEntry`, unless Disband has shut down.
 struct DisbandiOSApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appState: AppState

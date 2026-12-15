@@ -41,12 +41,6 @@
 	<string>Disband saves images and videos from chat to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Disband needs photo access to share images in chat.</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-		<string>voip</string>
-		<string>audio</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

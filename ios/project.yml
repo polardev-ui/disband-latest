@@ -16,8 +16,8 @@ packages:
 
 settings:
   base:
-    MARKETING_VERSION: "1.27.0"
-    CURRENT_PROJECT_VERSION: "94"
+    MARKETING_VERSION: "1.28.0"
+    CURRENT_PROJECT_VERSION: "95"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: "KR54WPJ24G"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -64,18 +64,8 @@ targets:
           - CFBundleURLName: com.wsgpolar.disband
             CFBundleURLSchemes:
               - disband
-        UIBackgroundModes:
-          - remote-notification
-          # PushKit delivers an incoming call to a killed app, and CallKit
-          # answers it. Apple asked what VoIP service justifies this: it is
-          # Disband's voice calls, DM and group, rung from send-call-push.
-          # Removing this does not degrade calls, it ends them — a killed app
-          # cannot be woken to ring at all.
-          - voip
-          # A call's microphone and audio must survive the app leaving the
-          # screen. Without this, swiping up mid-call suspends the process:
-          # the mic stops transmitting and the other side goes silent.
-          - audio
+        # UIBackgroundModes (remote-notification, voip, audio) came out with the
+        # shutdown: the app no longer rings or plays anything. See ShutdownApp.swift.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wsgpolar.disband
