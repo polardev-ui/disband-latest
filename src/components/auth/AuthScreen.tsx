@@ -7,6 +7,7 @@ import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import { ResendResetLink } from "@/components/auth/ResendResetLink";
 import { EMAIL_NOT_CONFIRMED, TURNSTILE_REQUIRED } from "@/lib/authErrors";
 import { isTauri } from "@/lib/platform";
+import { isShutDown } from "@/lib/shutdown";
 import { PUBLIC_ENV } from "@/lib/public-env";
 import { openLegalPage, type LegalPath } from "@/lib/legal";
 import { Toggle } from "@/components/discord/settings/SettingsPrimitives";
@@ -74,11 +75,15 @@ export function AuthScreen({ overlay = false, onClose }: AuthScreenProps = {}) {
   const [appliedRef, setAppliedRef] = useState<string | null>(null);
   const [anonView, setAnonView] = useState<AnonView | null>(null);
   const submittingRef = useRef(false);
+  // On the closed site, signing in is only for exporting your data. Read after
+  // mounting: the page is built ahead of time, before the closing date.
+  const [exportOnly, setExportOnly] = useState(false);
+  useEffect(() => setExportOnly(isShutDown() && !isTauri()), []);
 
   useEffect(() => {
     if (overlay) return;
     const ref = new URLSearchParams(window.location.search).get("ref");
-    if (ref && /^[0-9a-zA-Z]{9}$/.test(ref)) {
+    if (ref && /^[0-9a-zA-Z]{9}$/.test(ref) && !(isShutDown() && !isTauri())) {
       setAppliedRef(ref);
       setMode("signup");
     }
@@ -210,7 +215,7 @@ export function AuthScreen({ overlay = false, onClose }: AuthScreenProps = {}) {
   const title = success
     ? "Check your email"
     : mode === "login"
-      ? overlay ? "Add an account" : "Welcome back!"
+      ? overlay ? "Add an account" : exportOnly ? "Log in to export your data" : "Welcome back!"
       : mode === "reset"
         ? "Reset your password"
         : "Create your account";
@@ -222,7 +227,9 @@ export function AuthScreen({ overlay = false, onClose }: AuthScreenProps = {}) {
     : mode === "login"
       ? overlay
         ? "Sign in to the account you want to add. This one stays signed in."
-        : "We’re so excited to see you again!"
+        : exportOnly
+          ? "Disband has shut down, but you can still save a copy of your data."
+          : "We’re so excited to see you again!"
       : mode === "reset"
         ? "We'll email you a link to choose a new one."
         : "Free to join. No card required.";
@@ -611,7 +618,7 @@ export function AuthScreen({ overlay = false, onClose }: AuthScreenProps = {}) {
                 </button>
               </>
             ) : mode === "login" ? (
-              <>
+              exportOnly ? null : <>
                 {t("Need an account?")}{" "}
                 <button
                   type="button"

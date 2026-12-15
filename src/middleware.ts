@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isShutDown } from "@/lib/shutdown";
+import { shutdownResponse } from "@/lib/shutdown-gate";
 
 const csp = [
   "default-src 'self'",
@@ -61,6 +63,15 @@ const MOBILE_REDIRECT_PATHS = new Set(["/", "/app", "/login", "/home"]);
 
 export function middleware(_request: NextRequest) {
   const { pathname } = _request.nextUrl;
+
+  // Preflights carry on to the CORS handling below.
+  if (isShutDown()) {
+    const closed = _request.method === "OPTIONS" ? null : shutdownResponse(_request);
+    if (closed) return withPageHeaders(_request, closed);
+  } else if (pathname === "/shutdown") {
+    // The announcement isn't true yet.
+    return NextResponse.redirect(new URL("/", _request.url), 307);
+  }
 
   if (pathname.startsWith("/server/")) {
     const code = pathname.slice("/server/".length).split("/")[0];
