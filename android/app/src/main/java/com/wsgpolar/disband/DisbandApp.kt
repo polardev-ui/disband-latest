@@ -45,8 +45,16 @@ class DisbandApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** True while the full app is loaded, also when Disband closed after it started. */
+    val isRunning: Boolean get() = ::container.isInitialized
+
     override fun onCreate() {
         super.onCreate()
+        // Closed: no container, so nothing signs in, connects or rings.
+        if (Shutdown.isOn()) {
+            Shutdown.stopNotifications(this)
+            return
+        }
         com.wsgpolar.disband.ui.chat.MediaAspects.init(this)
         com.wsgpolar.disband.ui.chat.ChatCache.init(this)
         container = AppContainer(this)

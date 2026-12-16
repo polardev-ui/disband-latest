@@ -16,6 +16,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.wsgpolar.disband.MainActivity
 import com.wsgpolar.disband.R
+import com.wsgpolar.disband.Shutdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class MessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
+        if (Shutdown.isOn()) return
         val data = message.data
 
         val callId = data["callId"]
@@ -59,6 +61,7 @@ class MessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
+        if (Shutdown.isOn()) return
         val prefs = getSharedPreferences("disband_prefs", Context.MODE_PRIVATE)
         prefs.edit().putString("fcm_token", token).apply()
         callScope.launch {

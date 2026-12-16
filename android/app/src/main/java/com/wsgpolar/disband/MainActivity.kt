@@ -1,15 +1,21 @@
 package com.wsgpolar.disband
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.wsgpolar.disband.call.CallForegroundService
 import com.wsgpolar.disband.core.AppConfig
 import com.wsgpolar.disband.ui.AppRoot
+import com.wsgpolar.disband.ui.ShutdownScreen
 import com.wsgpolar.disband.ui.main.PendingNav
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +40,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!(application as DisbandApp).isRunning) {
+            enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+            setContent { ShutdownScreen() }
+            return
+        }
         enableEdgeToEdge()
+        // Open at closing time, or brought back after it: start over on the announcement.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (!Shutdown.isOn()) delay(Shutdown.millisLeft().coerceIn(1, 60_000))
+                Shutdown.restart(this@MainActivity)
+            }
+        }
         // Only a fresh launch owns this intent. On a configuration change
         // Android replays the same intent, which used to reopen the invite
         // sheet or re-run notification navigation. onNewIntent handles any
@@ -48,12 +66,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!(application as DisbandApp).isRunning) return
         (application as DisbandApp).container.music.setForeground(true)
         (application as DisbandApp).container.appState.onAppForeground()
     }
 
     override fun onStop() {
         super.onStop()
+        if (!(application as DisbandApp).isRunning) return
         // Spotify is only shared while Disband is on screen, as on iOS.
         (application as DisbandApp).container.music.setForeground(false)
         (application as DisbandApp).container.appState.onAppBackground()
@@ -66,7 +86,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent == null) return
+        if (intent == null || !(application as DisbandApp).isRunning) return
         val isInternal = intent.getStringExtra(EXTRA_INTERNAL_TOKEN) == INTERNAL_INTENT_TOKEN
         // Answer on the ring notification opens the app; the call screen
         // then answers once the microphone is allowed.
