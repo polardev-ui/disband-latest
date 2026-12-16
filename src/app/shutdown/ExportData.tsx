@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { getMfaAssurance } from "@/lib/mfa";
+import { isTauri, websiteHref } from "@/lib/platform";
 import { getSupabaseClient, isAccessTokenExpired, isSupabaseConfigured, refreshSessionOnce } from "@/lib/supabase/client";
 
 const SIGN_IN = "/login?next=/";
+
+const BUTTON =
+  "inline-flex min-h-11 items-center rounded-lg bg-white px-5 text-[15px] font-semibold text-[#131417] transition-colors hover:bg-[#dcdde1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 type State = "idle" | "working" | "done";
 
@@ -25,8 +29,13 @@ export function ExportData() {
   const [email, setEmail] = useState<string | null>(null);
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [desktop, setDesktop] = useState(false);
 
   useEffect(() => {
+    if (isTauri()) {
+      setDesktop(true);
+      return;
+    }
     currentSession().then((session) => setEmail(session?.user.email ?? null), () => {});
   }, []);
 
@@ -73,13 +82,24 @@ export function ExportData() {
     window.location.assign(SIGN_IN);
   }
 
+  // The desktop app hands over to the browser, where signing in and saving the file work.
+  if (desktop) {
+    return (
+      <div className="mt-8">
+        <a href={websiteHref("/")} target="_blank" rel="noopener noreferrer" className={BUTTON}>
+          Export my data on disband.dev
+        </a>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-8">
       <button
         type="button"
         onClick={() => void exportData()}
         disabled={state === "working"}
-        className="inline-flex min-h-11 items-center rounded-lg bg-white px-5 text-[15px] font-semibold text-[#131417] transition-colors hover:bg-[#dcdde1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-progress disabled:opacity-60"
+        className={`${BUTTON} disabled:cursor-progress disabled:opacity-60`}
       >
         {state === "working" ? "Preparing your file…" : email ? "Export my data" : "Log in to export your data"}
       </button>

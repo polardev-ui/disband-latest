@@ -17,6 +17,8 @@ export const metadata: Metadata = {
 export default function ShutdownPage() {
   return (
     <main className="flex min-h-dvh flex-col justify-center bg-[#131417] px-6 py-16 sm:px-12">
+      {/* The desktop app's window has no title bar of its own to drag it by. */}
+      <div data-tauri-drag-region aria-hidden className="fixed inset-x-0 top-0 h-9" />
       <article className="mx-auto w-full max-w-[38rem]">
         <Logo size={56} className="-ml-2 h-14 w-14" />
 

@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { THEMES } from "@/lib/theme/themes";
 import { PUBLIC_ENV } from "@/lib/public-env";
+import { SHUTS_DOWN_AT } from "@/lib/shutdown";
 import { I18nProvider } from "@/contexts/I18nContext";
 import { DialogHost } from "@/components/ui/DialogHost";
 import { ErrorPopupHost } from "@/components/ui/ErrorPopupHost";
@@ -166,6 +167,19 @@ export default function RootLayout({
         : (/win/i.test(plat) || /Windows/i.test(ua)) ? 'windows'
         : (/linux/i.test(plat) || /Linux/i.test(ua)) ? 'linux'
         : 'other');
+      // Closed: the desktop app has no middleware to send it to the
+      // announcement, so it goes there itself, before the app can start.
+      // Checked again while open, as it can stay in the tray for days.
+      var closesAt = Date.parse(${JSON.stringify(SHUTS_DOWN_AT)});
+      var close = function () {
+        if (Date.now() >= closesAt && window.location.pathname.indexOf('/shutdown') !== 0) {
+          window.location.replace('/shutdown/');
+        }
+      };
+      if (closesAt) {
+        close();
+        setInterval(close, 5000);
+      }
     }
   } catch (e) {}
 })();
