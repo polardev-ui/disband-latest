@@ -7,6 +7,15 @@
 
 <h1 align="center">Disband</h1>
 
+> [!IMPORTANT]
+> **Disband shut down on December 18, 2026.** We couldn't raise the money to keep it running.
+>
+> **Your data:** log in at [disband.dev](https://disband.dev) to download a copy. Everything goes offline on December 20, 2026, so please save it before then.
+>
+> **The code:** this repository is now open for anyone to view. The [license](LICENSE) still applies to everything in it: all rights are reserved, and no permission is given to use, copy, modify or distribute the code.
+>
+> Thank you to everyone who was part of it. The rest of this page describes Disband as it was.
+
 <p align="center"><strong>Your space to talk, hang out, and belong.</strong></p>
 
 <p align="center">
