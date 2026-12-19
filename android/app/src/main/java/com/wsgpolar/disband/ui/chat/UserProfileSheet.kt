@@ -73,10 +73,11 @@ fun UserProfileSheet(initial: Profile, serverId: String? = null, onDismiss: () -
     }
     // Roles exist only in a space: a DM or group chat opens this with no
     // serverId, so nothing is read and no roster leaks in (bugs 1984bf74 / ad0498d5).
+    var roleRevision by remember(serverId, initial.id) { mutableStateOf(0) }
     val roles by androidx.compose.runtime.produceState<List<com.wsgpolar.disband.data.ServerAdmin.Role>?>(
         com.wsgpolar.disband.data.ServerRoster.cached(serverId)?.takeIf { r -> r.memberRoles.containsKey(initial.id) }
             ?.rolesOf(initial.id),
-        serverId, initial.id,
+        serverId, initial.id, roleRevision,
     ) {
         if (serverId != null) value = runCatching { com.wsgpolar.disband.data.ServerRoster.rolesFor(serverId, initial.id) }.getOrNull() ?: value
     }
@@ -155,6 +156,9 @@ fun UserProfileSheet(initial: Profile, serverId: String? = null, onDismiss: () -
                     com.wsgpolar.disband.ui.components.RolePills(list)
                 }
 
+                if (serverId != null && me != null && me != profile.id) {
+                    ProfileRolePicker(serverId, me, profile.id) { roleRevision++ }
+                }
                 profile.createdAt?.let { joined ->
                     Spacer(Modifier.height(16.dp))
                     Text("MEMBER SINCE", color = palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -259,3 +263,59 @@ private fun ActionChip(label: String, tint: Color, onClick: () -> Unit) {
 
 private fun Modifier.androidx_clickable(onClick: () -> Unit): Modifier =
     this.then(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick))
+
+@Composable
+private fun ProfileRolePicker(serverId: String, viewerId: String, targetId: String, onChanged: () -> Unit) {
+    val admin = com.wsgpolar.disband.data.ServerAdmin
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var options by remember(serverId, viewerId, targetId) { mutableStateOf<List<com.wsgpolar.disband.data.ServerAdmin.Role>>(emptyList()) }
+    var assigned by remember(serverId, targetId) { mutableStateOf<Set<String>>(emptySet()) }
+    var expanded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(serverId, viewerId, targetId) {
+        val actor = admin.memberDetail(serverId, viewerId) ?: return@LaunchedEffect
+        val target = admin.memberDetail(serverId, targetId) ?: return@LaunchedEffect
+        val ids = target.roleIds ?: return@LaunchedEffect
+        if (target.role == "owner" || (actor.role != "owner" && admin.permissions(serverId)["manage_roles"] != true)) return@LaunchedEffect
+        val all = try { admin.roles(serverId) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "Could not load roles"; return@LaunchedEffect }
+        val highest = all.filter { actor.roleIds?.contains(it.id) == true }.maxOfOrNull { it.position } ?: 0
+        assigned = ids.toSet()
+        options = all.filter { it.isDefault != true && (actor.role == "owner" || it.position < highest) }
+    }
+    if (options.isNotEmpty()) {
+        Box {
+            androidx.compose.material3.TextButton(onClick = { expanded = true }, enabled = !busy) { Text("+ Manage roles") }
+            androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { role ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text((if (role.id in assigned) "✓ " else "") + role.name) },
+                        enabled = !busy,
+                        onClick = {
+                            expanded = false
+                            if (!busy) {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val current = admin.memberDetail(serverId, targetId)?.roleIds?.toSet()
+                                            ?: throw IllegalStateException("Could not load current roles")
+                                        val next = if (role.id in current) current - role.id else current + role.id
+                                        admin.setMemberRoles(serverId, targetId, next.toList())
+                                        assigned = next
+                                        error = null
+                                        onChanged()
+                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                    catch (e: Exception) { error = e.message ?: "Could not change roles" }
+                                    finally { busy = false }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+    error?.let { Text(it, color = LocalPalette.current.textMuted) }
+}
