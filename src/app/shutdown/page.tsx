@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Logo } from "@/components/ui/Logo";
-import { ExportData } from "./ExportData";
 
 const title = "Disband has shut down";
 const description = "Disband was meant to be run by its community. The funding to keep it alive never came.";
@@ -20,9 +19,9 @@ export default function ShutdownPage() {
       {/* The desktop app's window has no title bar of its own to drag it by. */}
       <div data-tauri-drag-region aria-hidden className="fixed inset-x-0 top-0 h-9" />
       <article className="mx-auto w-full max-w-[38rem]">
-        <Logo size={56} className="-ml-2 h-14 w-14" />
+        <Logo size={80} className="-ml-2 h-20 w-20" />
 
-        <h1 className="mt-8 text-balance text-[2.5rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl">
+        <h1 className="mt-2 text-balance text-[2.5rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl">
           Disband has shut down.
         </h1>
 
@@ -43,7 +42,16 @@ export default function ShutdownPage() {
 
         <p className="mt-6 text-[15px] text-[#8e9099]">The Disband team</p>
 
-        <ExportData />
+        <div className="mt-8">
+          <a
+            href="https://discord.gg/JXb5vKAFJR"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center rounded-lg bg-white px-5 text-[15px] font-semibold text-[#131417] transition-colors hover:bg-[#dcdde1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Join us on Discord
+          </a>
+        </div>
       </article>
     </main>
   );
